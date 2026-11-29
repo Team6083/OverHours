@@ -1,5 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { type ReactElement, type ReactNode, useState, useTransition } from "react";
 
 import { Alert, Button, ButtonGroup, CloseButton, Dialog, Icon, Portal, Stack, Text } from "@chakra-ui/react";
@@ -26,6 +27,7 @@ export default function DeleteDialog(props: DeleteDialogControls & {
 }) {
   const { trigger, redirectTo, onDeleted, message, children, onDelete } = props;
 
+  const t = useTranslations("DeleteDialog");
   const router = useRouter();
   const outdated = useAppOutdated();
   const [pending, startTransition] = useTransition();
@@ -45,7 +47,7 @@ export default function DeleteDialog(props: DeleteDialogControls & {
       await onDelete();
     } catch (e) {
       console.error("Failed to delete", e);
-      setError("Could not delete. Reload the page and try again.");
+      setError(t("failed"));
       return;
     }
     setOpen(false);
@@ -61,7 +63,7 @@ export default function DeleteDialog(props: DeleteDialogControls & {
       <Dialog.Positioner>
         <Dialog.Content>
           <Dialog.Header>
-            <Dialog.Title>Confirm Deletion</Dialog.Title>
+            <Dialog.Title>{t("title")}</Dialog.Title>
           </Dialog.Header>
           <Dialog.Body>
             <Stack gap={4}>
@@ -78,11 +80,11 @@ export default function DeleteDialog(props: DeleteDialogControls & {
           <Dialog.Footer>
             <ButtonGroup size="sm">
               <Dialog.ActionTrigger asChild>
-                <Button variant="outline" disabled={pending}>Cancel</Button>
+                <Button variant="outline" disabled={pending}>{t("cancel")}</Button>
               </Dialog.ActionTrigger>
               <Button colorPalette="red" loading={pending} disabled={outdated} onClick={confirm}>
                 <Icon><LuTrash2 /></Icon>
-                Delete
+                {t("delete")}
               </Button>
             </ButtonGroup>
           </Dialog.Footer>

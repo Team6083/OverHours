@@ -1,4 +1,6 @@
 "use client";
+import { useFormatter, useTranslations } from "next-intl";
+
 import { Badge, HStack, Text } from "@chakra-ui/react";
 import { FactList } from "@team6083/ui";
 
@@ -12,31 +14,31 @@ export default function DeleteStatRangesDialog(props: DeleteDialogControls & {
   statRanges: StatRangeDTO[];
 }) {
   const { statRanges, ...controls } = props;
+  const t = useTranslations("DeleteDialog");
+  const format = useFormatter();
 
   return <DeleteDialog
     {...controls}
-    message={statRanges.length === 1
-      ? "Are you sure you want to delete this stat range?"
-      : "Are you sure you want to delete the following stat ranges?"}
+    message={t("statRanges.message", { count: statRanges.length })}
     onDelete={() => handleDeleteStatRanges(statRanges.map(statRange => statRange.id))}
   >
     {statRanges.length === 1 ? (
       <FactList alignItems="start" items={[
-        { label: "ID", value: <GenericClipboard wordBreak="break-all" value={statRanges[0].id} /> },
-        { label: "Name", value: statRanges[0].name },
-        { label: "Start Date", value: statRanges[0].startDate.toLocaleDateString() },
-        { label: "End Date", value: statRanges[0].endDate.toLocaleDateString() },
+        { label: t("facts.id"), value: <GenericClipboard wordBreak="break-all" value={statRanges[0].id} /> },
+        { label: t("facts.name"), value: statRanges[0].name },
+        { label: t("facts.startDate"), value: format.dateTime(statRanges[0].startDate, { dateStyle: "medium" }) },
+        { label: t("facts.endDate"), value: format.dateTime(statRanges[0].endDate, { dateStyle: "medium" }) },
         {
-          label: "Status",
+          label: t("facts.status"),
           value: <Badge colorPalette={statRanges[0].status === "ACTIVE" ? "green" : "gray"}>{statRanges[0].status}</Badge>,
         },
-        { label: "Created At", value: statRanges[0].createdAt.toLocaleString() },
+        { label: t("facts.createdAt"), value: format.dateTime(statRanges[0].createdAt, { dateStyle: "medium", timeStyle: "short" }) },
       ]} />
     ) : <>
       <HStack flexWrap="wrap" gap={2}>
         {statRanges.map(statRange => <Badge key={statRange.id} colorPalette="brand">{statRange.name}</Badge>)}
       </HStack>
-      <Text color="fg.muted">Total {statRanges.length} stat ranges selected</Text>
+      <Text color="fg.muted">{t("statRanges.selected", { count: statRanges.length })}</Text>
     </>}
   </DeleteDialog>;
 }

@@ -352,7 +352,7 @@
     }
   },
   "TeamReminder": {
-    "summary": "{count, plural, one {# member hasn't} other {# members haven't}} filled in their availability for {span}",
+    "summary": "{count, plural, =1 {# member hasn't} other {# members haven't}} filled in their availability for {span}",
     "days": "{span} ({count} days)",
     "link": "Fill in your availability",
     "weekday": {
@@ -390,5 +390,40 @@
     "title": "Page not found",
     "description": "The link may be wrong, or the page may have moved.",
     "backHome": "Back to home"
+  },
+  "DeleteDialog": {
+    "title": "Confirm Deletion",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "failed": "Could not delete. Reload the page and try again.",
+    "timeLogs": {
+      "message": "{count, plural, =1 {Are you sure you want to delete this time log?} other {Are you sure you want to delete the following time logs?}}",
+      "selected": "Total {count} logs selected"
+    },
+    "users": {
+      "message": "{count, plural, =1 {Are you sure you want to delete this user?} other {Are you sure you want to delete the following users?}}",
+      "selected": "Total {count} users selected"
+    },
+    "statRanges": {
+      "message": "{count, plural, =1 {Are you sure you want to delete this stat range?} other {Are you sure you want to delete the following stat ranges?}}",
+      "selected": "Total {count} stat ranges selected"
+    },
+    "facts": {
+      "timeLogId": "TimeLog ID",
+      "userId": "User ID",
+      "id": "ID",
+      "user": "User",
+      "status": "Status",
+      "clockIn": "Clock-in Time",
+      "clockOut": "Clock-out Time",
+      "duration": "Duration",
+      "notes": "Notes",
+      "name": "Name",
+      "email": "Email",
+      "startDate": "Start Date",
+      "endDate": "End Date",
+      "createdAt": "Created At",
+      "stillIn": "N/A"
+    }
   }
 }
