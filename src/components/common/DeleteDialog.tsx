@@ -14,6 +14,8 @@ export interface DeleteDialogControls {
   /** Where to go once deleted, e.g. back to the list from a detail page. */
   redirectTo?: string;
   onDeleted?: () => void;
+  /** Called once the dialog has finished closing, e.g. to forget which row it was for. */
+  onExitComplete?: () => void;
 }
 
 /** Asks before deleting one or more records: a message, what is deleted, and Cancel / Delete. */
@@ -24,7 +26,7 @@ export default function DeleteDialog(props: DeleteDialogControls & {
   children?: ReactNode;
   onDelete: () => Promise<unknown>;
 }) {
-  const { trigger, redirectTo, onDeleted, message, children, onDelete } = props;
+  const { trigger, redirectTo, onDeleted, onExitComplete, message, children, onDelete } = props;
 
   const router = useRouter();
   const outdated = useAppOutdated();
@@ -53,7 +55,8 @@ export default function DeleteDialog(props: DeleteDialogControls & {
     if (redirectTo) router.push(redirectTo);
   });
 
-  return <Dialog.Root size="lg" open={open} onOpenChange={(e) => { if (!pending) setOpen(e.open); }}>
+  return <Dialog.Root size="lg" open={open} onOpenChange={(e) => { if (!pending) setOpen(e.open); }}
+    onExitComplete={onExitComplete}>
     {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
 
     <Portal>
