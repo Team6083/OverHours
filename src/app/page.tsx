@@ -30,7 +30,7 @@ import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
 import UserStats from "./_components/UserStats";
-import DayAttendanceSection, { DayAttendanceProvider } from "./attendance/DayAttendanceSection";
+import DayAttendanceSection, { DayAttendanceProvider, DayAttendanceStrip } from "./attendance/DayAttendanceSection";
 import HomePageSkeleton from "./home-skeleton";
 
 type UserInfo = {
@@ -268,6 +268,8 @@ export default async function Home() {
                 userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"}
                 lastLog={userInfo.lastLog} showStatus size="sm" variant="subtle" fontSize="sm"
               />
+
+              {todayBoard && <DayAttendanceStrip />}
             </VStack>
             <Separator mb={3} />
           </>)}

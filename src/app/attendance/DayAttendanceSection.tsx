@@ -128,3 +128,27 @@ export default function DayAttendanceSection() {
     </Stack>
   );
 }
+
+/** One row for the phone home tab: a dot and the avatars for each answer on the selected day. */
+export function DayAttendanceStrip() {
+  const context = useContext(DayAttendanceContext);
+  const t = useTranslations("Attendance");
+
+  if (!context?.day) return null;
+  const { day, openDialog } = context;
+
+  return (
+    <HStack justify="space-between" gap={3}>
+      {boardGroups(day).map(group => (
+        <NameGroup
+          key={group.key}
+          compact
+          label={t(`board.${group.key}`, { count: group.users.length })}
+          palette={group.palette}
+          users={group.users}
+          onOpen={openDialog}
+        />
+      ))}
+    </HStack>
+  );
+}
