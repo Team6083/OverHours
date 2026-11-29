@@ -232,8 +232,8 @@ export default async function Home() {
 
         <Tabs.Content value="main">
           {userInfo && (<>
-            <VStack align="flex-start" gap={4} mb={4}>
-              <HStack w="full" gapX={4}>
+            <VStack align="flex-start" gap={3} mb={3}>
+              <HStack w="full" gapX={3}>
                 <UserAvatar
                   name={userInfo.name ?? ""}
                   image={userInfo.image}
@@ -243,7 +243,7 @@ export default async function Home() {
 
                 <Stack w="full" gap={1}>
                   <HStack w="full" justifyContent="space-between">
-                    <Text fontWeight="medium" fontSize="lg">{userInfo.name}</Text>
+                    <Text fontWeight="medium">{userInfo.name}</Text>
                     <ClockStatus lastLog={userInfo.lastLog || undefined} />
                   </HStack>
 
@@ -265,11 +265,12 @@ export default async function Home() {
                 flexDir="row"
                 justifyContent="space-around"
                 w="full"
+                size="sm"
               />
 
               <ClockInOutButton userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"} />
             </VStack>
-            <Separator mb={4} />
+            <Separator mb={3} />
           </>)}
 
           <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
