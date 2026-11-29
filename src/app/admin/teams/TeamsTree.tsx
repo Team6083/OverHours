@@ -72,7 +72,11 @@ function AddSubTeamButton(props: { node: Node }) {
       aria-label={`Add sub-team to ${props.node.name}`}
       loading={loading}
       disabled={outdated}
-      css={{ opacity: 0, "[role=treeitem]:hover > * > &, [role=treeitem]:hover > &": { opacity: 1 } }}
+      css={{
+        opacity: 0,
+        "&:focus-visible, [role=treeitem]:is(:hover, :focus-within, [data-selected]) > * > &, [role=treeitem]:is(:hover, :focus-within, [data-selected]) > &": { opacity: 1 },
+        "@media (hover: none)": { opacity: 1 },
+      }}
       onClick={(e) => {
         e.stopPropagation();
         tree.expand([props.node.id]);
