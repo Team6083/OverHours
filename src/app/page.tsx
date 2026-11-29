@@ -306,6 +306,7 @@ async function CurrentlyClockedIn(props: {
         after={<>
           <CurrentlyClockedInCountBadge />
           <RefreshButton />
+          <LastUpdatedText compact hideFrom="md" fontSize="xs" color="fg.muted" date={(() => new Date())()} />
         </>}
         end={isAdmin && canClockInUsers ? <ClockUserInPopover
           buttonProps={{ size: "xs", variant: "ghost" }}
@@ -313,7 +314,7 @@ async function CurrentlyClockedIn(props: {
         /> : null}
       />
 
-      <Box textAlign="right">
+      <Box textAlign="right" hideBelow="md">
         <LastUpdatedText fontSize="xs" color="fg.muted" date={(() => new Date())()} />
       </Box>
     </Stack>
