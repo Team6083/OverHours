@@ -302,6 +302,7 @@ async function CurrentlyClockedIn(props: {
     <Stack gap={1}>
       <TitleBar
         title={t("headings.currentlyIn")}
+        size={{ base: "md", md: "3xl" }}
         keepAfterInline={true}
         after={<>
           <CurrentlyClockedInCountBadge />
