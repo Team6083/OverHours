@@ -13,13 +13,15 @@ export default function UserAvatar(props: {
   rank?: number;
   /** Off where avatars overlap, since the ring would cover its neighbours. */
   halo?: boolean;
+  /** The ring's thickness, in % of the avatar. */
+  haloWidth?: number;
 }) {
-  const { name, image, size, rank, halo = true } = props;
+  const { name, image, size, rank, halo = true, haloWidth } = props;
 
   return (
     <Box position="relative" flexShrink={0}>
       <MemberAvatar name={name} image={image} size={size} />
-      {halo && <RankHalo rank={rank} />}
+      {halo && <RankHalo rank={rank} width={haloWidth} />}
       <RankMedal rank={rank} size={size} />
     </Box>
   );

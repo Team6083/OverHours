@@ -2,15 +2,24 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 
-import { Button, Icon } from "@chakra-ui/react";
+import { Button, ButtonProps, Icon, Text } from "@chakra-ui/react";
 import { toaster, useAppOutdated } from "@team6083/ui";
 import { LuDoorOpen, LuTimer } from "react-icons/lu";
 
+import { TimeLogDTO } from "@/lib/data/timelog-dto";
 import { formatDuration } from "@/lib/util";
 import { userClockToggle } from "../actions";
+import { useClockStatus } from "./ClockStatus";
 
-export default function ClockInOutButton(props: { isClockedIn: boolean, userId: string }) {
-  const { isClockedIn, userId } = props;
+export default function ClockInOutButton(props: {
+  isClockedIn: boolean,
+  userId: string,
+  /** Shows the clock status as small text after the label. */
+  lastLog?: TimeLogDTO,
+  showStatus?: boolean,
+} & ButtonProps) {
+  const { isClockedIn, userId, lastLog, showStatus, ...buttonProps } = props;
+  const { statusText } = useClockStatus(lastLog);
   const t = useTranslations("HomePage");
   const format = useFormatter();
 
@@ -70,9 +79,11 @@ export default function ClockInOutButton(props: { isClockedIn: boolean, userId: 
       onClick={handleClick}
       loading={isPending}
       disabled={outdated}
+      {...buttonProps}
     >
       {isClockedIn ? t("buttons.clockOut") : t("buttons.clockIn")}
       <Icon>{isClockedIn ? <LuDoorOpen /> : <LuTimer />}</Icon>
+      {showStatus && <Text as="span" fontSize="2xs" fontWeight="normal" opacity={0.8} truncate suppressHydrationWarning>· {statusText}</Text>}
     </Button>
   );
 }
