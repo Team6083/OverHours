@@ -138,7 +138,7 @@ export function DayAttendanceStrip() {
   const { day, openDialog } = context;
 
   return (
-    <HStack justify="space-between" gap={3}>
+    <SimpleGrid columns={3} gap={3}>
       {boardGroups(day).map(group => (
         <NameGroup
           key={group.key}
@@ -149,6 +149,6 @@ export function DayAttendanceStrip() {
           onOpen={openDialog}
         />
       ))}
-    </HStack>
+    </SimpleGrid>
   );
 }
