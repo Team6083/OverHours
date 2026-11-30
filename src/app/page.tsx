@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
-import { Badge, Box, Card, ClientOnly, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tabs, Tag, Text, VStack } from "@chakra-ui/react";
+import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tabs, Tag, Text, VStack } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuHouse, LuTimer, LuTrophy } from "react-icons/lu";
 
@@ -235,9 +235,10 @@ export default async function Home() {
               <HStack gap={6} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
                 <UserAvatar name={userInfo.name ?? ""} image={userInfo.image} size="xl" rank={userInfo.ranking} haloWidth={3.5} />
 
-                <Stack gap={1} flex={1} minW={0}>
+                {/* Two columns, so the team tags line up with the total time below them */}
+                <Grid templateColumns="auto 1fr" columnGap={4} rowGap={1} alignItems="center" flex={1} minW={0}>
+                  <Text fontWeight="medium" mt="-1">{userInfo.name}</Text>
                   <HStack gap={2} mt="-1" flexWrap="wrap">
-                    <Text fontWeight="medium">{userInfo.name}</Text>
                     {userInfo.teams.map((team) => (
                       <Tag.Root key={team.id} size="sm" variant="surface">
                         <Tag.Label>{team.name}</Tag.Label>
@@ -245,19 +246,17 @@ export default async function Home() {
                     ))}
                   </HStack>
 
-                  <HStack gap={4} fontSize="sm" fontWeight="medium">
-                    <HStack gap={2} title={t("userCard.ranking")}>
-                      <Icon color="fg.muted" position="relative" top="2px"><LuTrophy /></Icon>
-                      <Box position="relative" top="2px">
-                        {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
-                      </Box>
-                    </HStack>
-                    <HStack gap={2} title={t("userCard.totalTime")}>
-                      <Icon color="fg.muted" position="relative" top="2px"><LuTimer /></Icon>
-                      {formatDuration(userInfo.totalTimeSec)}
-                    </HStack>
+                  <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.ranking")}>
+                    <Icon color="fg.muted" position="relative" top="2px"><LuTrophy /></Icon>
+                    <Box position="relative" top="2px">
+                      {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
+                    </Box>
                   </HStack>
-                </Stack>
+                  <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.totalTime")}>
+                    <Icon color="fg.muted" position="relative" top="2px"><LuTimer /></Icon>
+                    {formatDuration(userInfo.totalTimeSec)}
+                  </HStack>
+                </Grid>
               </HStack>
 
               <ClockInOutButton
