@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 
-import { Table } from "@chakra-ui/react";
+import { Table, Text } from "@chakra-ui/react";
 
 import RankingBadge from "@/components/ranking/RankingBadge";
 import { formatDuration } from "@/lib/util";
@@ -8,8 +8,10 @@ import { formatDuration } from "@/lib/util";
 export default function LeaderboardTable(props: {
   rankings: { id: string, name: string, duration: number }[];
   limits?: number;
+  /** One number, like "203.5 h", which is easier to compare on a phone. */
+  hoursOnly?: boolean;
 }) {
-  const { rankings, limits } = props;
+  const { rankings, limits, hoursOnly } = props;
   const t = useTranslations("LeaderboardTable");
 
   return (
@@ -27,7 +29,12 @@ export default function LeaderboardTable(props: {
             <Table.Cell><RankingBadge ranking={index + 1} size="md" /></Table.Cell>
             <Table.Cell>{name}</Table.Cell>
             <Table.Cell>
-              {formatDuration(duration)}
+              {hoursOnly ? (
+                <Text fontWeight="medium">
+                  {(duration / 3600).toFixed(1)}
+                  <Text as="span" fontSize="xs" color="fg.muted"> h</Text>
+                </Text>
+              ) : formatDuration(duration)}
             </Table.Cell>
           </Table.Row>
         ))}
