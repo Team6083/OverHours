@@ -232,7 +232,7 @@ export default async function Home() {
           {userInfo && (<>
             <VStack align="stretch" gap={4} mb={3} pt={3}>
               {/* The top three's ring sticks out 5px, so they get 5px more */}
-              <HStack gap={5} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
+              <HStack gap={6} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
                 <UserAvatar name={userInfo.name ?? ""} image={userInfo.image} size="xl" rank={userInfo.ranking} haloWidth={3.5} />
 
                 <Stack gap={1} flex={1} minW={0}>
