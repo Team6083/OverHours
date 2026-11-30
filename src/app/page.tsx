@@ -257,7 +257,7 @@ export default async function Home() {
                 />
               </VStack>
               <Separator mb={3} />
-              {todayBoard && <Box mb={3}><DayAttendanceStrip /></Box>}
+              {todayBoard && <><Box mb={3}><DayAttendanceStrip /></Box><Separator mb={3} /></>}
             </>)}
 
             <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
