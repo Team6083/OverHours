@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
-import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tabs, Tag, Text, VStack } from "@chakra-ui/react";
+import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tag, Text, VStack } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuHouse, LuTimer, LuTrophy } from "react-icons/lu";
 
@@ -216,68 +216,60 @@ export default async function Home() {
       </SimpleGrid>
 
       {/* For small screens */}
-      <SwipeTabs values={["main", "leaderboard"]} defaultValue="main" hideFrom="md">
+      <SwipeTabs hideFrom="md" tabs={[
+        {
+          value: "main",
+          label: <><LuHouse />{t("tabs.home")}</>,
+          content: <>
+            {userInfo && (<>
+              <VStack align="stretch" gap={4} mb={3} pt={3}>
+                {/* The top three's ring sticks out 5px, so they get 5px more */}
+                <HStack gap={6} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
+                  <UserAvatar name={userInfo.name ?? ""} image={userInfo.image} size="xl" rank={userInfo.ranking} haloWidth={3.5} />
 
-        <Tabs.List>
-          <Tabs.Trigger value="main">
-            <LuHouse />
-            {t("tabs.home")}
-          </Tabs.Trigger>
-          <Tabs.Trigger value="leaderboard">
-            <LuTrophy />
-            {t("tabs.leaderboard")}
-          </Tabs.Trigger>
-        </Tabs.List>
+                  {/* Two columns, so the team tags line up with the total time below them */}
+                  <Grid templateColumns="auto 1fr" columnGap={4} rowGap={1} alignItems="center" flex={1} minW={0}>
+                    <Text fontWeight="medium" mt="-1">{userInfo.name}</Text>
+                    <HStack gap={2} mt="-1" flexWrap="wrap">
+                      {userInfo.teams.map((team) => (
+                        <Tag.Root key={team.id} size="sm" variant="surface">
+                          <Tag.Label>{team.name}</Tag.Label>
+                        </Tag.Root>
+                      ))}
+                    </HStack>
 
-        <Tabs.Content value="main">
-          {userInfo && (<>
-            <VStack align="stretch" gap={4} mb={3} pt={3}>
-              {/* The top three's ring sticks out 5px, so they get 5px more */}
-              <HStack gap={6} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
-                <UserAvatar name={userInfo.name ?? ""} image={userInfo.image} size="xl" rank={userInfo.ranking} haloWidth={3.5} />
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.ranking")}>
+                      <Icon color="fg.muted" position="relative" top="2px"><LuTrophy /></Icon>
+                      <Box position="relative" top="2px">
+                        {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
+                      </Box>
+                    </HStack>
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.totalTime")}>
+                      <Icon color="fg.muted" position="relative" top="2px"><LuTimer /></Icon>
+                      {formatDuration(userInfo.totalTimeSec)}
+                    </HStack>
+                  </Grid>
+                </HStack>
 
-                {/* Two columns, so the team tags line up with the total time below them */}
-                <Grid templateColumns="auto 1fr" columnGap={4} rowGap={1} alignItems="center" flex={1} minW={0}>
-                  <Text fontWeight="medium" mt="-1">{userInfo.name}</Text>
-                  <HStack gap={2} mt="-1" flexWrap="wrap">
-                    {userInfo.teams.map((team) => (
-                      <Tag.Root key={team.id} size="sm" variant="surface">
-                        <Tag.Label>{team.name}</Tag.Label>
-                      </Tag.Root>
-                    ))}
-                  </HStack>
+                <ClockInOutButton
+                  userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"}
+                  lastLog={userInfo.lastLog} showStatus size="sm" variant="subtle" fontSize="sm"
+                />
 
-                  <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.ranking")}>
-                    <Icon color="fg.muted" position="relative" top="2px"><LuTrophy /></Icon>
-                    <Box position="relative" top="2px">
-                      {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
-                    </Box>
-                  </HStack>
-                  <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.totalTime")}>
-                    <Icon color="fg.muted" position="relative" top="2px"><LuTimer /></Icon>
-                    {formatDuration(userInfo.totalTimeSec)}
-                  </HStack>
-                </Grid>
-              </HStack>
+                {todayBoard && <DayAttendanceStrip />}
+              </VStack>
+              <Separator mb={3} />
+            </>)}
 
-              <ClockInOutButton
-                userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"}
-                lastLog={userInfo.lastLog} showStatus size="sm" variant="subtle" fontSize="sm"
-              />
-
-              {todayBoard && <DayAttendanceStrip />}
-            </VStack>
-            <Separator mb={3} />
-          </>)}
-
-          <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
-        </Tabs.Content>
-
-        <Tabs.Content value="leaderboard">
-          <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />
-        </Tabs.Content>
-
-      </SwipeTabs>
+            <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
+          </>,
+        },
+        {
+          value: "leaderboard",
+          label: <><LuTrophy />{t("tabs.leaderboard")}</>,
+          content: <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />,
+        },
+      ]} />
 
     </CurrentlyClockedInProvider>)}
   </Suspense>);

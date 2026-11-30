@@ -1,51 +1,78 @@
 "use client";
-import { ComponentProps, useRef, useState } from "react";
+import { ComponentProps, ReactNode, useEffect, useRef, useState } from "react";
 
-import { Tabs } from "@chakra-ui/react";
+import { Box, Flex, Tabs } from "@chakra-ui/react";
 
-/** A swipe must move this far sideways, and mostly sideways, to change tabs. */
-const MIN_DISTANCE = 60;
+/**
+ * Tabs whose pages sit side by side in a sideways scroller, so a swipe drags the next page in under
+ * the finger and snaps to it; tapping a tab scrolls there.
+ */
+export default function SwipeTabs(props: {
+  tabs: { value: string; label: ReactNode; content: ReactNode }[];
+} & ComponentProps<typeof Box>) {
+  const { tabs, ...boxProps } = props;
+  const track = useRef<HTMLDivElement>(null);
+  const panels = useRef<(HTMLDivElement | null)[]>([]);
+  const [index, setIndex] = useState(0);
+  const [height, setHeight] = useState<number>();
 
-/** Something that scrolls sideways itself, such as a wide table, so a swipe on it is not a tab change. */
-function scrollsSideways(target: Element, root: Element) {
-  for (let el: Element | null = target; el && el !== root; el = el.parentElement) {
-    const overflowX = getComputedStyle(el).overflowX;
-    if ((overflowX === "auto" || overflowX === "scroll") && el.scrollWidth > el.clientWidth) return true;
-  }
-  return false;
-}
+  // The track is as tall as the page shown, so a short page isn't followed by the other page's empty space.
+  useEffect(() => {
+    const panel = panels.current[index];
+    if (!panel) return;
+    const observer = new ResizeObserver(() => setHeight(panel.offsetHeight));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [index]);
 
-/** Tabs that also change with a sideways swipe: left for the next tab, right for the previous one. */
-export default function SwipeTabs(props: { values: string[] } & Omit<ComponentProps<typeof Tabs.Root>, "value" | "onValueChange">) {
-  const { values, defaultValue, ...rootProps } = props;
-  const [value, setValue] = useState(defaultValue ?? values[0]);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  // One page plus the gap between pages.
+  const step = () => (panels.current[1]?.offsetLeft ?? 0) - (panels.current[0]?.offsetLeft ?? 0) || 1;
+
+  const onScroll = () => {
+    const el = track.current;
+    if (el) setIndex(Math.round(el.scrollLeft / step()));
+  };
+
+  const select = (value: string) => {
+    track.current?.scrollTo({ left: tabs.findIndex(tab => tab.value === value) * step(), behavior: "smooth" });
+  };
 
   return (
-    <Tabs.Root
-      {...rootProps}
-      value={value}
-      onValueChange={(e) => setValue(e.value)}
-      onTouchStart={(e) => {
-        const root = e.currentTarget;
-        const target = e.target as Element;
-        // Touches in dialogs bubble here through React portals; only swipes on the page itself count.
-        start.current = root.contains(target) && !scrollsSideways(target, root)
-          ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
-          : null;
-      }}
-      onTouchEnd={(e) => {
-        const from = start.current;
-        start.current = null;
-        if (!from) return;
+    <Box {...boxProps}>
+      <Tabs.Root value={tabs[index]?.value} onValueChange={(e) => select(e.value)}>
+        <Tabs.List>
+          {tabs.map(tab => <Tabs.Trigger key={tab.value} value={tab.value}>{tab.label}</Tabs.Trigger>)}
+        </Tabs.List>
+      </Tabs.Root>
 
-        const dx = e.changedTouches[0].clientX - from.x;
-        const dy = e.changedTouches[0].clientY - from.y;
-        if (Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-
-        const next = values[values.indexOf(value) + (dx < 0 ? 1 : -1)];
-        if (next) setValue(next);
-      }}
-    />
+      <Flex
+        ref={track}
+        onScroll={onScroll}
+        align="flex-start"
+        gap={6}
+        overflowX="auto"
+        overflowY="hidden"
+        scrollSnapType="x mandatory"
+        overscrollBehaviorX="contain"
+        h={height ? `${height}px` : undefined}
+        css={{ scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
+      >
+        {tabs.map((tab, i) => (
+          <Box
+            key={tab.value}
+            ref={(el: HTMLDivElement | null) => { panels.current[i] = el; }}
+            role="tabpanel"
+            aria-hidden={i !== index}
+            flex="0 0 100%"
+            minW={0}
+            pt={4}
+            scrollSnapAlign="start"
+            scrollSnapStop="always"
+          >
+            {tab.content}
+          </Box>
+        ))}
+      </Flex>
+    </Box>
   );
 }
