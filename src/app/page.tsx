@@ -29,6 +29,7 @@ import {
 import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
+import SwipeTabs from "./_components/SwipeTabs";
 import UserStats from "./_components/UserStats";
 import DayAttendanceSection, { DayAttendanceProvider, DayAttendanceStrip } from "./attendance/DayAttendanceSection";
 import HomePageSkeleton from "./home-skeleton";
@@ -215,7 +216,7 @@ export default async function Home() {
       </SimpleGrid>
 
       {/* For small screens */}
-      <Tabs.Root defaultValue="main" hideFrom="md">
+      <SwipeTabs values={["main", "leaderboard"]} defaultValue="main" hideFrom="md">
 
         <Tabs.List>
           <Tabs.Trigger value="main">
@@ -276,7 +277,7 @@ export default async function Home() {
           <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />
         </Tabs.Content>
 
-      </Tabs.Root>
+      </SwipeTabs>
 
     </CurrentlyClockedInProvider>)}
   </Suspense>);
