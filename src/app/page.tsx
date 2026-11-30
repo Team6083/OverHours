@@ -4,7 +4,7 @@ import { Suspense } from "react";
 
 import { Badge, Box, Card, ClientOnly, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tabs, Tag, Text, VStack } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
-import { LuCalendarCheck, LuHouse, LuTimer, LuTrophy } from "react-icons/lu";
+import { LuHouse, LuTimer, LuTrophy } from "react-icons/lu";
 
 import { auth, Role } from "@/auth";
 import LastUpdatedText from "@/components/common/LastUpdatedText";
@@ -222,10 +222,6 @@ export default async function Home() {
             <LuHouse />
             {t("tabs.home")}
           </Tabs.Trigger>
-          {todayBoard && (<Tabs.Trigger value="availability">
-            <LuCalendarCheck />
-            {t("tabs.availability")}
-          </Tabs.Trigger>)}
           <Tabs.Trigger value="leaderboard">
             <LuTrophy />
             {t("tabs.leaderboard")}
@@ -276,10 +272,6 @@ export default async function Home() {
 
           <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
         </Tabs.Content>
-
-        {todayBoard && (<Tabs.Content value="availability">
-          <DayAttendanceSection />
-        </Tabs.Content>)}
 
         <Tabs.Content value="leaderboard">
           <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />
