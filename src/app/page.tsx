@@ -255,10 +255,9 @@ export default async function Home() {
                   userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"}
                   lastLog={userInfo.lastLog} showStatus size="sm" variant="subtle" fontSize="sm"
                 />
-
-                {todayBoard && <DayAttendanceStrip />}
               </VStack>
               <Separator mb={3} />
+              {todayBoard && <Box mb={3}><DayAttendanceStrip /></Box>}
             </>)}
 
             <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
