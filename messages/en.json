@@ -354,7 +354,7 @@
     }
   },
   "TeamReminder": {
-    "summary": "{count, plural, =1 {# member hasn't} other {# members haven't}} filled in their availability for {span}",
+    "summary": "{count, plural, one {# member hasn't} other {# members haven't}} filled in their availability for {span}",
     "days": "{span} ({count} days)",
     "link": "Fill in your availability",
     "weekday": {
@@ -425,7 +425,7 @@
       "startDate": "Start Date",
       "endDate": "End Date",
       "createdAt": "Created At",
-      "stillIn": "N/A"
+      "stillIn": "Not clocked out"
     }
   }
 }
