@@ -9,14 +9,14 @@ import {
     Badge, Button, Card, Dialog, GridItem, HStack, IconButton, Menu, Portal, SimpleGrid, Stack, Table, Text,
 } from "@chakra-ui/react";
 import { TitleBar, toaster, useAppOutdated } from "@team6083/ui";
-import { LuCalendarDays, LuCalendarSync, LuCheck, LuCheckCheck, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCalendarSync, LuCheck, LuCheckCheck, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
 
 import {
     addDays, applyPattern, ATTENDANCE_STATUSES, AttendanceStatus, copyFromWeekBefore, DayStatus, shortDate, STATUS_PALETTE, weekdayOf, weekStartOf,
 } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
-import { boardGroups, NameGroup, UserListDialog } from "./AttendanceParts";
+import { boardGroups, MonthOverviewButton, NameGroup, UserListDialog } from "./AttendanceParts";
 
 const STATUS_ICONS: Record<AttendanceStatus, IconType> = { WILL_COME: LuCheckCheck, AVAILABLE: LuCheck, UNAVAILABLE: LuX };
 
@@ -230,9 +230,7 @@ export default function AttendanceView(props: {
               <HStack justify="space-between">
                 <HStack gap={1}>
                   <Card.Title>{dayLabel(selectedDay.date)}</Card.Title>
-                  <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")} onClick={() => setDetails("month")}>
-                    <LuCalendarDays />
-                  </IconButton>
+                  <MonthOverviewButton onClick={() => setDetails("month")} />
                 </HStack>
                 <Button size="xs" variant="ghost" onClick={() => setDetails("week")}>
                   <LuUsers />{t("findPerson")}

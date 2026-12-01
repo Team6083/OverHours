@@ -5,12 +5,12 @@ import { createContext, useContext, useState } from "react";
 
 import { Badge, Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
-import { LuCalendarDays, LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, MonthOverviewButton, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;
@@ -58,7 +58,8 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
         today={today}
         onClose={() => setOpen(false)}
         groups={day ? boardGroups(day) : []}
-        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry, startInMonth }}
+        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry }}
+        monthPick={{ date, startInMonth, pick: setDate }}
       />
     </DayAttendanceContext.Provider>
   );
@@ -96,9 +97,7 @@ export default function DayAttendanceSection() {
             </IconButton>
             <HStack gap={2} minW={28} justify="center">
               <Text fontWeight="medium">{dayLabel(date)}</Text>
-              <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")} onClick={() => openDialog("month")}>
-                <LuCalendarDays />
-              </IconButton>
+              <MonthOverviewButton onClick={() => openDialog("month")} />
               {date === today && <Badge colorPalette="brand">{t("today")}</Badge>}
             </HStack>
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>

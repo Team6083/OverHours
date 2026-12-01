@@ -395,6 +395,17 @@ function DayView(props: { date: string; onSelectUser: (user: BoardUser) => void 
   );
 }
 
+/** The calendar icon that opens the month overview. */
+export function MonthOverviewButton(props: { onClick: () => void }) {
+  const t = useTranslations("Attendance");
+
+  return (
+    <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")} onClick={props.onClick}>
+      <LuCalendarDays />
+    </IconButton>
+  );
+}
+
 /** Lets a day's dialog move to other days itself: arrows around the date, and Today on the right. */
 export type DayNav = {
   date: string;
@@ -404,11 +415,9 @@ export type DayNav = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
-  /** Open on the month overview instead of the day's list. */
-  startInMonth?: boolean;
 };
 
-/** Lets a day's dialog without day arrows open the month overview, from the icon in its header. */
+/** Opens the month overview from a day's dialog (from the icon in its header, or straight away with `startInMonth`). */
 export type MonthPick = { date: string; startInMonth?: boolean; pick: (date: string) => void };
 
 type View =
@@ -423,7 +432,7 @@ function DialogContent(props: {
   const { title, groups, month, today, dayNav } = props;
   const t = useTranslations("Attendance");
   const format = useFormatter();
-  const calendar = props.monthPick ?? (dayNav && { date: dayNav.date, startInMonth: dayNav.startInMonth, pick: dayNav.goTo });
+  const calendar = props.monthPick;
   const [stack, setStack] = useState<View[]>(() => calendar?.startInMonth
     ? [{ type: "list" }, { type: "month", month: calendar.date.slice(0, 7) }]
     : [{ type: "list" }]);
@@ -459,10 +468,7 @@ function DialogContent(props: {
               <LuChevronLeft />
             </IconButton>
             <Dialog.Title>{title}</Dialog.Title>
-            <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")}
-              onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })}>
-              <LuCalendarDays />
-            </IconButton>
+            <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
             </IconButton>
@@ -483,10 +489,7 @@ function DialogContent(props: {
             {view.type === "list" && calendar ? (
               <>
                 <Dialog.Title>{title}</Dialog.Title>
-                <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")}
-                  onClick={() => push({ type: "month", month: calendar.date.slice(0, 7) })}>
-                  <LuCalendarDays />
-                </IconButton>
+                <MonthOverviewButton onClick={() => push({ type: "month", month: calendar.date.slice(0, 7) })} />
               </>
             ) : (
               <Dialog.Title>{view.type === "day" ? dayTitle(view.date) : view.type === "month" ? t("calendar.month") : title}</Dialog.Title>
