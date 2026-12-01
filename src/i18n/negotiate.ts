@@ -27,7 +27,9 @@ function parseAcceptLanguage(header: string): string[] {
     })
     .filter(({ tag, q }) => tag && tag !== "*" && q > 0 && isValidTag(tag))
     .sort((a, b) => b.q - a.q || a.index - b.index)
-    .map(({ tag }) => tag);
+    // A bare "zh" means Simplified Chinese per CLDR, so match() would skip "zh-TW" and fall back to English. Our
+    // users are in Taiwan, so read it as Traditional Chinese.
+    .map(({ tag }) => (tag.toLowerCase() === "zh" ? "zh-Hant" : tag));
 }
 
 /**
