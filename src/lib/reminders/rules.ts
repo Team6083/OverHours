@@ -7,7 +7,7 @@ import { isoWeekday, shortDate } from "../attendance";
 import type { TeamTreeEntry } from "../data/team-dto";
 import prisma from "../prisma";
 import { membersMissing, MissingMember, requiredDates, RuleCondition } from "../team-reminders";
-import { getTeamDescendants } from "../team-tree";
+import { getTeamAncestors, getTeamDescendants } from "../team-tree";
 
 /** What a rule wants said, independent of the channel that says it. Already translated; not escaped. */
 export type ReminderMessage = {
@@ -18,11 +18,15 @@ export type ReminderMessage = {
    * Every missing member, grouped by the days they are missing ("11/15–11/21 (7 days)"), most days first. `email`
    * is for the channel to tag them with, when it does.
    */
-  groups: { days: string; members: { email: string; name: string }[] }[];
+  groups: { days: string; members: { id: string; email: string; name: string }[] }[];
   link: { label: string; url: string };
 };
 
-export type RuleContext = { team: { id: string; name: string }; tree: TeamTreeEntry[]; date: string; appUrl: string };
+export type RuleContext = {
+  team: { id: string; name: string }; tree: TeamTreeEntry[]; date: string; appUrl: string;
+  /** Members already reminded by an earlier try of this run; they are left out. */
+  skipUserIds?: ReadonlySet<string>;
+};
 
 const LOCALES = { en, "zh-TW": zhTW } as const;
 
@@ -34,16 +38,20 @@ function translator() {
 
 /** Members of the team and of its sub-teams at any depth who haven't answered a required day. */
 export async function findUnanswered(
-  tree: TeamTreeEntry[], teamId: string, config: { weekdays: number[]; daysAhead: number }, on: string,
+  tree: TeamTreeEntry[], teamId: string, config: { weekdays: number[]; daysAhead: number; exemptTeamIds?: string[] }, on: string,
 ): Promise<MissingMember[]> {
   const required = requiredDates(on, config.weekdays, config.daysAhead);
   if (required.length === 0) return [];
 
-  const members = await prisma.user.findMany({
+  // The team itself and its ancestors can't be exempt: the page offers no button for them, so a stale one would stay hidden.
+  const ignored = new Set([teamId, ...getTeamAncestors(tree, teamId).map(team => team.id)]);
+  const exempt = new Set((config.exemptTeamIds ?? []).filter(id => !ignored.has(id))
+    .flatMap(id => [id, ...getTeamDescendants(tree, id).map(team => team.id)]));
+  const members = (await prisma.user.findMany({
     where: { teamIds: { hasSome: [teamId, ...getTeamDescendants(tree, teamId).map(team => team.id)] } },
-    select: { id: true, email: true, name: true },
+    select: { id: true, email: true, name: true, teamIds: true },
     orderBy: { name: "asc" },
-  });
+  })).filter(member => !member.teamIds.some(id => exempt.has(id)));
   if (members.length === 0) return [];
 
   const answered = await prisma.attendanceEntry.findMany({
@@ -57,7 +65,8 @@ export async function findUnanswered(
 export async function evaluateRule(condition: RuleCondition, context: RuleContext): Promise<ReminderMessage | null> {
   switch (condition.kind) {
     case "unanswered": {
-      const missing = await findUnanswered(context.tree, context.team.id, condition.config, context.date);
+      const missing = (await findUnanswered(context.tree, context.team.id, condition.config, context.date))
+        .filter(member => !context.skipUserIds?.has(member.id));
       if (missing.length === 0) return null;
 
       const t = translator();
@@ -68,13 +77,13 @@ export async function evaluateRule(condition: RuleCondition, context: RuleContex
       };
 
       // Members with the same count and span share a line, so the message grows with the cases, not the members.
-      const groups = new Map<string, { count: number; first: string; days: string; members: { email: string; name: string }[] }>();
+      const groups = new Map<string, { count: number; first: string; days: string; members: { id: string; email: string; name: string }[] }>();
       for (const member of missing) {
         const dates = [...member.dates].sort();
         const key = `${dates.length} ${dates[0]} ${dates[dates.length - 1]}`;
         const days = dates.length === 1 ? day(dates[0]) : t("days", { count: dates.length, span: span(dates) });
         const group = groups.get(key) ?? { count: dates.length, first: dates[0], days, members: [] };
-        group.members.push({ email: member.email, name: member.name });
+        group.members.push({ id: member.id, email: member.email, name: member.name });
         groups.set(key, group);
       }
 

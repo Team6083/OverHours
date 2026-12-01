@@ -62,7 +62,7 @@ describe("membersMissing", () => {
     ];
     const answered = [{ userId: "a", date: "d1" }, { userId: "a", date: "d2" }, { userId: "b", date: "d2" }];
 
-    expect(membersMissing(members, ["d1", "d2"], answered)).toEqual([{ email: "b@example.com", name: "B", dates: ["d1"] }]);
+    expect(membersMissing(members, ["d1", "d2"], answered)).toEqual([{ id: "b", email: "b@example.com", name: "B", dates: ["d1"] }]);
   });
 });
 
@@ -72,5 +72,14 @@ describe("reminderSettingsSchema", () => {
     expect(reminderSettingsSchema.safeParse({ enabled: true, weekdays: [8], daysAhead: 7, time: "08:30" }).success).toBe(false);
     expect(reminderSettingsSchema.safeParse({ enabled: true, weekdays: [], daysAhead: 0, time: "08:30" }).success).toBe(false);
     expect(reminderSettingsSchema.safeParse({ enabled: true, weekdays: [], daysAhead: 7, time: "8:30" }).success).toBe(false);
+  });
+
+  it("takes optional exempt teams, deduped, and rejects ids that aren't ObjectIds", () => {
+    const team = "0000000000000000000000a1";
+    expect(reminderSettingsSchema.parse({ enabled: true, weekdays: [], daysAhead: 7, time: "08:30" }).exemptTeamIds).toBeUndefined();
+    expect(reminderSettingsSchema.parse({ enabled: true, weekdays: [], daysAhead: 7, time: "08:30", exemptTeamIds: [team, team] }).exemptTeamIds)
+      .toEqual([team]);
+    expect(reminderSettingsSchema.safeParse({ enabled: true, weekdays: [], daysAhead: 7, time: "08:30", exemptTeamIds: ["mentors"] }).success)
+      .toBe(false);
   });
 });

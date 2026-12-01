@@ -4,6 +4,7 @@
 import * as z from "zod";
 
 import { addDays, isoWeekday } from "./attendance";
+import { objectIdSchema } from "./objectid";
 
 export const MAX_DAYS_AHEAD = 28;
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -12,6 +13,8 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const unansweredConfigSchema = z.object({
   weekdays: z.array(z.number().int().min(1).max(7)).max(7).transform(days => [...new Set(days)].sort()),
   daysAhead: z.number().int().min(1).max(MAX_DAYS_AHEAD),
+  /** Members of these teams (sub-teams included) are never reminded, e.g. a mentors team joined by Keycloak role. */
+  exemptTeamIds: z.array(objectIdSchema).max(50).transform(ids => [...new Set(ids)]).optional(),
 });
 
 /** A rule's condition: a new kind is a new branch here. An unknown kind fails to parse. */
@@ -55,7 +58,7 @@ export function requiredDates(today: string, weekdays: number[], daysAhead: numb
 export const isReminderDue = (rule: { enabled: boolean; sendTime: string }, time: string): boolean =>
   rule.enabled && TIME_PATTERN.test(rule.sendTime) && rule.sendTime <= time;
 
-export type MissingMember = { email: string; name: string; dates: string[] };
+export type MissingMember = { id: string; email: string; name: string; dates: string[] };
 
 /** Members with at least one required day they haven't answered, with those days. */
 export function membersMissing(
@@ -66,6 +69,6 @@ export function membersMissing(
   const done = new Set(answered.map(entry => `${entry.userId} ${entry.date}`));
 
   return members
-    .map(member => ({ email: member.email, name: member.name, dates: required.filter(date => !done.has(`${member.id} ${date}`)) }))
+    .map(member => ({ id: member.id, email: member.email, name: member.name, dates: required.filter(date => !done.has(`${member.id} ${date}`)) }))
     .filter(member => member.dates.length > 0);
 }
