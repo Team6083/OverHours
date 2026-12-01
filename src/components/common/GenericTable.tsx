@@ -56,10 +56,14 @@ export default function GenericTable<T>(props: {
 
   // Selection state
   const showCheckbox = checkboxOptions?.show ?? false;
-  const [selectedKeys, setSelection] = useState<string[]>([]);
-  // Rows deleted while selected drop out of the selection.
+  const [selection, setSelection] = useState<string[]>([]);
+  // Rows deleted while selected drop out of the selection, so a row that comes back later isn't still selected.
   const itemKeys = useMemo(() => new Set(items.map(keyFn)), [items, keyFn]);
-  const selection = selectedKeys.filter((key) => itemKeys.has(key));
+  const [prevItemKeys, setPrevItemKeys] = useState(itemKeys);
+  if (prevItemKeys !== itemKeys) {
+    setPrevItemKeys(itemKeys);
+    setSelection(selection.filter((key) => itemKeys.has(key)));
+  }
   const hasSelection = selection.length > 0;
   const indeterminate = hasSelection && selection.length < tableData.length;
 
