@@ -74,7 +74,8 @@ function AddSubTeamButton(props: { node: Node }) {
       disabled={outdated}
       css={{
         opacity: 0,
-        "&:focus-visible, [role=treeitem]:is(:hover, :focus-within, [data-selected]) > * > &, [role=treeitem]:is(:hover, :focus-within, [data-selected]) > &": { opacity: 1 },
+        // Its parent is the row itself (the item or branch control), so a parent row never shows it for a child
+        "&:focus-visible, [data-part]:is(:hover, :focus-visible, [data-selected]) > &": { opacity: 1 },
         "@media (hover: none)": { opacity: 1 },
       }}
       onClick={(e) => {
