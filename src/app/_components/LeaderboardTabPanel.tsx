@@ -79,7 +79,7 @@ export default function LeaderboardTabPanel(props: {
           <Spinner size="lg" />
         </Center>
       ) : (
-        <LeaderboardTable rankings={rankings} />
+        <LeaderboardTable rankings={rankings} hoursOnly />
       )}
     </VStack>
   );
