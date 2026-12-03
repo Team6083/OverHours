@@ -58,6 +58,29 @@ export function toTeamError(error: unknown): TeamError | undefined {
   return undefined;
 }
 
+const MAX_TREE_ATTEMPTS = 5;
+// A write conflict on the lock, or two first-time lock inserts hitting the unique index
+const TREE_CONFLICTS = new Set(["P2034", "P2002"]);
+
+/**
+ * Runs a change to the team tree in a transaction that first writes the shared tree lock, so two changes at
+ * the same moment (two moves that together make a cycle, a create under a parent being deleted) conflict and
+ * the retry checks again against the other's result.
+ */
+async function changeTeamTree<T>(fn: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        await tx.teamTreeLock.upsert({ where: { key: "tree" }, create: { key: "tree" }, update: { updatedAt: new Date() } });
+        return fn(tx);
+      });
+    } catch (error) {
+      if (!TREE_CONFLICTS.has(String(prismaErrorCode(error))) || attempt >= MAX_TREE_ATTEMPTS) throw error;
+      await new Promise(resolve => setTimeout(resolve, attempt * 20 + Math.random() * 40));
+    }
+  }
+}
+
 export type TeamTreeEntry = { id: string; name: string; parentTeamId?: string };
 
 /** Every team's place in the tree, to work out sub-team membership. */
@@ -202,13 +225,16 @@ export async function createTeam(name: string, parentTeamId?: string): Promise<T
 
   if (parentTeamId) {
     assertValidId(parentTeamId);
-    if (await prisma.team.count({ where: { id: parentTeamId } }) === 0) {
-      throw new TeamError("The parent team no longer exists.");
-    }
   }
 
-  const team = await prisma.team.create({
-    data: { name: normalizeName(name), parentTeamId },
+  const team = await changeTeamTree(async (tx) => {
+    if (parentTeamId && await tx.team.count({ where: { id: parentTeamId } }) === 0) {
+      throw new TeamError("The parent team no longer exists.");
+    }
+
+    return tx.team.create({
+      data: { name: normalizeName(name), parentTeamId },
+    });
   });
 
   return prismaTeamToDTO(team, 0);
@@ -230,27 +256,29 @@ export async function updateTeam(
     }
   }
 
-  if (data.parentTeamId) {
-    const parentTeamId = data.parentTeamId;
-    assertValidId(parentTeamId);
+  const team = await changeTeamTree(async (tx) => {
+    if (data.parentTeamId) {
+      const parentTeamId = data.parentTeamId;
+      assertValidId(parentTeamId);
 
-    const teams = await prisma.team.findMany({ select: { id: true, parentTeamId: true } });
-    if (!teams.some(team => team.id === parentTeamId)) {
-      throw new TeamError("The parent team no longer exists.");
+      const teams = await tx.team.findMany({ select: { id: true, parentTeamId: true } });
+      if (!teams.some(team => team.id === parentTeamId)) {
+        throw new TeamError("The parent team no longer exists.");
+      }
+      const tree = teams.map(team => ({ id: team.id, parentTeamId: team.parentTeamId ?? undefined }));
+      if (wouldCreateCycle(tree, id, parentTeamId)) {
+        throw new TeamError("A team cannot be moved under itself or one of its sub-teams.");
+      }
     }
-    const tree = teams.map(team => ({ id: team.id, parentTeamId: team.parentTeamId ?? undefined }));
-    if (wouldCreateCycle(tree, id, parentTeamId)) {
-      throw new TeamError("A team cannot be moved under itself or one of its sub-teams.");
-    }
-  }
 
-  const team = await prisma.team.update({
-    where: { id },
-    data: {
-      name: data.name === undefined ? undefined : normalizeName(data.name),
-      parentTeamId: data.parentTeamId,
-      autoJoinRoles,
-    },
+    return tx.team.update({
+      where: { id },
+      data: {
+        name: data.name === undefined ? undefined : normalizeName(data.name),
+        parentTeamId: data.parentTeamId,
+        autoJoinRoles,
+      },
+    });
   });
 
   return (await teamsToDTOs([team]))[0];
@@ -261,7 +289,7 @@ export async function deleteTeam(id: string) {
   await requireAdmin();
   assertValidId(id);
 
-  await prisma.$transaction(async (tx) => {
+  await changeTeamTree(async (tx) => {
     if (await tx.team.count({ where: { parentTeamId: id } }) > 0) {
       throw new TeamError("Delete or move the sub-teams of this team first.");
     }
