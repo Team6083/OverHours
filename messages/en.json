@@ -210,7 +210,8 @@
   },
   "LastUpdatedText": {
     "lastUpdated": "Last updated {timeString}",
-    "updatedAgo": "{timeString}"
+    "updatedAgo": "{timeString}",
+    "updatedJustNow": "just now"
   },
   "StatRangeSelector": {
     "label": "Stat Range",

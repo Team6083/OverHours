@@ -8,12 +8,12 @@ import { ComponentPropsWithoutChildren } from "@/lib/util";
 
 export default function LastUpdatedText(props: {
   date: Date;
-  /** Short, like "Updated 13s ago", ticking every second. */
+  /** Short, like "Updated 10s ago". */
   compact?: boolean;
 } & ComponentPropsWithoutChildren<typeof Text>) {
   const { date, compact, ...textProps } = props;
 
-  const nextIntlNow = useNow({ updateInterval: compact ? 1000 : 10000 });
+  const nextIntlNow = useNow({ updateInterval: 10000 });
   const now = date > nextIntlNow ? date : nextIntlNow; // Because useNow might be slightly behind
 
   const t = useTranslations("LastUpdatedText");
@@ -23,7 +23,9 @@ export default function LastUpdatedText(props: {
     <ClientOnly>
       <Tooltip content={date.toLocaleString()}>
         <Text {...textProps}>
-          {compact
+          {compact && now.getTime() - date.getTime() < 10000
+            ? t("updatedJustNow")
+            : compact
             ? t("updatedAgo", { timeString: formatter.relativeTime(date, { now, style: "narrow" }) })
             : t("lastUpdated", { timeString: formatter.relativeTime(date, now) })}
         </Text>

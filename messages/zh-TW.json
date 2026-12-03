@@ -210,7 +210,8 @@
   },
   "LastUpdatedText": {
     "lastUpdated": "最後更新 {timeString}",
-    "updatedAgo": "{timeString}更新"
+    "updatedAgo": "{timeString}更新",
+    "updatedJustNow": "剛剛更新"
   },
   "StatRangeSelector": {
     "label": "統計範圍",
