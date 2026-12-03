@@ -12,6 +12,7 @@ import {
     LuEllipsisVertical, LuLock, LuSearchSlash, LuTrash2,
 } from "react-icons/lu";
 
+import { useKeepPageInRange } from "@/components/common/useKeepPageInRange";
 import { useRankOf } from "@/components/ranking/TopRanks";
 import DeleteTimeLogsDialog from "@/components/timelog/DeleteTimeLogsDialog";
 import UserAvatar from "@/components/user/UserAvatar";
@@ -137,6 +138,7 @@ export function CurrentlyClockedInTable(props: {
   const t = useTranslations("HomePage.currentlyInTable");
 
   const { filteredLogs, handleAction: ctxHandleAction, handleRemove } = useCurrentlyClockedInContext();
+  useKeepPageInRange();
   const rankOf = useRankOf();
 
   const [pendingAction, setActionPending] = useState<string | null>(null);

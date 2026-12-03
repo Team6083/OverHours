@@ -4,6 +4,8 @@ import { ComponentProps, useMemo, useState } from "react";
 import { ActionBar, Box, ButtonGroup, Checkbox, Collapsible, createListCollection, HStack, IconButton, Pagination, Portal, Select, Stack, Table, Text, usePaginationContext } from "@chakra-ui/react";
 import { LuChevronLeft, LuChevronRight, LuChevronsDown } from "react-icons/lu";
 
+import { useKeepPageInRange } from "./useKeepPageInRange";
+
 const itemsPerPage = createListCollection({
   items: [
     { label: "10", value: "10" },
@@ -46,6 +48,7 @@ export default function GenericTable<T>(props: {
 
   // Pagination state from context
   const { pageSize, pageRange, setPageSize } = usePaginationContext();
+  useKeepPageInRange();
 
   // Get current page data with sorting and pagination
   const tableData = useMemo(() =>
