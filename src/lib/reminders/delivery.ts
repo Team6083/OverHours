@@ -3,6 +3,7 @@ import "server-only";
 import prisma from "../prisma";
 import { RuleChannel } from "../team-reminders";
 import type { ReminderMessage } from "./rules";
+import { webhookFetchOptions } from "./webhook-guard";
 
 /** Whether the channel has somewhere to send yet; a rule that can't send isn't claimed. */
 export function canDeliver(channel: RuleChannel): boolean {
@@ -177,6 +178,7 @@ export async function deliver(
     case "slack-webhook": {
       for (const { payload, memberIds } of slackParts(message)) {
         const response = await fetch(channel.target.url!, {
+          ...webhookFetchOptions(channel.target.url!),
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
