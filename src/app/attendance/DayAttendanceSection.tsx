@@ -21,8 +21,6 @@ type DayAttendance = {
   goTo: (date: string) => void;
   /** `month` opens it on the month overview. */
   openDialog: (view?: "month") => void;
-  /** The dialog has its own day arrows, so the section hides its own while it is open. */
-  dialogOpen: boolean;
 };
 
 const DayAttendanceContext = createContext<DayAttendance | null>(null);
@@ -48,7 +46,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
   );
 
   return (
-    <DayAttendanceContext.Provider value={{ date, today, day, failed, retry, goTo: setDate, openDialog: view => { setStartInMonth(view === "month"); setOpen(true); }, dialogOpen: open }}>
+    <DayAttendanceContext.Provider value={{ date, today, day, failed, retry, goTo: setDate, openDialog: view => { setStartInMonth(view === "month"); setOpen(true); } }}>
       {children}
       <UserListDialog
         open={open}
@@ -81,14 +79,14 @@ export default function DayAttendanceSection() {
   const dayLabel = useDayLabel();
 
   if (!context) return null;
-  const { date, today, day, failed, retry, goTo, openDialog, dialogOpen } = context;
+  const { date, today, day, failed, retry, goTo, openDialog } = context;
 
   return (
     <Stack gap={3}>
       <TitleBar
         title={<Link href="/attendance">{t("title")}</Link>}
         end={
-          <HStack gap={1} visibility={dialogOpen ? "hidden" : undefined}>
+          <HStack gap={1}>
             {date !== today && (
               <Button size="xs" variant="ghost" onClick={() => goTo(today)}>{t("today")}</Button>
             )}
