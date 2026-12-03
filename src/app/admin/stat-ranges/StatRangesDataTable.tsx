@@ -40,6 +40,7 @@ export default function StatRangesDataTable(props: {
   const [pageSize, setPageSize] = useState(10);
   const [selection, setSelection] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<TableData>();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   return <>
     <FilterBar actions={
@@ -61,7 +62,7 @@ export default function StatRangesDataTable(props: {
       selection={{ selected: selection, onChange: setSelection }}
       rowActions={(row) => [
         { value: "edit", label: "Edit", icon: <LuPen />, onSelect: () => router.push(`/admin/stat-ranges/${row.id}`) },
-        { value: "delete", label: "Delete", icon: <LuTrash2 />, danger: true, onSelect: () => setDeleteTarget(row) },
+        { value: "delete", label: "Delete", icon: <LuTrash2 />, danger: true, onSelect: () => { setDeleteTarget(row); setDeleteOpen(true); } },
       ]}
     />
 
@@ -77,8 +78,10 @@ export default function StatRangesDataTable(props: {
 
     {deleteTarget && <DeleteStatRangesDialog
       statRanges={[deleteTarget]}
-      open
-      onOpenChange={(open) => { if (!open) setDeleteTarget(undefined); }}
+      open={deleteOpen}
+      onOpenChange={setDeleteOpen}
+      onExitComplete={() => setDeleteTarget(undefined)}
+      onDeleted={() => setSelection(selected => selected.filter(id => id !== deleteTarget.id))}
     />}
   </>;
 }
