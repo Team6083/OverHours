@@ -4,6 +4,8 @@ import { ComponentProps, useMemo, useState } from "react";
 import { ActionBar, Box, ButtonGroup, Checkbox, Collapsible, createListCollection, HStack, IconButton, Pagination, Portal, Select, Stack, Table, Text, usePaginationContext } from "@chakra-ui/react";
 import { LuChevronLeft, LuChevronRight, LuChevronsDown } from "react-icons/lu";
 
+import { useKeepPageInRange } from "./useKeepPageInRange";
+
 const itemsPerPage = createListCollection({
   items: [
     { label: "10", value: "10" },
@@ -46,6 +48,7 @@ export default function GenericTable<T>(props: {
 
   // Pagination state from context
   const { pageSize, pageRange, setPageSize } = usePaginationContext();
+  useKeepPageInRange();
 
   // Get current page data with sorting and pagination
   const tableData = useMemo(() =>
@@ -57,6 +60,13 @@ export default function GenericTable<T>(props: {
   // Selection state
   const showCheckbox = checkboxOptions?.show ?? false;
   const [selection, setSelection] = useState<string[]>([]);
+  // Rows deleted while selected drop out of the selection, so a row that comes back later isn't still selected.
+  const itemKeys = useMemo(() => new Set(items.map(keyFn)), [items, keyFn]);
+  const [prevItemKeys, setPrevItemKeys] = useState(itemKeys);
+  if (prevItemKeys !== itemKeys) {
+    setPrevItemKeys(itemKeys);
+    setSelection(selection.filter((key) => itemKeys.has(key)));
+  }
   const hasSelection = selection.length > 0;
   const indeterminate = hasSelection && selection.length < tableData.length;
 

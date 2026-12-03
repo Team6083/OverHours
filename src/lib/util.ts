@@ -1,7 +1,15 @@
 import { ComponentProps, JSX, JSXElementConstructor } from "react";
 
 /** With `hideSecondsFromMinute`, seconds are dropped (rounded down) once the duration reaches a minute. */
-export function formatDuration(durationSec: number, options: { hideSecondsFromMinute?: boolean } = {}): string {
+/** With `hoursOnly`, only the hours as a number with one decimal in `locale` ("1,100.2"); the caller adds the unit. */
+export function formatDuration(
+  durationSec: number,
+  options: { hideSecondsFromMinute?: boolean; hoursOnly?: boolean; locale?: string } = {},
+): string {
+  if (options.hoursOnly) {
+    return new Intl.NumberFormat(options.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(durationSec / 3600);
+  }
+
   const total = Math.floor(durationSec);
   const days = Math.floor(total / 86400);
   const hours = Math.floor((total % 86400) / 3600);

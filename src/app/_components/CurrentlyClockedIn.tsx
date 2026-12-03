@@ -12,6 +12,7 @@ import {
     LuEllipsisVertical, LuLock, LuSearchSlash, LuTrash2,
 } from "react-icons/lu";
 
+import { useKeepPageInRange } from "@/components/common/useKeepPageInRange";
 import { useRankOf } from "@/components/ranking/TopRanks";
 import DeleteTimeLogsDialog from "@/components/timelog/DeleteTimeLogsDialog";
 import UserAvatar from "@/components/user/UserAvatar";
@@ -137,15 +138,18 @@ export function CurrentlyClockedInTable(props: {
   const t = useTranslations("HomePage.currentlyInTable");
 
   const { filteredLogs, handleAction: ctxHandleAction, handleRemove } = useCurrentlyClockedInContext();
+  useKeepPageInRange();
   const rankOf = useRankOf();
 
   const [pendingAction, setActionPending] = useState<string | null>(null);
   const outdated = useAppOutdated();
   const [removeTarget, setRemoveTarget] = useState<CurrentlyClockedInTimeLog>();
+  const [removeOpen, setRemoveOpen] = useState(false);
   const handleAction = async (action: "clockOut" | "lock" | "remove", id: string) => {
     if (pendingAction) return;
     if (action === "remove") {
       setRemoveTarget(filteredLogs.find(log => log.id === id));
+      setRemoveOpen(true);
       return;
     }
     setActionPending(action);
@@ -282,8 +286,9 @@ export function CurrentlyClockedInTable(props: {
       logs={[{ id: removeTarget.id, userId: removeTarget.user.id, status: "CURRENTLY_IN", inTime: removeTarget.inTime }]}
       userNames={{ [removeTarget.user.id]: removeTarget.user.name }}
       onDelete={handleRemove}
-      open
-      onOpenChange={(open) => { if (!open) setRemoveTarget(undefined); }}
+      open={removeOpen}
+      onOpenChange={setRemoveOpen}
+      onExitComplete={() => setRemoveTarget(undefined)}
     />}
   </>);
 }
