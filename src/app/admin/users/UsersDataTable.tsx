@@ -53,6 +53,7 @@ export default function UsersDataTable(props: {
   const [pageSize, setPageSize] = useState(10);
   const [selection, setSelection] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<TableData>();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const items: TableData[] = users.map(user => ({
     ...user,
@@ -79,7 +80,7 @@ export default function UsersDataTable(props: {
       selection={{ selected: selection, onChange: setSelection }}
       rowActions={(row) => [
         { value: "edit", label: "Edit", icon: <LuPen />, onSelect: () => router.push(`/admin/users/${row.id}`) },
-        { value: "delete", label: "Delete", icon: <LuTrash2 />, danger: true, onSelect: () => setDeleteTarget(row) },
+        { value: "delete", label: "Delete", icon: <LuTrash2 />, danger: true, onSelect: () => { setDeleteTarget(row); setDeleteOpen(true); } },
       ]}
     />
 
@@ -104,8 +105,10 @@ export default function UsersDataTable(props: {
 
     {deleteTarget && <DeleteUsersDialog
       users={[deleteTarget]}
-      open
-      onOpenChange={(open) => { if (!open) setDeleteTarget(undefined); }}
+      open={deleteOpen}
+      onOpenChange={setDeleteOpen}
+      onExitComplete={() => setDeleteTarget(undefined)}
+      onDeleted={() => setSelection(selected => selected.filter(id => id !== deleteTarget.id))}
     />}
   </>;
 }
