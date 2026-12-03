@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { formatDuration } from "./util";
 
 describe("formatDuration", () => {
+  it("formats hours only with one decimal and the locale's separators", () => {
+    expect(formatDuration(3960720, { hoursOnly: true, locale: "en" })).toBe("1,100.2");
+    expect(formatDuration(8640, { hoursOnly: true, locale: "en" })).toBe("2.4");
+  });
+
   it("keeps seconds by default", () => {
     expect(formatDuration(7185)).toBe("1h 59m 45s");
     expect(formatDuration(0)).toBe("0s");
