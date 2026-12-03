@@ -392,5 +392,40 @@
     "title": "找不到這個頁面",
     "description": "連結可能有誤，或頁面已經移走了。",
     "backHome": "回到首頁"
+  },
+  "DeleteDialog": {
+    "title": "確認刪除",
+    "cancel": "取消",
+    "delete": "刪除",
+    "failed": "無法刪除，請重新整理頁面後再試一次。",
+    "timeLogs": {
+      "message": "{count, plural, =1 {確定要刪除這筆時數紀錄嗎？} other {確定要刪除以下時數紀錄嗎？}}",
+      "selected": "共選取 {count} 筆紀錄"
+    },
+    "users": {
+      "message": "{count, plural, =1 {確定要刪除這位使用者嗎？} other {確定要刪除以下使用者嗎？}}",
+      "selected": "共選取 {count} 位使用者"
+    },
+    "statRanges": {
+      "message": "{count, plural, =1 {確定要刪除這個統計區間嗎？} other {確定要刪除以下統計區間嗎？}}",
+      "selected": "共選取 {count} 個統計區間"
+    },
+    "facts": {
+      "timeLogId": "紀錄 ID",
+      "userId": "使用者 ID",
+      "id": "ID",
+      "user": "使用者",
+      "status": "狀態",
+      "clockIn": "簽到時間",
+      "clockOut": "簽退時間",
+      "duration": "時長",
+      "notes": "備註",
+      "name": "名稱",
+      "email": "Email",
+      "startDate": "開始日期",
+      "endDate": "結束日期",
+      "createdAt": "建立時間",
+      "stillIn": "尚未簽退"
+    }
   }
 }
