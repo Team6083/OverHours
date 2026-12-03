@@ -123,6 +123,7 @@ export default function LogsDataTable(props: {
   const [pageSize, setPageSize] = useState(10);
   const [selection, setSelection] = useState<string[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<TableData>();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const userNames = useMemo(
     () => Object.fromEntries(Object.entries(userInfo).map(([id, user]) => [id, user.name])),
@@ -188,7 +189,7 @@ export default function LogsDataTable(props: {
       selection={showAdminActions ? { selected: selection, onChange: setSelection } : undefined}
       rowActions={showAdminActions ? (row) => [
         { value: "edit", label: t("buttons.edit"), icon: <LuPen />, onSelect: () => router.push(`/logs/${row.id}`) },
-        { value: "delete", label: t("buttons.delete"), icon: <LuTrash2 />, danger: true, onSelect: () => setDeleteTarget(row) },
+        { value: "delete", label: t("buttons.delete"), icon: <LuTrash2 />, danger: true, onSelect: () => { setDeleteTarget(row); setDeleteOpen(true); } },
       ] : undefined}
     />
 
@@ -208,8 +209,10 @@ export default function LogsDataTable(props: {
       logs={[deleteTarget]}
       userNames={userNames}
       onDelete={handleDeleteLogs}
-      open
-      onOpenChange={(open) => { if (!open) setDeleteTarget(undefined); }}
+      open={deleteOpen}
+      onOpenChange={setDeleteOpen}
+      onExitComplete={() => setDeleteTarget(undefined)}
+      onDeleted={() => setSelection(selected => selected.filter(id => id !== deleteTarget.id))}
     />}
   </>;
 }
