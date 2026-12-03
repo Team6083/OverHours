@@ -125,6 +125,15 @@ model Team {
   reminderRuleLock ReminderRuleLock?
 }
 
+// One row, written by every create, move and delete of a team, so concurrent changes to the tree conflict and
+// cannot together save a cycle or a sub-team under a deleted parent.
+model TeamTreeLock {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  updatedAt DateTime @updatedAt
+
+  key String @unique
+}
+
 // A team's reminder. The admin page edits one "unanswered" rule per team; the model leaves room for more rules,
 // conditions and channels without a schema change.
 model ReminderRule {

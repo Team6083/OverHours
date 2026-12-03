@@ -257,6 +257,10 @@ sub-teams cannot be deleted. Members of a sub-team also count as members of ever
 list and member count include its sub-teams' members, who are managed (and removed) on their own sub-team. A
 member's teams are shown on the home page; only the teams they are directly in are listed there.
 
+Every team change (create, rename, move, roles, delete) takes one shared lock so two changes at the same time cannot save a cycle or a
+sub-team of a deleted team. Run `npx prisma db push` once after deploying so its unique index exists; without it the
+lock does not protect anything.
+
 A team can list **auto-join roles**, in the same syntax as `ADMIN_ROLES` (`role` for a realm role, `client:role`
 for a client role). A user with any of them joins the team, and leaves it when they no longer have any. Roles are
 read from the verified access token at sign-in and on every token refresh, so a role change in Keycloak reaches an
