@@ -1,4 +1,6 @@
 "use client";
+import { useTranslations } from "next-intl";
+
 import { Badge, HStack, Text } from "@chakra-ui/react";
 import { FactList } from "@team6083/ui";
 
@@ -12,25 +14,24 @@ export default function DeleteUsersDialog(props: DeleteDialogControls & {
   users: Pick<UserDTO, "id" | "name" | "email">[];
 }) {
   const { users, ...controls } = props;
+  const t = useTranslations("DeleteDialog");
 
   return <DeleteDialog
     {...controls}
-    message={users.length === 1
-      ? "Are you sure you want to delete this user?"
-      : "Are you sure you want to delete the following users?"}
+    message={t("users.message", { count: users.length })}
     onDelete={() => handleDeleteUsers(users.map(user => user.id))}
   >
     {users.length === 1 ? (
       <FactList alignItems="start" items={[
-        { label: "User ID", value: <GenericClipboard wordBreak="break-all" value={users[0].id} /> },
-        { label: "Name", value: users[0].name },
-        { label: "Email", value: users[0].email },
+        { label: t("facts.userId"), value: <GenericClipboard wordBreak="break-all" value={users[0].id} /> },
+        { label: t("facts.name"), value: users[0].name },
+        { label: t("facts.email"), value: users[0].email },
       ]} />
     ) : <>
       <HStack flexWrap="wrap" gap={2}>
         {users.map(user => <Badge key={user.id} colorPalette="brand">{user.name}</Badge>)}
       </HStack>
-      <Text color="fg.muted">Total {users.length} users selected</Text>
+      <Text color="fg.muted">{t("users.selected", { count: users.length })}</Text>
     </>}
   </DeleteDialog>;
 }
