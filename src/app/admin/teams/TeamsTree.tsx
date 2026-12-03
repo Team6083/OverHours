@@ -72,7 +72,12 @@ function AddSubTeamButton(props: { node: Node }) {
       aria-label={`Add sub-team to ${props.node.name}`}
       loading={loading}
       disabled={outdated}
-      css={{ opacity: 0, "[role=treeitem]:hover > * > &, [role=treeitem]:hover > &": { opacity: 1 } }}
+      css={{
+        opacity: 0,
+        // Its parent is the row itself (the item or branch control), so a parent row never shows it for a child
+        "&:focus-visible, [data-part]:is(:hover, :focus-visible, [data-selected]) > &": { opacity: 1 },
+        "@media (hover: none)": { opacity: 1 },
+      }}
       onClick={(e) => {
         e.stopPropagation();
         tree.expand([props.node.id]);
