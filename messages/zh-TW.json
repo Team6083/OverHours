@@ -209,7 +209,8 @@
     "showingEntries": "顯示第 {start} 至 {end} 項，共 {count} 項"
   },
   "LastUpdatedText": {
-    "lastUpdated": "最後更新 {timeString}"
+    "lastUpdated": "最後更新 {timeString}",
+    "updatedAgo": "{timeString}更新"
   },
   "StatRangeSelector": {
     "label": "統計範圍",

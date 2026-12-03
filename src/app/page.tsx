@@ -238,14 +238,12 @@ export default async function Home() {
                       ))}
                     </HStack>
 
-                    <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.ranking")}>
-                      <Icon color="fg.muted" position="relative" top="2px"><LuTrophy /></Icon>
-                      <Box position="relative" top="2px">
-                        {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
-                      </Box>
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" lineHeight="1" title={t("userCard.ranking")}>
+                      <Icon color="fg.muted"><LuTrophy /></Icon>
+                      {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
                     </HStack>
-                    <HStack gap={2} fontSize="sm" fontWeight="medium" title={t("userCard.totalTime")}>
-                      <Icon color="fg.muted" position="relative" top="2px"><LuTimer /></Icon>
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" lineHeight="1" title={t("userCard.totalTime")}>
+                      <Icon color="fg.muted"><LuTimer /></Icon>
                       {formatDuration(userInfo.totalTimeSec)}
                     </HStack>
                   </Grid>
@@ -290,13 +288,19 @@ async function CurrentlyClockedIn(props: {
         keepAfterInline={true}
         after={<>
           <CurrentlyClockedInCountBadge />
-          <RefreshButton />
-          <LastUpdatedText compact hideFrom="md" fontSize="xs" color="fg.muted" date={(() => new Date())()} />
+          <Box hideBelow="md"><RefreshButton /></Box>
         </>}
-        end={isAdmin && canClockInUsers ? <ClockUserInPopover
-          buttonProps={{ size: "xs", variant: "ghost" }}
-          users={canClockInUsers}
-        /> : null}
+        end={<HStack gap={1}>
+          {/* On a phone the update time sits with the refresh button on the right, so the title keeps its line */}
+          <HStack gap={0} hideFrom="md">
+            <LastUpdatedText compact fontSize="xs" color="fg.muted" date={(() => new Date())()} />
+            <RefreshButton />
+          </HStack>
+          {isAdmin && canClockInUsers ? <ClockUserInPopover
+            buttonProps={{ size: "xs", variant: "ghost" }}
+            users={canClockInUsers}
+          /> : null}
+        </HStack>}
       />
 
       <Box textAlign="right" hideBelow="md">

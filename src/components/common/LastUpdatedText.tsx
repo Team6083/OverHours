@@ -4,11 +4,11 @@ import { useFormatter, useNow, useTranslations } from "use-intl";
 import { ClientOnly, Text } from "@chakra-ui/react";
 import { Tooltip } from "@team6083/ui";
 
-import { ComponentPropsWithoutChildren, formatDuration } from "@/lib/util";
+import { ComponentPropsWithoutChildren } from "@/lib/util";
 
 export default function LastUpdatedText(props: {
   date: Date;
-  /** Just the time since, like "13s", ticking every second. */
+  /** Short, like "Updated 13s ago", ticking every second. */
   compact?: boolean;
 } & ComponentPropsWithoutChildren<typeof Text>) {
   const { date, compact, ...textProps } = props;
@@ -24,7 +24,7 @@ export default function LastUpdatedText(props: {
       <Tooltip content={date.toLocaleString()}>
         <Text {...textProps}>
           {compact
-            ? formatDuration((now.getTime() - date.getTime()) / 1000, { hideSecondsFromMinute: true })
+            ? t("updatedAgo", { timeString: formatter.relativeTime(date, { now, style: "narrow" }) })
             : t("lastUpdated", { timeString: formatter.relativeTime(date, now) })}
         </Text>
       </Tooltip>
