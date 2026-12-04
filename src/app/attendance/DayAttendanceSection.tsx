@@ -140,7 +140,19 @@ export function DayAttendanceStrip() {
   const { day, openDialog } = context;
 
   return (
-    <SimpleGrid columns={3} gap={3}>
+    <Button
+      variant="plain"
+      height="auto"
+      p={0}
+      w="full"
+      display="grid"
+      gridTemplateColumns="repeat(3, 1fr)"
+      gap={3}
+      justifyItems="start"
+      fontWeight="normal"
+      aria-label={t("showAll")}
+      onClick={() => openDialog()}
+    >
       {boardGroups(day).map(group => (
         <NameGroup
           key={group.key}
@@ -148,9 +160,8 @@ export function DayAttendanceStrip() {
           label={t(`board.${group.key}`, { count: group.users.length })}
           palette={group.palette}
           users={group.users}
-          onOpen={openDialog}
         />
       ))}
-    </SimpleGrid>
+    </Button>
   );
 }

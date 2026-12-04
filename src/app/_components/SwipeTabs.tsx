@@ -62,7 +62,7 @@ export default function SwipeTabs(props: {
             key={tab.value}
             ref={(el: HTMLDivElement | null) => { panels.current[i] = el; }}
             role="tabpanel"
-            aria-hidden={i !== index}
+            inert={i !== index}
             flex="0 0 100%"
             minW={0}
             pt={4}

@@ -19,8 +19,8 @@ export function NameGroup(props: {
   label: string;
   palette: string;
   users: BoardUser[];
-  onOpen: () => void;
-  /** Just the dot and the avatars, no label. */
+  onOpen?: () => void;
+  /** Just the dot and the avatars, no label; the caller makes the whole row open the dialog. */
   compact?: boolean;
 }) {
   const { label, palette, users, onOpen, compact } = props;
@@ -31,9 +31,19 @@ export function NameGroup(props: {
   const hiddenCount = users.length - shown.length;
 
   const dot = <Box w={2} h={2} rounded="full" bg={`${palette}.solid`} flexShrink={0} />;
+  const avatarGroup = (
+    <AvatarGroup gap={0} spaceX={-2}>
+      {shown.map(user => <UserAvatar key={user.id} name={user.name} image={user.image} size="xs" rank={rankOf(user.id)} halo={false} />)}
+      {hiddenCount > 0 && (
+        <Avatar.Root size="xs" variant="solid" colorPalette="gray">
+          <Avatar.Fallback>+{hiddenCount}</Avatar.Fallback>
+        </Avatar.Root>
+      )}
+    </AvatarGroup>
+  );
   const avatars = users.length === 0 ? (
     <Text fontSize="sm" color="fg.muted">{compact ? "0" : t("nobody")}</Text>
-  ) : (
+  ) : compact ? avatarGroup : (
     <Button
       variant="plain"
       height="auto"
@@ -43,14 +53,7 @@ export function NameGroup(props: {
       aria-label={`${label} – ${t("showAll")}`}
       onClick={onOpen}
     >
-      <AvatarGroup gap={0} spaceX={-2}>
-        {shown.map(user => <UserAvatar key={user.id} name={user.name} image={user.image} size="xs" rank={rankOf(user.id)} halo={false} />)}
-        {hiddenCount > 0 && (
-          <Avatar.Root size="xs" variant="solid" colorPalette="gray">
-            <Avatar.Fallback>+{hiddenCount}</Avatar.Fallback>
-          </Avatar.Root>
-        )}
-      </AvatarGroup>
+      {avatarGroup}
     </Button>
   );
 

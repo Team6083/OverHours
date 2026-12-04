@@ -23,9 +23,7 @@ export default function LastUpdatedText(props: {
     <ClientOnly>
       <Tooltip content={date.toLocaleString()}>
         <Text {...textProps}>
-          {compact && now.getTime() - date.getTime() < 10000
-            ? t("updatedJustNow")
-            : compact
+          {compact
             ? t("updatedAgo", { timeString: formatter.relativeTime(date, { now, style: "narrow" }) })
             : t("lastUpdated", { timeString: formatter.relativeTime(date, now) })}
         </Text>
