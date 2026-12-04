@@ -10,7 +10,7 @@ import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, MonthOverviewButton, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;
@@ -19,9 +19,8 @@ type DayAttendance = {
   failed: boolean;
   retry: () => void;
   goTo: (date: string) => void;
-  openDialog: () => void;
-  /** The dialog has its own day arrows, so the section hides its own while it is open. */
-  dialogOpen: boolean;
+  /** `month` opens it on the month overview. */
+  openDialog: (view?: "month") => void;
 };
 
 const DayAttendanceContext = createContext<DayAttendance | null>(null);
@@ -36,6 +35,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
 
   const [date, setDate] = useState(initialDay.date);
   const [open, setOpen] = useState(false);
+  const [startInMonth, setStartInMonth] = useState(false);
   const { data: day, failed, retry } = useKeyedLoad(
     date,
     async key => {
@@ -46,7 +46,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
   );
 
   return (
-    <DayAttendanceContext.Provider value={{ date, today, day, failed, retry, goTo: setDate, openDialog: () => setOpen(true), dialogOpen: open }}>
+    <DayAttendanceContext.Provider value={{ date, today, day, failed, retry, goTo: setDate, openDialog: view => { setStartInMonth(view === "month"); setOpen(true); } }}>
       {children}
       <UserListDialog
         open={open}
@@ -57,6 +57,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
         onClose={() => setOpen(false)}
         groups={day ? boardGroups(day) : []}
         dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry }}
+        monthPick={{ date, startInMonth, pick: setDate }}
       />
     </DayAttendanceContext.Provider>
   );
@@ -78,14 +79,14 @@ export default function DayAttendanceSection() {
   const dayLabel = useDayLabel();
 
   if (!context) return null;
-  const { date, today, day, failed, retry, goTo, openDialog, dialogOpen } = context;
+  const { date, today, day, failed, retry, goTo, openDialog } = context;
 
   return (
     <Stack gap={3}>
       <TitleBar
         title={<Link href="/attendance">{t("title")}</Link>}
         end={
-          <HStack gap={1} visibility={dialogOpen ? "hidden" : undefined}>
+          <HStack gap={1}>
             {date !== today && (
               <Button size="xs" variant="ghost" onClick={() => goTo(today)}>{t("today")}</Button>
             )}
@@ -94,6 +95,7 @@ export default function DayAttendanceSection() {
             </IconButton>
             <HStack gap={2} minW={28} justify="center">
               <Text fontWeight="medium">{dayLabel(date)}</Text>
+              <MonthOverviewButton onClick={() => openDialog("month")} />
               {date === today && <Badge colorPalette="brand">{t("today")}</Badge>}
             </HStack>
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
