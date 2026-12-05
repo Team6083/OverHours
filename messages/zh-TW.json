@@ -89,7 +89,6 @@
     },
     "tabs": {
       "home": "主畫面",
-      "availability": "可出席時間",
       "leaderboard": "排行榜"
     },
     "clockUserInPopover": {
@@ -210,7 +209,8 @@
     "showingEntries": "顯示第 {start} 至 {end} 項，共 {count} 項"
   },
   "LastUpdatedText": {
-    "lastUpdated": "最後更新 {timeString}"
+    "lastUpdated": "最後更新 {timeString}",
+    "updatedAgo": "{timeString}更新"
   },
   "StatRangeSelector": {
     "label": "統計範圍",
@@ -275,7 +275,10 @@
       "clockedIn": "有簽到",
       "previousMonth": "上個月",
       "nextMonth": "下個月",
-      "loadFailed": "無法載入這個月份"
+      "loadFailed": "無法載入這個月份",
+      "month": "整月出席",
+      "openHint": "看整個月",
+      "counts": "會來 {willCome}、可以 {available}、不能來 {unavailable}"
     },
     "day": {
       "previous": "前一天",

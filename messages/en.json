@@ -89,7 +89,6 @@
     },
     "tabs": {
       "home": "Home",
-      "availability": "Availability",
       "leaderboard": "Leaderboard"
     },
     "clockUserInPopover": {
@@ -210,7 +209,8 @@
     "showingEntries": "Showing {start} to {end} of {count} entries"
   },
   "LastUpdatedText": {
-    "lastUpdated": "Last updated {timeString}"
+    "lastUpdated": "Last updated {timeString}",
+    "updatedAgo": "{timeString}"
   },
   "StatRangeSelector": {
     "label": "Stat Range",
@@ -275,7 +275,10 @@
       "clockedIn": "Clocked in",
       "previousMonth": "Previous month",
       "nextMonth": "Next month",
-      "loadFailed": "Could not load this month"
+      "loadFailed": "Could not load this month",
+      "month": "Month overview",
+      "openHint": "Open the month",
+      "counts": "{willCome} will come, {available} if needed, {unavailable} can't come"
     },
     "day": {
       "previous": "Previous day",

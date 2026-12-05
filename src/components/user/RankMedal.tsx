@@ -76,8 +76,8 @@ const point = (deg: number) => `${60 + R * Math.cos((deg * Math.PI) / 180)} ${60
 const CAP = (2.5 / R) * (180 / Math.PI);
 
 /** A thin gold, silver or bronze ring around a top-three avatar, broken where the crown or medal sits. */
-export function RankHalo(props: { rank?: number }) {
-  const { rank = 0 } = props;
+export function RankHalo(props: { rank?: number; width?: number }) {
+  const { rank = 0, width: strokeWidth = 5 } = props;
   const color = MEDAL_COLORS[rank - 1];
   if (!color) return null;
 
@@ -89,7 +89,7 @@ export function RankHalo(props: { rank?: number }) {
       {/* Inline size, like the medal, so a surrounding Button's icon styles can't shrink it */}
       <svg viewBox="0 0 120 120" style={{ display: "block", width: "100%", height: "100%" }}>
         <path d={`M ${point(end + CAP)} A ${R} ${R} 0 1 1 ${point(start - CAP)}`} fill="none" stroke="currentColor"
-          strokeWidth={5} strokeLinecap="round" />
+          strokeWidth={strokeWidth} strokeLinecap="round" />
       </svg>
     </Box>
   );

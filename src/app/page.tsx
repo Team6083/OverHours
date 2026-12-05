@@ -2,12 +2,13 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
-import { Box, Card, ClientOnly, GridItem, HStack, Separator, SimpleGrid, Spinner, Stack, Tabs, Tag, Text, VStack } from "@chakra-ui/react";
+import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tag, Text, VStack } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
-import { LuCalendarCheck, LuHouse, LuTrophy } from "react-icons/lu";
+import { LuHouse, LuTimer, LuTrophy } from "react-icons/lu";
 
 import { auth, Role } from "@/auth";
 import LastUpdatedText from "@/components/common/LastUpdatedText";
+import RankingBadge from "@/components/ranking/RankingBadge";
 import UserAvatar from "@/components/user/UserAvatar";
 import { getDayBoard, getToday } from "@/lib/data/attendance-dto";
 import { getActiveStatRangesForPicker } from "@/lib/data/statrange-dto";
@@ -16,6 +17,7 @@ import {
   adminClockOut, adminLockLog, deleteTimeLogs, getAllCurrentlyInTimelogDTOs, getAllUsersTotalTimeSec, getUserLastLogDTO, TimeLogDTO,
 } from "@/lib/data/timelog-dto";
 import { getAllUserAvatars, getAllUserDTOs, getAllUserNames, getUserDTO, UserDTO } from "@/lib/data/user-dto";
+import { formatDuration } from "@/lib/util";
 import ClockInOutButton from "./_components/ClockInOutButton";
 import ClockStatus from "./_components/ClockStatus";
 import ClockUserInPopover from "./_components/ClockUserInPopover";
@@ -27,8 +29,9 @@ import {
 import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
+import SwipeTabs from "./_components/SwipeTabs";
 import UserStats from "./_components/UserStats";
-import DayAttendanceSection, { DayAttendanceProvider } from "./attendance/DayAttendanceSection";
+import DayAttendanceSection, { DayAttendanceProvider, DayAttendanceStrip } from "./attendance/DayAttendanceSection";
 import HomePageSkeleton from "./home-skeleton";
 
 type UserInfo = {
@@ -213,77 +216,57 @@ export default async function Home() {
       </SimpleGrid>
 
       {/* For small screens */}
-      <Tabs.Root defaultValue="main" hideFrom="md">
+      <SwipeTabs hideFrom="md" tabs={[
+        {
+          value: "main",
+          label: <><LuHouse />{t("tabs.home")}</>,
+          content: <>
+            {userInfo && (<>
+              <VStack align="stretch" gap={4} mb={3} pt={3}>
+                {/* The top three's ring sticks out 5px, so they get 5px more */}
+                <HStack gap={6} pl={userInfo.ranking && userInfo.ranking <= 3 ? "9px" : "4px"}>
+                  <UserAvatar name={userInfo.name ?? ""} image={userInfo.image} size="xl" rank={userInfo.ranking} haloWidth={3.5} />
 
-        <Tabs.List>
-          <Tabs.Trigger value="main">
-            <LuHouse />
-            {t("tabs.home")}
-          </Tabs.Trigger>
-          {todayBoard && (<Tabs.Trigger value="availability">
-            <LuCalendarCheck />
-            {t("tabs.availability")}
-          </Tabs.Trigger>)}
-          <Tabs.Trigger value="leaderboard">
-            <LuTrophy />
-            {t("tabs.leaderboard")}
-          </Tabs.Trigger>
-        </Tabs.List>
-
-        <Tabs.Content value="main">
-          {userInfo && (<>
-            <VStack align="flex-start" gap={4} mb={4}>
-              <HStack w="full" gapX={4}>
-                <UserAvatar
-                  name={userInfo.name ?? ""}
-                  image={userInfo.image}
-                  size={userInfo.teams && userInfo.teams.length > 0 ? { base: "sm", md: "xl" } : "xs"}
-                  rank={userInfo.ranking}
-                />
-
-                <Stack w="full" gap={1}>
-                  <HStack w="full" justifyContent="space-between">
-                    <Text fontWeight="medium" fontSize="lg">{userInfo.name}</Text>
-                    <ClockStatus lastLog={userInfo.lastLog || undefined} />
-                  </HStack>
-
-                  {userInfo.teams && userInfo.teams.length > 0 && (
-                    <HStack gap={1} flexWrap="wrap">
+                  {/* Two columns, so the team tags line up with the total time below them */}
+                  <Grid templateColumns="auto 1fr" columnGap={4} rowGap={1} alignItems="center" flex={1} minW={0}>
+                    <Text fontWeight="medium" mt="-1">{userInfo.name}</Text>
+                    <HStack gap={2} mt="-1" flexWrap="wrap">
                       {userInfo.teams.map((team) => (
-                        <Tag.Root key={team.id} variant="surface">
+                        <Tag.Root key={team.id} size="sm" variant="surface">
                           <Tag.Label>{team.name}</Tag.Label>
                         </Tag.Root>
                       ))}
                     </HStack>
-                  )}
-                </Stack>
-              </HStack>
 
-              <UserStats
-                totalTimeSec={userInfo.totalTimeSec}
-                ranking={userInfo.ranking}
-                flexDir="row"
-                justifyContent="space-around"
-                w="full"
-              />
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" lineHeight="1" title={t("userCard.ranking")}>
+                      <Icon color="fg.muted"><LuTrophy /></Icon>
+                      {userInfo.ranking ? <RankingBadge ranking={userInfo.ranking} /> : <Badge colorPalette="red">N/A</Badge>}
+                    </HStack>
+                    <HStack gap={2} fontSize="sm" fontWeight="medium" lineHeight="1" title={t("userCard.totalTime")}>
+                      <Icon color="fg.muted"><LuTimer /></Icon>
+                      {formatDuration(userInfo.totalTimeSec)}
+                    </HStack>
+                  </Grid>
+                </HStack>
 
-              <ClockInOutButton userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"} />
-            </VStack>
-            <Separator mb={4} />
-          </>)}
+                <ClockInOutButton
+                  userId={userInfo.id} isClockedIn={userInfo.lastLog?.status === "CURRENTLY_IN"}
+                  lastLog={userInfo.lastLog} showStatus size="sm" variant="subtle" fontSize="sm"
+                />
+              </VStack>
+              <Separator mb={3} />
+              {todayBoard && <><Box mb={3}><DayAttendanceStrip /></Box><Separator mb={3} /></>}
+            </>)}
 
-          <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
-        </Tabs.Content>
-
-        {todayBoard && (<Tabs.Content value="availability">
-          <DayAttendanceSection />
-        </Tabs.Content>)}
-
-        <Tabs.Content value="leaderboard">
-          <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />
-        </Tabs.Content>
-
-      </Tabs.Root>
+            <CurrentlyClockedIn hasUser={!!userInfo} isAdmin={isAdmin} canClockInUsers={canClockInUsers} />
+          </>,
+        },
+        {
+          value: "leaderboard",
+          label: <><LuTrophy />{t("tabs.leaderboard")}</>,
+          content: <LeaderboardTabPanel initialRankings={rankings} statRanges={statRanges} />,
+        },
+      ]} />
 
     </CurrentlyClockedInProvider>)}
   </Suspense>);
@@ -304,15 +287,22 @@ async function CurrentlyClockedIn(props: {
         keepAfterInline={true}
         after={<>
           <CurrentlyClockedInCountBadge />
-          <RefreshButton />
+          <Box hideBelow="md"><RefreshButton /></Box>
         </>}
-        end={isAdmin && canClockInUsers ? <ClockUserInPopover
-          buttonProps={{ size: "xs", variant: "ghost" }}
-          users={canClockInUsers}
-        /> : null}
+        end={<HStack gap={1}>
+          {/* On a phone the update time sits with the refresh button on the right, so the title keeps its line */}
+          <HStack gap={0} hideFrom="md">
+            <LastUpdatedText compact fontSize="xs" color="fg.muted" date={(() => new Date())()} />
+            <RefreshButton />
+          </HStack>
+          {isAdmin && canClockInUsers ? <ClockUserInPopover
+            buttonProps={{ size: "xs", variant: "ghost" }}
+            users={canClockInUsers}
+          /> : null}
+        </HStack>}
       />
 
-      <Box textAlign="right">
+      <Box textAlign="right" hideBelow="md">
         <LastUpdatedText fontSize="xs" color="fg.muted" date={(() => new Date())()} />
       </Box>
     </Stack>

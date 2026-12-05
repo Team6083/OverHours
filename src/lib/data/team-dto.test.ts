@@ -9,6 +9,7 @@ const prismaMock = vi.hoisted(() => {
   const mock = {
     team: { findUnique: vi.fn(), findMany: vi.fn(), count: vi.fn(), create: vi.fn(), update: vi.fn() },
     user: { findMany: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
+    teamTreeLock: { upsert: vi.fn() },
     $transaction: vi.fn(),
   };
   // Interactive transactions run against the same mock
@@ -112,6 +113,71 @@ describe("updateTeam", () => {
 
     await expect(updateTeam(A, { autoJoinRoles: ["bad role"] })).rejects.toThrow(TeamError);
     expect(prismaMock.team.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("concurrent tree changes", () => {
+  const lockedFirst = () => {
+    expect(prismaMock.teamTreeLock.upsert).toHaveBeenCalledWith({
+      where: { key: "tree" }, create: { key: "tree" }, update: { updatedAt: expect.any(Date) },
+    });
+    expect(prismaMock.teamTreeLock.upsert.mock.invocationCallOrder[0])
+      .toBeLessThan(prismaMock.team.findMany.mock.invocationCallOrder[0] ?? prismaMock.team.count.mock.invocationCallOrder[0]);
+  };
+
+  it("checks a move inside a transaction that writes the tree lock first", async () => {
+    teamsAre([team(A), team(B)]);
+
+    await updateTeam(B, { parentTeamId: A });
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    lockedFirst();
+  });
+
+  it("checks the parent of a new sub-team inside a transaction that writes the tree lock first", async () => {
+    teamsAre([team(A)]);
+    prismaMock.team.create.mockResolvedValue(team(B, A));
+
+    await createTeam("New", A);
+
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
+    lockedFirst();
+  });
+
+  it("refuses a move that the other admin's move turned into a cycle", async () => {
+    // A under B, while B was being moved under A: the first attempt conflicts, the retry sees B under A
+    teamsAre([team(A), team(B)]);
+    prismaMock.team.update.mockRejectedValueOnce(prismaError("P2034"));
+    prismaMock.team.findMany.mockResolvedValueOnce([team(A), team(B)]).mockResolvedValueOnce([team(A), team(B, A)]);
+
+    await expect(updateTeam(A, { parentTeamId: B })).rejects.toThrow("A team cannot be moved under itself");
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("refuses a sub-team whose parent was deleted at the same time", async () => {
+    teamsAre([team(A)]);
+    prismaMock.team.create.mockRejectedValueOnce(prismaError("P2034"));
+    prismaMock.team.count.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+    await expect(createTeam("New", A)).rejects.toThrow("The parent team no longer exists.");
+    expect(prismaMock.team.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries when two first-time lock inserts collide", async () => {
+    teamsAre([team(A), team(B)]);
+    prismaMock.teamTreeLock.upsert.mockRejectedValueOnce(prismaError("P2002"));
+
+    await updateTeam(B, { parentTeamId: A });
+
+    expect(prismaMock.team.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives up after repeated conflicts", async () => {
+    teamsAre([team(A), team(B)]);
+    prismaMock.team.update.mockRejectedValue(prismaError("P2034"));
+
+    await expect(updateTeam(B, { parentTeamId: A })).rejects.toMatchObject({ code: "P2034" });
+    expect(prismaMock.$transaction).toHaveBeenCalledTimes(5);
   });
 });
 
