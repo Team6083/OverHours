@@ -8,12 +8,8 @@ import { Tooltip } from "@team6083/ui";
 import { TimeLogDTO } from "@/lib/data/timelog-dto";
 import { ComponentPropsWithoutChildren } from "@/lib/util";
 
-export default function ClockStatus(props: {
-  lastLog?: TimeLogDTO;
-  textColor?: ComponentProps<typeof Text>["color"];
-} & ComponentPropsWithoutChildren<typeof Status.Root>) {
-  const { lastLog, textColor, ...statusRootProps } = props;
-
+/** The text, colour and time of a user's clock status, e.g. "Clocked-in since 2 weeks ago" in green. */
+export function useClockStatus(lastLog?: TimeLogDTO) {
   const t = useTranslations("HomePage.userCard");
   const format = useFormatter();
   const now = useNow({ updateInterval: 10000 }); // Update every 10 seconds
@@ -45,6 +41,16 @@ export default function ClockStatus(props: {
     statusColor = "pink";
     statusText = t("status.noLogsYet");
   }
+
+  return { statusText, statusColor, time };
+}
+
+export default function ClockStatus(props: {
+  lastLog?: TimeLogDTO;
+  textColor?: ComponentProps<typeof Text>["color"];
+} & ComponentPropsWithoutChildren<typeof Status.Root>) {
+  const { lastLog, textColor, ...statusRootProps } = props;
+  const { statusText, statusColor, time } = useClockStatus(lastLog);
 
   return (
     <Tooltip content={time?.toLocaleString()} contentProps={{ hidden: !time }}>

@@ -130,3 +130,38 @@ export default function DayAttendanceSection() {
     </Stack>
   );
 }
+
+/** One row for the phone home tab: a dot and the avatars for each answer on the selected day. */
+export function DayAttendanceStrip() {
+  const context = useContext(DayAttendanceContext);
+  const t = useTranslations("Attendance");
+
+  if (!context?.day) return null;
+  const { day, openDialog } = context;
+
+  return (
+    <Button
+      variant="plain"
+      height="auto"
+      p={0}
+      w="full"
+      display="grid"
+      gridTemplateColumns="repeat(3, 1fr)"
+      gap={3}
+      justifyItems="start"
+      fontWeight="normal"
+      aria-label={t("showAll")}
+      onClick={() => openDialog()}
+    >
+      {boardGroups(day).map(group => (
+        <NameGroup
+          key={group.key}
+          compact
+          label={t(`board.${group.key}`, { count: group.users.length })}
+          palette={group.palette}
+          users={group.users}
+        />
+      ))}
+    </Button>
+  );
+}

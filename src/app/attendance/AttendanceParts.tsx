@@ -15,43 +15,58 @@ import { getBoardDay, getBoardMonth, getPersonMonth } from "./actions";
 
 const MAX_AVATARS = 7;
 
-export function NameGroup(props: { label: string; palette: string; users: BoardUser[]; onOpen: () => void }) {
-  const { label, palette, users, onOpen } = props;
+export function NameGroup(props: {
+  label: string;
+  palette: string;
+  users: BoardUser[];
+  onOpen?: () => void;
+  /** Just the dot and the avatars, no label; the caller makes the whole row open the dialog. */
+  compact?: boolean;
+}) {
+  const { label, palette, users, onOpen, compact } = props;
   const t = useTranslations("Attendance");
   const rankOf = useRankOf();
 
-  const shown = users.slice(0, MAX_AVATARS);
+  const shown = users.slice(0, compact ? 2 : MAX_AVATARS);
   const hiddenCount = users.length - shown.length;
+
+  const dot = <Box w={2} h={2} rounded="full" bg={`${palette}.solid`} flexShrink={0} />;
+  const avatarGroup = (
+    <AvatarGroup gap={0} spaceX={-2}>
+      {shown.map(user => <UserAvatar key={user.id} name={user.name} image={user.image} size="xs" rank={rankOf(user.id)} halo={false} />)}
+      {hiddenCount > 0 && (
+        <Avatar.Root size="xs" variant="solid" colorPalette="gray">
+          <Avatar.Fallback>+{hiddenCount}</Avatar.Fallback>
+        </Avatar.Root>
+      )}
+    </AvatarGroup>
+  );
+  const avatars = users.length === 0 ? (
+    <Text fontSize="sm" color="fg.muted">{compact ? "0" : t("nobody")}</Text>
+  ) : compact ? avatarGroup : (
+    <Button
+      variant="plain"
+      height="auto"
+      minW={0}
+      px={0}
+      justifyContent="flex-start"
+      aria-label={`${label} – ${t("showAll")}`}
+      onClick={onOpen}
+    >
+      {avatarGroup}
+    </Button>
+  );
+
+  if (compact) return <HStack gap={2} minH={8} title={label}>{dot}{avatars}</HStack>;
 
   // On phones the label sits beside the avatars, so three groups still fit on one screen.
   return (
     <Stack direction={{ base: "row", md: "column" }} gap={2} align={{ base: "center", md: "stretch" }} justify="space-between" minH={8}>
       <HStack gap={2} flexShrink={0}>
-        <Box w={2} h={2} rounded="full" bg={`${palette}.solid`} />
+        {dot}
         <Text fontSize="sm" fontWeight="medium">{label}</Text>
       </HStack>
-      {users.length === 0 ? (
-        <Text fontSize="sm" color="fg.muted">{t("nobody")}</Text>
-      ) : (
-        <Button
-          variant="plain"
-          height="auto"
-          minW={0}
-          px={0}
-          justifyContent="flex-start"
-          aria-label={`${label} – ${t("showAll")}`}
-          onClick={onOpen}
-        >
-          <AvatarGroup gap={0} spaceX={-2}>
-            {shown.map(user => <UserAvatar key={user.id} name={user.name} image={user.image} size="xs" rank={rankOf(user.id)} halo={false} />)}
-            {hiddenCount > 0 && (
-              <Avatar.Root size="xs" variant="solid" colorPalette="gray">
-                <Avatar.Fallback>+{hiddenCount}</Avatar.Fallback>
-              </Avatar.Root>
-            )}
-          </AvatarGroup>
-        </Button>
-      )}
+      {avatars}
     </Stack>
   );
 }
