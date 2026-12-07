@@ -18,7 +18,7 @@
     "@formatjs/intl-localematcher": "^0.10.3",
     "@prisma/client": "^6.19.3",
     "@sentry/nextjs": "^11.20.0",
-    "@team6083/ui": "~0.3.0",
+    "@team6083/ui": "~0.4.0",
     "jose": "^6.2.18",
     "memoize": "^11.0.0",
     "next": "^16.4.6",
