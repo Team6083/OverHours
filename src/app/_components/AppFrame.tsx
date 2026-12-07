@@ -57,6 +57,7 @@ export default function AppFrame(props: {
               <Badge size="xs" colorPalette="brand">Beta</Badge>
               <Menu.ItemIndicator />
             </Menu.CheckboxItem>
+            <Menu.Item value="cards" asChild><NextLink href="/cards">{t("myCards")}</NextLink></Menu.Item>
             <Menu.Separator />
             <SignOutMenuItem onSelect={() => void signOutAction()} />
           </AccountMenu>

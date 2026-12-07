@@ -2,18 +2,21 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type CardRow = { id: string; uid: string; userId: string; lastUsedAt: Date | null; createdAt: Date };
 type RequestRow = { id: string; uid: string; code: string };
+type UserRow = { id: string; name: string; kioskPinHash: string | null; kioskPinFailures: number; kioskPinLockedUntil: Date | null };
 
 const db = vi.hoisted(() => ({
   session: null as { user: { id?: string; role?: string; canTapCards?: boolean } } | null,
   cards: [] as CardRow[],
   requests: [] as RequestRow[],
   currentlyIn: new Set<string>(),
+  users: {} as Record<string, UserRow>,
 }));
 
 const timelog = vi.hoisted(() => ({ clockInUser: vi.fn(), clockOutUser: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/auth", () => ({ auth: async () => db.session, Role: { ADMIN: "admin", USER: "user" } }));
+vi.mock("./kiosk-dto", () => ({ isKioskRequest: async () => !!db.session?.user.canTapCards }));
 vi.mock("./timelog-dto", () => {
   class AutoLockedError extends Error { }
   class TimeLogTooShortError extends Error { }
@@ -23,12 +26,18 @@ vi.mock("./timelog-dto", () => {
 });
 
 vi.mock("../prisma", () => {
-  const users: Record<string, { id: string; name: string }> = { a: { id: "a", name: "A" }, b: { id: "b", name: "B" } };
   const prisma = {
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => db.users[where.id] ?? null,
+      update: async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
+        const user = db.users[where.id];
+        for (const [key, value] of Object.entries(data)) if (value !== undefined) Object.assign(user, { [key]: value });
+      },
+    },
     card: {
       findUnique: async ({ where }: { where: { uid?: string; id?: string } }) => {
         const card = db.cards.find(c => (where.uid ? c.uid === where.uid : c.id === where.id));
-        return card ? { ...card, user: users[card.userId] } : null;
+        return card ? { ...card, user: { ...db.users[card.userId] } } : null;
       },
       update: async ({ where, data }: { where: { id: string }; data: Partial<CardRow> }) => {
         Object.assign(db.cards.find(c => c.id === where.id)!, data);
@@ -61,7 +70,8 @@ vi.mock("../prisma", () => {
   return { default: prisma };
 });
 
-import { bindCard, getBindRequest, isCurrentBindCode, removeCard, tapCard } from "./card-dto";
+import { hashPin, PIN_LOCK_MS } from "../kiosk-pin";
+import { bindCard, getBindRequest, hasKioskPin, isCurrentBindCode, removeCard, setKioskPin, tapCard } from "./card-dto";
 import { AlreadyClockedInError, AutoLockedError, NotClockedInError } from "./timelog-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -73,6 +83,8 @@ beforeEach(() => {
   db.session = { user: { id: "a", role: "user" } };
   db.cards = [];
   db.requests = [];
+  const user = (id: string, name: string): UserRow => ({ id, name, kioskPinHash: null, kioskPinFailures: 0, kioskPinLockedUntil: null });
+  db.users = { a: user("a", "A"), b: user("b", "B") };
   db.currentlyIn = new Set();
   timelog.clockInUser.mockReset().mockResolvedValue({});
   timelog.clockOutUser.mockReset().mockResolvedValue({});
@@ -187,5 +199,55 @@ describe("isCurrentBindCode", () => {
     await expect(isCurrentBindCode("code")).resolves.toBe(true);
     db.requests = [];
     await expect(isCurrentBindCode("code")).resolves.toBe(false);
+  });
+});
+
+describe("tapCard with a PIN (keyboard-style readers)", () => {
+  beforeEach(() => {
+    db.cards = [card("a")];
+    db.users.a.kioskPinHash = hashPin("2468");
+  });
+
+  it("asks for the PIN first, then clocks in with the right one", async () => {
+    await expect(tapCard("04A1B2C3", NOW, null)).resolves.toEqual({ result: "pinRequired", user: { id: "a", name: "A" } });
+    expect(timelog.clockInUser).not.toHaveBeenCalled();
+
+    await expect(tapCard("04A1B2C3", NOW, "2468")).resolves.toMatchObject({ result: "clockedIn" });
+    expect(timelog.clockInUser).toHaveBeenCalledWith("a");
+  });
+
+  it("tells a member without a PIN to set one, without clocking", async () => {
+    db.users.a.kioskPinHash = null;
+    await expect(tapCard("04A1B2C3", NOW, "2468")).resolves.toMatchObject({ result: "noPin" });
+    expect(timelog.clockInUser).not.toHaveBeenCalled();
+  });
+
+  it("locks the PIN for a while after 5 wrong tries, and a right one resets the count", async () => {
+    await expect(tapCard("04A1B2C3", NOW, "0000")).resolves.toMatchObject({ result: "wrongPin" });
+    await tapCard("04A1B2C3", NOW, "2468");
+    expect(db.users.a.kioskPinFailures).toBe(0);
+
+    for (let i = 0; i < 4; i++) await expect(tapCard("04A1B2C3", NOW, "0000")).resolves.toMatchObject({ result: "wrongPin" });
+    await expect(tapCard("04A1B2C3", NOW, "0000")).resolves.toMatchObject({ result: "pinLocked" });
+    await expect(tapCard("04A1B2C3", later(1000), "2468")).resolves.toMatchObject({ result: "pinLocked" });
+    await expect(tapCard("04A1B2C3", later(PIN_LOCK_MS + 1000), "2468")).resolves.toMatchObject({ result: "clockedIn" });
+  });
+
+  it("doesn't ask for a PIN without one being asked for (NFC on the device)", async () => {
+    await expect(tapCard("04A1B2C3", NOW)).resolves.toMatchObject({ result: "clockedIn" });
+  });
+});
+
+describe("kiosk PIN", () => {
+  it("sets a 4–8 digit PIN for the signed-in member only", async () => {
+    await expect(hasKioskPin()).resolves.toBe(false);
+    await expect(setKioskPin("12")).rejects.toThrow();
+    await expect(setKioskPin("12ab")).rejects.toThrow();
+    await setKioskPin("1234");
+    await expect(hasKioskPin()).resolves.toBe(true);
+    expect(db.users.a.kioskPinHash).not.toContain("1234");
+
+    db.session = null;
+    await expect(setKioskPin("1234")).rejects.toThrow("Unauthorized");
   });
 });

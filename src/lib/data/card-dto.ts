@@ -2,19 +2,26 @@ import "server-only";
 import { randomBytes } from "crypto";
 
 import { auth, Role } from "@/auth";
+import { hashPin, PIN_LOCK_MS, PIN_MAX_FAILURES, PIN_PATTERN, verifyPin } from "../kiosk-pin";
 import prisma from "../prisma";
+import { isKioskRequest } from "./kiosk-dto";
 import { AlreadyClockedInError, AutoLockedError, clockInUser, clockOutUser, NotClockedInError, TimeLogTooShortError } from "./timelog-dto";
 
 export type TapResult =
   | { result: "clockedIn" | "clockedOut" | "locked" | "tooShort"; user: { id: string; name: string } }
+  | { result: "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; user: { id: string; name: string } }
   | { result: "unbound"; code: string };
 
 /**
  * What a card reader does when a card is tapped: a bound card clocks its user in, or out if they are clocked in;
  * an unbound card gets a bind code that replaces any earlier one. The caller must have checked the reader's `cards:tap` permission.
+ * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet); for readers anyone could type into.
  */
-export async function tapCard(uid: string, now = new Date()): Promise<TapResult> {
-  const card = await prisma.card.findUnique({ where: { uid }, include: { user: { select: { id: true, name: true } } } });
+export async function tapCard(uid: string, now = new Date(), pin?: string | null): Promise<TapResult> {
+  const card = await prisma.card.findUnique({
+    where: { uid },
+    include: { user: { select: { id: true, name: true, kioskPinHash: true, kioskPinFailures: true, kioskPinLockedUntil: true } } },
+  });
 
   if (!card) {
     // Only the code the reader shows now can be used, so a QR code left on someone's phone stops working.
@@ -26,7 +33,24 @@ export async function tapCard(uid: string, now = new Date()): Promise<TapResult>
     return { result: "unbound", code };
   }
 
-  const user = card.user;
+  const { kioskPinHash, kioskPinFailures, kioskPinLockedUntil, ...user } = card.user;
+  if (pin !== undefined) {
+    if (!kioskPinHash) return { result: "noPin", user };
+    if (kioskPinLockedUntil && kioskPinLockedUntil > now) return { result: "pinLocked", user };
+    if (pin === null) return { result: "pinRequired", user };
+
+    if (!verifyPin(pin, kioskPinHash)) {
+      const failures = kioskPinFailures + 1;
+      const lock = failures >= PIN_MAX_FAILURES;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { kioskPinFailures: lock ? 0 : failures, kioskPinLockedUntil: lock ? new Date(now.getTime() + PIN_LOCK_MS) : undefined },
+      });
+      return { result: lock ? "pinLocked" : "wrongPin", user };
+    }
+    if (kioskPinFailures > 0) await prisma.user.update({ where: { id: user.id }, data: { kioskPinFailures: 0 } });
+  }
+
   // Every tap counts; a session that ends too soon is handled like any clock-out (OVERHOURS_TIMELOG_MIN_DURATION_SEC).
   await prisma.card.update({ where: { id: card.id }, data: { lastUsedAt: now } });
 
@@ -63,10 +87,9 @@ export async function getBindRequest(code: string): Promise<BindRequestDTO | nul
   return prisma.cardBindRequest.findUnique({ where: { code }, select: { uid: true } });
 }
 
-/** Whether the code a kiosk is showing can still be used; false once it was used. For signed-in kiosk accounts. */
+/** Whether the code a kiosk is showing can still be used; false once it was used. For kiosks only. */
 export async function isCurrentBindCode(code: string): Promise<boolean> {
-  const session = await auth();
-  if (!session?.user.canTapCards) throw new Error("Unauthorized");
+  if (!(await isKioskRequest())) throw new Error("Unauthorized");
   return (await prisma.cardBindRequest.count({ where: { code } })) > 0;
 }
 
@@ -119,4 +142,24 @@ export async function removeCard(cardId: string): Promise<void> {
   if (card.userId !== session.user.id && session.user.role !== Role.ADMIN) throw new Error("Forbidden");
 
   await prisma.card.delete({ where: { id: cardId } });
+}
+
+/** Whether the signed-in user has a kiosk PIN. */
+export async function hasKioskPin(): Promise<boolean> {
+  const session = await auth();
+  if (!session?.user.id) throw new Error("Unauthorized");
+  const user = await prisma.user.findUnique({ where: { id: session.user.id }, select: { kioskPinHash: true } });
+  return !!user?.kioskPinHash;
+}
+
+/** Sets the signed-in user's kiosk PIN, 4–8 digits, and clears any lock from wrong tries. */
+export async function setKioskPin(pin: string): Promise<void> {
+  const session = await auth();
+  if (!session?.user.id) throw new Error("Unauthorized");
+  if (!PIN_PATTERN.test(pin)) throw new Error("Invalid PIN");
+
+  await prisma.user.update({
+    where: { id: session.user.id },
+    data: { kioskPinHash: hashPin(pin), kioskPinFailures: 0, kioskPinLockedUntil: null },
+  });
 }

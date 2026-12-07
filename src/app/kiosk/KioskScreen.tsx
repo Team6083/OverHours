@@ -1,25 +1,34 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import QRCode from "qrcode";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
 import { Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
 import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import PinPad from "./PinPad";
 
 const RESULT_MS = 5000;
 const POLL_MS = 4000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }>;
 type Pending = { card: string; code: string; svg: string };
+type Source = "nfc" | "keyboard";
+/** A card from a keyboard-style reader whose user still has to enter their PIN. */
+type AskPin = { raw: string; name: string; error?: string; attempt: number };
 
 const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }> = {
   clockedIn: { palette: "green", icon: LuLogIn },
   clockedOut: { palette: "blue", icon: LuLogOut },
   locked: { palette: "orange", icon: LuCircleAlert },
   tooShort: { palette: "orange", icon: LuTimer },
+  pinRequired: { palette: "orange", icon: LuCircleAlert },
+  noPin: { palette: "orange", icon: LuCircleAlert },
+  wrongPin: { palette: "red", icon: LuCircleAlert },
+  pinLocked: { palette: "red", icon: LuCircleAlert },
   invalid: { palette: "red", icon: LuCircleAlert },
   forbidden: { palette: "red", icon: LuCircleAlert },
   failed: { palette: "red", icon: LuCircleAlert },
@@ -62,16 +71,18 @@ const useCanGoFullscreen = () =>
 /**
  * The card reader screen. A USB reader that types the UID followed by Enter works as is; on Android Chrome with NFC,
  * the "Use this device's NFC" button reads cards with Web NFC instead. Use one kind of reader: the two may report the
- * same card differently.
+ * same card differently. Anyone could type a number into a keyboard-style reader, so its cards also need the user's PIN.
  */
 export default function KioskScreen() {
   const t = useTranslations("Kiosk");
+  const router = useRouter();
   const format = useFormatter();
   const now = useNow({ updateInterval: 1000 });
 
   const [shown, setShown] = useState<Shown | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
+  const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
@@ -85,19 +96,32 @@ export default function KioskScreen() {
     resultTimer.current = setTimeout(() => setShown(null), RESULT_MS);
   };
 
-  const submit = async (raw: string) => {
+  const submit = async (raw: string, source: Source, pin: string | null = null) => {
     if (!raw.trim() || busy) return;
     setBusy(true);
     try {
-      const tap = await kioskTap(raw);
-      beep(tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "unbound");
-      if (tap.result === "unbound") {
+      const tap = await kioskTap(raw, source, pin);
+      // This device was revoked or expired: show the pairing screen again.
+      if (tap.result === "forbidden") router.refresh();
+
+      beep(tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "unbound" || tap.result === "pinRequired");
+      if (tap.result === "pinRequired" || tap.result === "wrongPin") {
+        setAskPin(current => ({
+          raw,
+          name: tap.name,
+          error: tap.result === "wrongPin" ? t("pin.wrong") : undefined,
+          attempt: (current?.attempt ?? 0) + 1,
+        }));
+        setShown(null);
+      } else if (tap.result === "unbound") {
+        setAskPin(null);
         // A new unbound card replaces the code on screen, just as the server replaced it.
         const svg = await QRCode.toString(tap.bindUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
         setPending({ card: tap.card, code: tap.code, svg });
         setLinked(null);
         setShown(null);
       } else {
+        setAskPin(null);
         show(tap);
       }
     } catch {
@@ -107,6 +131,8 @@ export default function KioskScreen() {
       setBusy(false);
     }
   };
+
+  const cancelPin = useCallback(() => setAskPin(null), []);
 
   // Keep the hidden input focused so a keyboard-style reader always types into it.
   useEffect(() => {
@@ -133,7 +159,7 @@ export default function KioskScreen() {
       const Reader = (window as unknown as { NDEFReader: new () => NdefReader }).NDEFReader;
       const reader = new Reader();
       await reader.scan();
-      reader.onreading = event => { void submit(event.serialNumber); };
+      reader.onreading = event => { void submit(event.serialNumber, "nfc"); };
       setNfcOn(true);
     } catch {
       show({ result: "failed" });
@@ -155,14 +181,23 @@ export default function KioskScreen() {
           if (event.key !== "Enter") return;
           const value = event.currentTarget.value;
           event.currentTarget.value = "";
-          void submit(value);
+          void submit(value, "keyboard");
         }}
       />
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
         <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : undefined} transition="background 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
-            {shown && ResultIcon ? (<>
+            {askPin ? (
+              <PinPad
+                key={askPin.attempt}
+                name={askPin.name}
+                error={askPin.error}
+                busy={busy}
+                onSubmit={pin => void submit(askPin.raw, "keyboard", pin)}
+                onCancel={cancelPin}
+              />
+            ) : shown && ResultIcon ? (<>
               <Box color={`${style!.palette}.fg`}><ResultIcon size={96} /></Box>
               {"name" in shown && <Heading size={{ base: "3xl", md: "5xl" }}>{shown.name}</Heading>}
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>

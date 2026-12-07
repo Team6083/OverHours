@@ -1,0 +1,142 @@
+import "server-only";
+import { createHash, randomBytes } from "crypto";
+import { cookies } from "next/headers";
+
+import { auth, Role } from "@/auth";
+import prisma from "../prisma";
+
+export const KIOSK_COOKIE = "overhours-kiosk";
+export const KIOSK_DEVICE_DAYS = 90;
+const PAIR_MS = 10 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+async function deviceToken() {
+  return (await cookies()).get(KIOSK_COOKIE)?.value;
+}
+
+/** The approved, unexpired and unrevoked device this request comes from, if any. */
+async function currentDevice(now: Date) {
+  const token = await deviceToken();
+  if (!token) return null;
+
+  const device = await prisma.kioskDevice.findUnique({
+    where: { tokenHash: hashToken(token) },
+    select: { id: true, expiresAt: true, revokedAt: true },
+  });
+  if (!device || device.revokedAt || device.expiresAt <= now) return null;
+
+  await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: now } });
+  return device;
+}
+
+/** Whether this request comes from a kiosk: an account that may tap cards, or a device an admin approved. */
+export async function isKioskRequest(now = new Date()): Promise<boolean> {
+  const session = await auth();
+  if (session?.user.canTapCards) return true;
+  return (await currentDevice(now)) !== null;
+}
+
+/** Starts pairing on a device that isn't a kiosk: a new secret goes in its cookie, and the code goes in its QR code. */
+export async function startPairing(now = new Date()): Promise<string> {
+  const token = randomBytes(32).toString("base64url");
+  const code = randomBytes(12).toString("base64url");
+
+  await prisma.kioskPairRequest.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - PAIR_MS) } } });
+  await prisma.kioskPairRequest.create({ data: { code, tokenHash: hashToken(token) } });
+
+  (await cookies()).set(KIOSK_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.AUTH_URL?.startsWith("https://") ?? false,
+    path: "/",
+    maxAge: 400 * 24 * 60 * 60,
+  });
+  return code;
+}
+
+/** Where this device's pairing stands, for the kiosk to poll. */
+export async function pairingState(now = new Date()): Promise<"waiting" | "approved" | "expired"> {
+  if (await currentDevice(now)) return "approved";
+
+  const token = await deviceToken();
+  if (!token) return "expired";
+  const request = await prisma.kioskPairRequest.findUnique({ where: { tokenHash: hashToken(token) }, select: { createdAt: true } });
+  return request && request.createdAt.getTime() > now.getTime() - PAIR_MS ? "waiting" : "expired";
+}
+
+async function requireAdmin() {
+  const session = await auth();
+  if (!session) throw new Error("Unauthorized");
+  if (session.user.role !== Role.ADMIN) throw new Error("Forbidden");
+  return session;
+}
+
+/** Whether `code` is a pairing request an admin can still approve. */
+export async function isPairCodeActive(code: string, now = new Date()): Promise<boolean> {
+  await requireAdmin();
+  const request = await prisma.kioskPairRequest.findUnique({ where: { code }, select: { createdAt: true } });
+  return !!request && request.createdAt.getTime() > now.getTime() - PAIR_MS;
+}
+
+/** Makes the device behind `code` a kiosk for `KIOSK_DEVICE_DAYS` days. False when the code has expired or was used. */
+export async function approvePairing(code: string, name: string, now = new Date()): Promise<boolean> {
+  const session = await requireAdmin();
+
+  return prisma.$transaction(async tx => {
+    const request = await tx.kioskPairRequest.findUnique({ where: { code } });
+    if (!request || request.createdAt.getTime() <= now.getTime() - PAIR_MS) return false;
+
+    await tx.kioskDevice.create({
+      data: {
+        name,
+        approvedBy: session.user.name ?? session.user.email ?? "",
+        tokenHash: request.tokenHash,
+        expiresAt: new Date(now.getTime() + KIOSK_DEVICE_DAYS * DAY_MS),
+        // Stored as null, not left out, so `revokedAt: null` filters match it on MongoDB.
+        revokedAt: null,
+      },
+    });
+    await tx.kioskPairRequest.delete({ where: { id: request.id } });
+    return true;
+  });
+}
+
+export type KioskDeviceDTO = {
+  id: string;
+  name: string;
+  approvedBy: string;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
+  lastSeenAt: Date | null;
+};
+
+export async function getKioskDevices(): Promise<KioskDeviceDTO[]> {
+  await requireAdmin();
+  return prisma.kioskDevice.findMany({
+    select: { id: true, name: true, approvedBy: true, createdAt: true, expiresAt: true, revokedAt: true, lastSeenAt: true },
+    orderBy: { createdAt: "desc" },
+  });
+}
+
+/** Stops a device working as a kiosk at once; its next tap is refused and it shows a new QR code. */
+export async function revokeKioskDevice(id: string, now = new Date()): Promise<void> {
+  await requireAdmin();
+  await prisma.kioskDevice.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: now } });
+}
+
+/** Gives a device that wasn't revoked another `KIOSK_DEVICE_DAYS` days from now. */
+export async function renewKioskDevice(id: string, now = new Date()): Promise<void> {
+  await requireAdmin();
+  await prisma.kioskDevice.updateMany({
+    where: { id, revokedAt: null },
+    data: { expiresAt: new Date(now.getTime() + KIOSK_DEVICE_DAYS * DAY_MS) },
+  });
+}
+
+export async function deleteKioskDevice(id: string): Promise<void> {
+  await requireAdmin();
+  await prisma.kioskDevice.deleteMany({ where: { id } });
+}

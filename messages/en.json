@@ -183,12 +183,14 @@
   },
   "AppNav": {
     "newTables": "New tables",
+    "myCards": "My cards",
     "nav": {
       "logs": "Logs",
       "reports": "Reports",
       "users": "Users",
       "teams": "Teams",
       "statRanges": "Stat Ranges",
+      "kiosks": "Kiosks",
       "admin": "Admin",
       "attendance": "Availability",
       "signIn": "Sign-In",
@@ -404,8 +406,11 @@
   },
   "Kiosk": {
     "title": "Card reader",
-    "signInRequired": "Sign in with the card reader account to turn this device into a card reader.",
-    "notAllowed": "This account can't be used as a card reader. Sign in with an account that may tap cards.",
+    "signInRequired": "Or sign in on this device with an account that may tap cards.",
+
+    "notAllowed": "The signed-in account can't be used as a kiosk.",
+    "pairRequired": "Ask an admin to scan this QR code with their phone to let this device be a kiosk.",
+    "pairHint": "The QR code changes every 10 minutes.",
     "signIn": "Sign in",
     "readerInput": "Card reader input",
     "prompt": "Tap your card",
@@ -421,8 +426,55 @@
       "tooShort": "Too short, so this session wasn't kept",
       "invalid": "Couldn't read the card. Try again.",
       "forbidden": "This account can't be used as a card reader",
-      "failed": "Something went wrong. Try again."
+      "failed": "Something went wrong. Try again.",
+      "pinRequired": "Enter your PIN",
+      "noPin": "No PIN yet. Set one under My cards in the OverHours menu.",
+      "wrongPin": "Wrong PIN",
+      "pinLocked": "Too many wrong PINs. Try again in 15 minutes."
+    },
+    "pin": {
+      "prompt": "Enter your PIN",
+      "wrong": "Wrong PIN, try again",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "delete": "Delete a digit"
     }
+  },
+  "KioskApprove": {
+    "title": "Approve a kiosk",
+    "signInRequired": "Sign in with an admin account first.",
+    "signIn": "Sign in",
+    "adminOnly": "Only admins can approve kiosks.",
+    "expired": "This QR code has expired or was already used. Open /kiosk on the device again.",
+    "cardTitle": "New kiosk device",
+    "description": "Once approved, this device can clock members in and out by card for {days} days. Renew or revoke it under Admin → Kiosks.",
+    "name": "Device name",
+    "defaultName": "Door tablet",
+    "approve": "Approve",
+    "done": "\"{name}\" approved",
+    "doneHint": "The device switches to the card screen within a few seconds."
+  },
+  "MyCards": {
+    "title": "My cards",
+    "pin": {
+      "title": "PIN",
+      "isSet": "Set",
+      "notSet": "Not set",
+      "description": "Kiosks with a USB card reader ask for this PIN after you tap your card. Kiosks using the device's own NFC don't.",
+      "set": "Set a PIN",
+      "change": "Change your PIN",
+      "help": "4 to 8 digits",
+      "invalid": "Enter 4 to 8 digits",
+      "save": "Save",
+      "saved": "PIN saved",
+      "failed": "Couldn't save, try again"
+    },
+    "cards": "Linked cards",
+    "cardsHint": "To add a card, tap it on a kiosk and scan the QR code it shows with your phone.",
+    "noCards": "No cards yet.",
+    "lastUsed": "Last used: {time}",
+    "never": "never",
+    "remove": "Remove"
   },
   "AccessDenied": {
     "adminOnly": {

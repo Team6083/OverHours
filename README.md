@@ -410,15 +410,22 @@ and an admin can also link it to any member. Admins see and remove a user's card
 
 ### Kiosk page
 
-Instead of a program calling the API, a tablet can be the reader: open `/kiosk` in a browser signed in with an
-account that may tap cards (an admin, or a role in `API_ROLES_CARDS_TAP`, checked at sign-in and on each token
-refresh). The page fills the screen and takes card UIDs typed by a USB reader in keyboard mode (UID then Enter); on
+Instead of a program calling the API, a tablet can be the reader. Open `/kiosk` on it: it shows a QR code, and an
+admin who scans it (signed in on their phone) approves the device on `/kiosk/approve`. The device then works for 90
+days without anyone signed in on it; admins see the devices on `/admin/kiosks`, renew them for another 90 days, or
+revoke them, which stops them at once. The device proves itself with an httpOnly cookie whose SHA-256 hash is stored.
+A browser signed in with an account that may tap cards (an admin, or a role in `API_ROLES_CARDS_TAP`, checked at
+sign-in and on each token refresh) also works, without approval. The page fills the screen and takes card UIDs typed by a USB reader in keyboard mode (UID then Enter); on
 Android Chrome it can also read cards with the device's own NFC (Web NFC). It shows who was clocked in or out, and
 the QR code for an unlinked card until the card is linked or another unlinked card replaces it. Use one kind of
 reader: a keyboard-mode reader and Web NFC may report the same card's UID differently.
 
-Run `npx prisma db push` once after deploying so the `Card` and `CardBindRequest` collections and their unique
-indexes exist.
+Anyone could type a number into a keyboard-mode reader, so a card read that way also needs its member's PIN (4–8
+digits, set on `/cards`, stored as a salted scrypt hash), entered on an on-screen pad. Five wrong PINs lock it for 15
+minutes. Cards read with the device's own NFC clock in or out at once, and so do taps sent to the API.
+
+Run `npx prisma db push` once after deploying so the `Card`, `CardBindRequest`, `KioskDevice` and
+`KioskPairRequest` collections and their unique indexes exist.
 
 ## Deployment
 
