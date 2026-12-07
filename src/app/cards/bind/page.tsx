@@ -5,7 +5,7 @@ import { LuCreditCard, LuQrCode } from "react-icons/lu";
 
 import { auth, Role, signIn } from "@/auth";
 import { maskUid } from "@/lib/cards";
-import { getBindRequest } from "@/lib/data/card-dto";
+import { getBindRequest, hasKioskPin } from "@/lib/data/card-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import BindCardForm from "./BindCardForm";
 
@@ -50,7 +50,7 @@ export default async function BindCardPage(props: { searchParams: Promise<{ code
     <Container maxW="sm" px={0}>
       <Stack gap={4}>
         <Heading as="h2" size="xl">{t("title")}</Heading>
-        <BindCardForm code={code} card={maskUid(request.uid)} users={users} />
+        <BindCardForm code={code} card={maskUid(request.uid)} users={users} hasPin={await hasKioskPin()} />
       </Stack>
     </Container>
   );

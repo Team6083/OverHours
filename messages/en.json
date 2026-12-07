@@ -398,6 +398,8 @@
     "bindToMember": "Link to this member",
     "done": "Card {card} is linked",
     "doneHint": "You can close this page and tap the card on the reader.",
+    "setPin": "Now set a PIN",
+    "setPinHint": "Kiosks with a USB card reader ask for this PIN after you tap your card. You can change it later under My cards in the account menu.",
     "errors": {
       "replaced": "This QR code no longer works: another unlinked card was tapped after it, or this card is already linked. Tap the card on the reader again.",
       "taken": "This card is already linked to someone else.",

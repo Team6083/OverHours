@@ -1,6 +1,6 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { LuDelete } from "react-icons/lu";
@@ -9,19 +9,49 @@ const MAX_DIGITS = 8;
 const IDLE_MS = 30_000;
 
 /**
- * An on-screen number pad for the kiosk PIN, so the tablet's own keyboard never opens. Cancels itself when left alone.
- * Give it a new `key` for each try so the digits start empty.
+ * An on-screen number pad for the kiosk PIN, so the tablet's own keyboard never opens. A USB keyboard types into it
+ * too (digits, Backspace, Enter, Escape); more digits than a PIN has before Enter are a card from a keyboard-style
+ * reader, passed to `onCard`. Cancels itself when left alone. Give it a new `key` for each try so the digits start empty.
  */
 export default function PinPad(props: {
   name: string;
   error?: string;
   busy?: boolean;
   onSubmit: (pin: string) => void;
+  onCard: (raw: string) => void;
   onCancel: () => void;
 }) {
-  const { name, error, busy, onSubmit, onCancel } = props;
+  const { name, error, busy, onSubmit, onCard, onCancel } = props;
   const t = useTranslations("Kiosk.pin");
   const [pin, setPin] = useState("");
+  const typed = useRef("");
+
+  // Capture phase, before the hidden card input, so typed digits go to the PIN instead of the card number.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (busy) return;
+
+      if (/^\d$/.test(event.key)) {
+        typed.current += event.key;
+        setPin(current => (current.length < MAX_DIGITS ? current + event.key : current));
+      } else if (event.key === "Backspace") {
+        typed.current = typed.current.slice(0, -1);
+        setPin(current => current.slice(0, -1));
+      } else if (event.key === "Enter") {
+        const raw = typed.current;
+        typed.current = "";
+        if (raw.length > MAX_DIGITS) onCard(raw);
+        else if (pin.length >= 4) onSubmit(pin);
+      } else if (event.key === "Escape") {
+        onCancel();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [busy, pin, onSubmit, onCard, onCancel]);
 
   useEffect(() => {
     const timer = setTimeout(onCancel, IDLE_MS);

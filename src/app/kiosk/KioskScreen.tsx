@@ -195,6 +195,7 @@ export default function KioskScreen() {
                 error={askPin.error}
                 busy={busy}
                 onSubmit={pin => void submit(askPin.raw, "keyboard", pin)}
+                onCard={raw => void submit(raw, "keyboard")}
                 onCancel={cancelPin}
               />
             ) : shown && ResultIcon ? (<>

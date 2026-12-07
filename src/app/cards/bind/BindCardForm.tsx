@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { Button, Card, NativeSelect, Stack, Text } from "@chakra-ui/react";
 import { LuCircleCheck, LuCreditCard } from "react-icons/lu";
 
+import PinForm from "../PinForm";
 import { bindCardAction, BindResult } from "./actions";
 
 export default function BindCardForm(props: {
@@ -12,16 +13,20 @@ export default function BindCardForm(props: {
   card: string;
   /** Everyone an admin can bind the card to; absent for other members. */
   users?: { id: string; name: string }[];
+  /** Whether the signed-in member has a kiosk PIN; without one, binding to themselves asks them to set it. */
+  hasPin: boolean;
 }) {
-  const { code, card, users } = props;
+  const { code, card, users, hasPin } = props;
   const t = useTranslations("CardBind");
   const [result, setResult] = useState<BindResult | null>(null);
   const [target, setTarget] = useState("");
+  const [boundToMe, setBoundToMe] = useState(false);
   const [pending, startTransition] = useTransition();
 
   const bind = (userId?: string) => startTransition(async () => {
     try {
       setResult(await bindCardAction(code, userId));
+      setBoundToMe(!userId);
     } catch {
       setResult({ ok: false, error: "failed" });
     }
@@ -33,6 +38,13 @@ export default function BindCardForm(props: {
         <LuCircleCheck size={40} color="var(--chakra-colors-green-fg)" />
         <Text fontWeight="semibold">{t("done", { card: result.card })}</Text>
         <Text fontSize="sm" color="fg.muted">{t("doneHint")}</Text>
+        {boundToMe && !hasPin && (
+          <Stack gap={2} mt={4} pt={4} borderTopWidth="1px" textAlign="start" w="full">
+            <Text fontWeight="semibold">{t("setPin")}</Text>
+            <Text fontSize="sm" color="fg.muted">{t("setPinHint")}</Text>
+            <PinForm hasPin={false} />
+          </Stack>
+        )}
       </Stack>
     );
   }
