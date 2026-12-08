@@ -4,7 +4,8 @@ import { Button, EmptyState, Text, VStack } from "@chakra-ui/react";
 import { LuNfc } from "react-icons/lu";
 
 import { auth, signIn } from "@/auth";
-import { blockedPersonalDevice, isKioskRequest } from "@/lib/data/kiosk-dto";
+import { blockedPersonalDevice, isDeviceExpired, isKioskRequest } from "@/lib/data/kiosk-dto";
+import ExpiredDevice from "./ExpiredDevice";
 import KioskPairing from "./KioskPairing";
 import KioskScreen from "./KioskScreen";
 
@@ -36,6 +37,17 @@ export default async function KioskPage() {
               return signIn("keycloak", { redirectTo: "/kiosk" });
             }}>{t("signIn")}</Button>
           )}
+        </EmptyState.Content>
+      </EmptyState.Root>
+    );
+  }
+
+  if (!kiosk && await isDeviceExpired()) {
+    return (
+      <EmptyState.Root>
+        <EmptyState.Content>
+          <EmptyState.Indicator><LuNfc /></EmptyState.Indicator>
+          <ExpiredDevice personal={personal} />
         </EmptyState.Content>
       </EmptyState.Root>
     );

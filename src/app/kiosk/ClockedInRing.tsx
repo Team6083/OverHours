@@ -7,8 +7,8 @@ import UserAvatar from "@/components/user/UserAvatar";
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 
 const TURN = "spin 90s linear infinite";
-// The avatar is drawn at its own `2xl` size (with its rank halo and medal) and scaled to fit.
-const AVATAR_PX = 64;
+// The avatar is drawn at its own `2xl` size, 4rem, with its rank halo and medal, and scaled to fit.
+const AVATAR_REM = 4;
 
 /**
  * Everyone clocked in, on a slowly turning circle around `children`. The circle keeps its size; more people make the
@@ -21,13 +21,16 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
   const size = Math.min(12, (Math.PI * 100 / count) * 0.5);
   const radius = 50 - size * 0.75;
   const ring = useRef<HTMLDivElement>(null);
-  const [ringPx, setRingPx] = useState(0);
-  const scale = (ringPx * size) / 100 / AVATAR_PX;
+  const [measure, setMeasure] = useState({ ringPx: 0, avatarPx: 64 });
+  const scale = (measure.ringPx * size) / 100 / measure.avatarPx;
 
   useLayoutEffect(() => {
     const element = ring.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => setRingPx(entry.contentRect.width));
+    const observer = new ResizeObserver(([entry]) => setMeasure({
+      ringPx: entry.contentRect.width,
+      avatarPx: AVATAR_REM * parseFloat(getComputedStyle(document.documentElement).fontSize),
+    }));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -58,7 +61,13 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
               transform="translate(-50%, -50%)"
             >
               <Box animation={TURN} animationDirection="reverse" _motionReduce={{ animation: "none" }} w="full" h="full">
-                <Box position="absolute" left="50%" top="50%" w={`${AVATAR_PX}px`} transform={`translate(-50%, -50%) scale(${scale})`}>
+                <Box
+                  position="absolute"
+                  left="50%"
+                  top="50%"
+                  w={`${AVATAR_REM}rem`}
+                  transform={`translate(-50%, -50%) scale(${scale})`}
+                >
                   <UserAvatar name={person.name} image={person.image} size="2xl" rank={person.rank} />
                   {/* Past this many, names would run into each other; the avatars' initials remain. */}
                   {count <= 16 && (

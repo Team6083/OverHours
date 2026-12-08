@@ -440,6 +440,8 @@
     "ownerSignIn": "這支手機是 {owner} 的讀卡機，請用 {owner} 的帳號登入才能刷卡。",
     "signIn": "登入",
     "ownerOnly": "這支手機是 {owner} 的讀卡機，目前登入的帳號不能用它刷卡。請從右上角選單登出，再用 {owner} 的帳號登入。",
+    "expiredDevice": "這台裝置的授權已經到期。請管理員到「管理 → 簽到站」按續期，續期後這裡會自動切回刷卡畫面。",
+    "pairAgain": "重新配對",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",

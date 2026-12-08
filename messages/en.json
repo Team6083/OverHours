@@ -440,6 +440,8 @@
     "ownerSignIn": "This phone is {owner}'s card reader. Sign in as {owner} to read cards.",
     "signIn": "Sign in",
     "ownerOnly": "This phone is {owner}'s card reader, and the account signed in can't read cards on it. Sign out from the menu, then sign in as {owner}.",
+    "expiredDevice": "This device's approval has run out. Ask an admin to Renew it under Admin → Kiosks; this page switches back to the card screen once they do.",
+    "pairAgain": "Pair again",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",
@@ -471,7 +473,7 @@
     "code": "Code",
     "next": "Next",
     "cardTitle": "New kiosk device",
-    "description": "Once approved, this device can clock members in and out by card for {days} days. Renew or revoke it under Admin → Kiosks.",
+    "description": "Once approved, this device can clock members in and out by card for {days, plural, one {# day} other {# days}}. Renew or revoke it under Admin → Kiosks.",
     "personal": "This is {owner}'s own reader (a phone); it reads cards only while {owner} is signed in.",
     "name": "Device name",
     "namePlaceholder": "e.g. Workshop door",

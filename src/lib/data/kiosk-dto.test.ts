@@ -65,7 +65,7 @@ vi.mock("../prisma", () => {
 });
 
 import {
-  approvePairing, blockedPersonalDevice, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, blockedPersonalDevice, getKioskClockedIn, getKioskDevices, isDeviceExpired, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -205,6 +205,8 @@ describe("managing devices", () => {
     await pairDevice();
     const afterExpiry = new Date(NOW.getTime() + (KIOSK_DEVICE_DAYS + 1) * DAY);
     await expect(isKioskRequest(afterExpiry)).resolves.toBe(false);
+    await expect(isDeviceExpired(afterExpiry)).resolves.toBe(true);
+    await expect(isDeviceExpired(NOW)).resolves.toBe(false);
 
     db.session = admin;
     await renewKioskDevice("d1", afterExpiry);

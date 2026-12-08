@@ -88,6 +88,14 @@ export async function blockedPersonalDevice(now = new Date()): Promise<{ owner: 
   return { owner: await userName(device.userId), signedIn: !!(await auth()) };
 }
 
+/** Whether this device was approved and has run out of time without being revoked; an admin can still renew it. */
+export async function isDeviceExpired(now = new Date()): Promise<boolean> {
+  const token = await deviceToken();
+  if (!token) return false;
+  const device = await prisma.kioskDevice.findUnique({ where: { tokenHash: hashToken(token) }, select: { expiresAt: true, revokedAt: true } });
+  return !!device && !device.revokedAt && device.expiresAt <= now;
+}
+
 /** Where this device's pairing stands, for the kiosk to poll. */
 export async function pairingState(now = new Date()): Promise<"waiting" | "approved" | "expired"> {
   if (await approvedDevice(now)) return "approved";
@@ -152,11 +160,24 @@ export async function getKioskClockedIn(now = new Date()): Promise<KioskClockedI
     select: { inTime: true, user: { select: { id: true, name: true, image: true } } },
     orderBy: { inTime: "asc" },
   });
-  const ranking = Object.entries(await getAllUsersTotalTimeSec()).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  if (logs.length === 0) return [];
+  const ranking = await allTimeRanking(now);
   return logs.map(({ inTime, user: { id, ...user } }) => {
     const place = ranking.indexOf(id);
     return { ...user, inTime, rank: place >= 0 ? place + 1 : undefined };
   });
+}
+
+const RANKING_MS = 5 * 60 * 1000;
+let rankingCache: { at: number; ids: string[] } | undefined;
+
+/** User ids by all-time hours, most first; kept for a few minutes since every kiosk polls for it. */
+async function allTimeRanking(now: Date): Promise<string[]> {
+  if (!rankingCache || now.getTime() - rankingCache.at > RANKING_MS) {
+    const ids = Object.entries(await getAllUsersTotalTimeSec()).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    rankingCache = { at: now.getTime(), ids };
+  }
+  return rankingCache.ids;
 }
 
 export type KioskDeviceDTO = {
