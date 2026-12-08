@@ -33,7 +33,7 @@ export default function LogForm(props: {
   const { isNew, timeLog, userOptions } = props;
   const t = useTranslations("LogEditPage.form");
   const tLock = useTranslations("LogEditPage.form.lock");
-  const tVia = useTranslations("LogEditPage.form.via");
+  const tVia = useTranslations("ClockVia");
   const via = (how?: TimeLogDTO["inVia"], card?: string) =>
     !how ? "-" : how === "Card" && card ? tVia("card", { card: maskUid(card) }) : tVia(how);
 
@@ -209,12 +209,12 @@ export default function LogForm(props: {
             <DataList.ItemValue>{timeLog.updatedAt.toLocaleString()}</DataList.ItemValue>
           </DataList.Item>
           <DataList.Item>
-            <DataList.ItemLabel>{tVia("in")}</DataList.ItemLabel>
+            <DataList.ItemLabel>{tVia("inLabel")}</DataList.ItemLabel>
             <DataList.ItemValue>{via(timeLog.inVia, timeLog.inCard)}</DataList.ItemValue>
           </DataList.Item>
           {timeLog.status !== "CURRENTLY_IN" && (
             <DataList.Item>
-              <DataList.ItemLabel>{tVia("out")}</DataList.ItemLabel>
+              <DataList.ItemLabel>{tVia("outLabel")}</DataList.ItemLabel>
               <DataList.ItemValue>{via(timeLog.outVia, timeLog.outCard)}</DataList.ItemValue>
             </DataList.Item>
           )}

@@ -151,14 +151,6 @@
         "createdAt": "建立時間",
         "lastUpdatedAt": "最後更新時間"
       },
-      "via": {
-        "in": "簽到方式",
-        "out": "簽退方式",
-        "Web": "網頁",
-        "Admin": "管理員代簽",
-        "Card": "刷卡",
-        "card": "刷卡 {card}"
-      },
       "lock": {
         "reason": "鎖定原因",
         "lockedAt": "鎖定時間",
@@ -416,6 +408,16 @@
       "taken": "這張卡已經綁給別人了。",
       "failed": "綁定失敗，請再試一次。"
     }
+  },
+  "ClockVia": {
+    "Web": "網頁",
+    "Admin": "管理員",
+    "Card": "刷卡",
+    "card": "刷卡 {card}",
+    "in": "簽到：{how}",
+    "out": "簽退：{how}",
+    "inLabel": "簽到方式",
+    "outLabel": "簽退方式"
   },
   "Kiosk": {
     "title": "簽到站",

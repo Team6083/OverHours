@@ -151,14 +151,6 @@
         "createdAt": "Created At",
         "lastUpdatedAt": "Last Updated At"
       },
-      "via": {
-        "in": "Clocked in by",
-        "out": "Clocked out by",
-        "Web": "Web",
-        "Admin": "An admin",
-        "Card": "Card",
-        "card": "Card {card}"
-      },
       "lock": {
         "reason": "Lock Reason",
         "lockedAt": "Locked At",
@@ -416,6 +408,16 @@
       "taken": "This card is already linked to someone else.",
       "failed": "Couldn't link the card. Try again."
     }
+  },
+  "ClockVia": {
+    "Web": "Web",
+    "Admin": "Admin",
+    "Card": "Card",
+    "card": "Card {card}",
+    "in": "In: {how}",
+    "out": "Out: {how}",
+    "inLabel": "Clocked in by",
+    "outLabel": "Clocked out by"
   },
   "Kiosk": {
     "title": "Card reader",
