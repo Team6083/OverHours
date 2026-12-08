@@ -59,7 +59,7 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   const clockedIn = await prisma.timeLog.findFirst({ where: { userId: user.id, status: "CurrentlyIn" }, select: { id: true } });
   if (!clockedIn) {
     try {
-      await clockInUser(user.id);
+      await clockInUser(user.id, { via: "Card", card: uid });
     } catch (error) {
       // Clocked in by someone else (the web, an admin) in the meantime: they are in, which is what the tap wanted.
       if (!(error instanceof AlreadyClockedInError)) throw error;
@@ -68,7 +68,7 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   }
 
   try {
-    await clockOutUser(user.id);
+    await clockOutUser(user.id, undefined, { via: "Card", card: uid });
     return { result: "clockedOut", user };
   } catch (error) {
     if (error instanceof AutoLockedError) return { result: "locked", user };

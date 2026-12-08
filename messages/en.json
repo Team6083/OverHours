@@ -151,6 +151,14 @@
         "createdAt": "Created At",
         "lastUpdatedAt": "Last Updated At"
       },
+      "via": {
+        "in": "Clocked in by",
+        "out": "Clocked out by",
+        "Web": "Web",
+        "Admin": "An admin",
+        "Card": "Card",
+        "card": "Card {card}"
+      },
       "lock": {
         "reason": "Lock Reason",
         "lockedAt": "Locked At",

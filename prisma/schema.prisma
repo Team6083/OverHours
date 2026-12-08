@@ -127,6 +127,18 @@ model TimeLog {
   lockedAt   DateTime?
   // Admin who locked the log; null for automatic locks and Admin API (API key) locks.
   lockedById String?            @db.ObjectId
+
+  // How the log was clocked in and out, and with which card; null on older logs, automatic locks and admin edits.
+  inVia   ClockVia?
+  inCard  String?
+  outVia  ClockVia?
+  outCard String?
+}
+
+enum ClockVia {
+  Web
+  Admin
+  Card
 }
 
 enum TimeLogLockReason {

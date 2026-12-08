@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 
 import { auth, Role } from "@/auth";
-import { Prisma, TimeLog } from "@/generated/prisma";
+import { ClockVia, Prisma, TimeLog } from "@/generated/prisma";
 import prisma from "../prisma";
 import { autoLockData, getPassedCutoff } from "./auto-lock";
 import { toApiLockReason } from "./locked-export";
@@ -21,6 +21,13 @@ export type TimeLogDTO = {
   lockedAt?: Date;
   /** Admin who locked the log; absent for automatic and Admin API locks. */
   lockedById?: string;
+
+  /** How the log was clocked in and out; absent on older logs, automatic locks and admin edits. */
+  inVia?: ClockVia;
+  /** The card's UID when clocked in or out with a card. */
+  inCard?: string;
+  outVia?: ClockVia;
+  outCard?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -48,6 +55,10 @@ function prismaTimeLogToDTO(timeLog: TimeLog): TimeLogDTO {
     lockReason: toApiLockReason(timeLog.lockReason),
     lockedAt: timeLog.lockedAt ?? undefined,
     lockedById: timeLog.lockedById ?? undefined,
+    inVia: timeLog.inVia ?? undefined,
+    inCard: timeLog.inCard ?? undefined,
+    outVia: timeLog.outVia ?? undefined,
+    outCard: timeLog.outCard ?? undefined,
     createdAt: timeLog.createdAt,
     updatedAt: timeLog.updatedAt,
   };
@@ -295,12 +306,16 @@ export async function clockIn(userId: string): Promise<TimeLogDTO> {
     throw new Error("Unauthorized");
   }
 
-  return clockInUser(userId);
+  return clockInUser(userId, { via: session?.user.id === userId ? "Web" : "Admin" });
 }
 
+export type ClockedBy = { via: ClockVia; card?: string };
+
 /** Clock-in without a session check, for callers that authorized the request another way (a card reader's token). */
-export async function clockInUser(userId: string): Promise<TimeLogDTO> {
-  const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({ data: { userId, status: "CurrentlyIn", inTime: new Date() } }));
+export async function clockInUser(userId: string, by: ClockedBy): Promise<TimeLogDTO> {
+  const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({
+    data: { userId, status: "CurrentlyIn", inTime: new Date(), inVia: by.via, inCard: by.card },
+  }));
   return prismaTimeLogToDTO(newTimeLog);
 }
 
@@ -340,9 +355,9 @@ export class TimeLogTooShortError extends Error {
  */
 async function closeCurrentlyInLog(
   log: TimeLog,
-  opts: { now: Date; notes?: string; minDurationSec?: number },
+  opts: { now: Date; notes?: string; minDurationSec?: number; by?: ClockedBy },
 ): Promise<{ result: "done" | "locked" | "tooShort"; log: TimeLog | null; cutoff?: Date }> {
-  const { now, notes, minDurationSec = 0 } = opts;
+  const { now, notes, minDurationSec = 0, by } = opts;
   const where = { id: log.id, status: "CurrentlyIn" as const };
   const notesValue = notes || log.notes;
 
@@ -360,7 +375,7 @@ async function closeCurrentlyInLog(
   }
 
   const { count } = await prisma.timeLog.updateMany({
-    where, data: { status: "Done", outTime: now, notes: notesValue },
+    where, data: { status: "Done", outTime: now, notes: notesValue, outVia: by?.via, outCard: by?.card },
   });
   return { result: "done", log: count > 0 ? await prisma.timeLog.findUnique({ where: { id: log.id } }) : null };
 }
@@ -371,11 +386,11 @@ export async function clockOut(userId: string, notes?: string): Promise<TimeLogD
     throw new Error("Unauthorized");
   }
 
-  return clockOutUser(userId, notes);
+  return clockOutUser(userId, notes, { via: session?.user.id === userId ? "Web" : "Admin" });
 }
 
 /** Clock-out without a session check, for callers that authorized the request another way (a card reader's token). */
-export async function clockOutUser(userId: string, notes?: string): Promise<TimeLogDTO> {
+export async function clockOutUser(userId: string, notes: string | undefined, by: ClockedBy): Promise<TimeLogDTO> {
   // Find the currently in time log
   const existingTimeLog = await prisma.timeLog.findFirst({
     where: {
@@ -399,7 +414,7 @@ export async function clockOutUser(userId: string, notes?: string): Promise<Time
 
   const minDurationSec = await getTimeLogMinDurationSec();
   const { result, log, cutoff } = await closeCurrentlyInLog(existingTimeLog, {
-    now: new Date(), notes, minDurationSec,
+    now: new Date(), notes, minDurationSec, by,
   });
 
   if (!log) {
@@ -443,7 +458,7 @@ export async function adminClockOut(timeLogId: string, notes?: string): Promise<
     throw new Error("Time log is not currently in");
   }
 
-  const { log } = await closeCurrentlyInLog(existingTimeLog, { now: new Date(), notes });
+  const { log } = await closeCurrentlyInLog(existingTimeLog, { now: new Date(), notes, by: { via: "Admin" } });
   if (!log) {
     throw new Error("Time log is not currently in");
   }

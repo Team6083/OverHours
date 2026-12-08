@@ -151,6 +151,14 @@
         "createdAt": "建立時間",
         "lastUpdatedAt": "最後更新時間"
       },
+      "via": {
+        "in": "簽到方式",
+        "out": "簽退方式",
+        "Web": "網頁",
+        "Admin": "管理員代簽",
+        "Card": "刷卡",
+        "card": "刷卡 {card}"
+      },
       "lock": {
         "reason": "鎖定原因",
         "lockedAt": "鎖定時間",

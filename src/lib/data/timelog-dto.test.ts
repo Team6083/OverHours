@@ -67,7 +67,7 @@ beforeEach(() => {
 
 describe("clockIn", () => {
   it("creates one CurrentlyIn log behind the user's lock, without writing the user", async () => {
-    await expect(clockIn("u1")).resolves.toMatchObject({ userId: "u1", status: "CURRENTLY_IN" });
+    await expect(clockIn("u1")).resolves.toMatchObject({ userId: "u1", status: "CURRENTLY_IN", inVia: "Web" });
     expect(db.logs).toHaveLength(1);
     expect(db.locks).toEqual(["u1"]);
     expect(db.userWrites).toBe(0);
@@ -107,7 +107,7 @@ describe("clockIn", () => {
   it("only lets the user or an admin clock in", async () => {
     await expect(clockIn("u2")).rejects.toThrow("Unauthorized");
     db.session = { user: { id: "admin", role: "admin" } };
-    await expect(clockIn("u2")).resolves.toMatchObject({ userId: "u2" });
+    await expect(clockIn("u2")).resolves.toMatchObject({ userId: "u2", inVia: "Admin" });
   });
 });
 
