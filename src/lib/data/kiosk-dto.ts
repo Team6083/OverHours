@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 
 import { auth, Role } from "@/auth";
 import prisma from "../prisma";
+import { shortCode } from "../short-code";
 
 export const KIOSK_COOKIE = "overhours-kiosk";
 export const KIOSK_DEVICE_DAYS = 90;
@@ -41,7 +42,7 @@ export async function isKioskRequest(now = new Date()): Promise<boolean> {
 /** Starts pairing on a device that isn't a kiosk: a new secret goes in its cookie, and the code goes in its QR code. */
 export async function startPairing(now = new Date()): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  const code = randomBytes(12).toString("base64url");
+  const code = shortCode();
 
   await prisma.kioskPairRequest.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - PAIR_MS) } } });
   await prisma.kioskPairRequest.create({ data: { code, tokenHash: hashToken(token) } });

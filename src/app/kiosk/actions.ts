@@ -49,10 +49,10 @@ export async function kioskBindCodeActive(code: string): Promise<boolean> {
   }
 }
 
-/** Starts pairing this device as a kiosk; returns the link for the QR code an admin scans. */
-export async function kioskStartPairing(): Promise<string> {
+/** Starts pairing this device as a kiosk; returns the code, and the link for the QR code an admin scans. */
+export async function kioskStartPairing(): Promise<{ code: string; url: string }> {
   const code = await startPairing();
-  return `${await publicOrigin()}/kiosk/approve?code=${code}`;
+  return { code, url: `${await publicOrigin()}/kiosk/approve?code=${code}` };
 }
 
 export async function kioskPairingState() {

@@ -8,5 +8,8 @@ export function normalizeUid(raw: string): string | null {
   return /^([0-9A-F]{2}){4,10}$/.test(hex) || /^\d{8,20}$/.test(hex) ? hex : null;
 }
 
+/** How long the code for an unbound card can be used. */
+export const BIND_MS = 10 * 60 * 1000;
+
 /** Shows only the end of a UID, enough to tell cards apart without printing the whole number. */
 export const maskUid = (uid: string) => `••••${uid.slice(-4)}`;

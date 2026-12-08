@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type CardRow = { id: string; uid: string; userId: string; lastUsedAt: Date | null; createdAt: Date };
-type RequestRow = { id: string; uid: string; code: string };
+type RequestRow = { id: string; uid: string; code: string; createdAt: Date };
 type UserRow = { id: string; name: string; kioskPinHash: string | null; kioskPinFailures: number; kioskPinLockedUntil: Date | null };
 
 const db = vi.hoisted(() => ({
   session: null as { user: { id?: string; role?: string; canTapCards?: boolean } } | null,
   cards: [] as CardRow[],
   requests: [] as RequestRow[],
+  now: new Date(),
   currentlyIn: new Set<string>(),
   users: {} as Record<string, UserRow>,
 }));
@@ -50,14 +51,16 @@ vi.mock("../prisma", () => {
       },
     },
     cardBindRequest: {
-      deleteMany: async () => {
-        db.requests = [];
+      deleteMany: async ({ where }: { where: { OR: [{ uid: string }, { createdAt: { lt: Date } }] } }) => {
+        const [{ uid }, { createdAt }] = where.OR;
+        db.requests = db.requests.filter(r => r.uid !== uid && r.createdAt >= createdAt.lt);
       },
-      create: async ({ data }: { data: Omit<RequestRow, "id"> }) => {
-        db.requests.push({ id: `r${db.requests.length + 1}`, ...data });
+      create: async ({ data }: { data: Omit<RequestRow, "id" | "createdAt"> }) => {
+        db.requests.push({ id: `r${db.requests.length + 1}`, createdAt: db.now, ...data });
       },
       findUnique: async ({ where }: { where: { code: string } }) => db.requests.find(r => r.code === where.code) ?? null,
-      count: async ({ where }: { where: { code: string } }) => db.requests.filter(r => r.code === where.code).length,
+      count: async ({ where }: { where: { code: string; createdAt: { gte: Date } } }) =>
+        db.requests.filter(r => r.code === where.code && r.createdAt >= where.createdAt.gte).length,
       delete: async ({ where }: { where: { id: string } }) => {
         db.requests = db.requests.filter(r => r.id !== where.id);
       },
@@ -83,6 +86,7 @@ beforeEach(() => {
   db.session = { user: { id: "a", role: "user" } };
   db.cards = [];
   db.requests = [];
+  db.now = NOW;
   const user = (id: string, name: string): UserRow => ({ id, name, kioskPinHash: null, kioskPinFailures: 0, kioskPinLockedUntil: null });
   db.users = { a: user("a", "A"), b: user("b", "B") };
   db.currentlyIn = new Set();
@@ -91,18 +95,27 @@ beforeEach(() => {
 });
 
 describe("tapCard", () => {
-  it("gives an unknown card a bind code, and the next unbound tap replaces it", async () => {
+  it("gives each unknown card its own short code, replacing only that card's earlier one", async () => {
     const first = await tapCard("04A1B2C3", NOW);
-    expect(first).toMatchObject({ result: "unbound" });
-    const firstCode = db.requests[0].code;
+    expect(first).toMatchObject({ result: "unbound", code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{6}$/) });
+    await tapCard("0A0B0C0D", NOW);
+    expect(db.requests.map(r => r.uid)).toEqual(["04A1B2C3", "0A0B0C0D"]);
 
-    await tapCard("0A0B0C0D", later(1000));
-    expect(db.requests).toEqual([expect.objectContaining({ uid: "0A0B0C0D" })]);
-    expect(db.requests[0].code).not.toBe(firstCode);
+    const again = await tapCard("04A1B2C3", NOW);
+    expect(db.requests.map(r => r.uid)).toEqual(["0A0B0C0D", "04A1B2C3"]);
+    expect(again).not.toEqual(first);
+  });
+
+  it("stops a bind code working after 10 minutes", async () => {
+    const tap = await tapCard("04A1B2C3", NOW);
+    const code = (tap as { code: string }).code;
+    await expect(getBindRequest(code, later(9 * 60_000))).resolves.toEqual({ uid: "04A1B2C3" });
+    await expect(getBindRequest(code, later(11 * 60_000))).resolves.toBeNull();
+    await expect(bindCard(code, undefined, later(11 * 60_000))).rejects.toMatchObject({ reason: "replaced" });
   });
 
   it("leaves the code on screen alone when a linked card is tapped", async () => {
-    db.requests = [{ id: "r1", uid: "0A0B0C0D", code: "code" }];
+    db.requests = [{ id: "r1", uid: "0A0B0C0D", code: "code", createdAt: NOW }];
     db.cards = [card("a")];
     await tapCard("04A1B2C3", NOW);
     expect(db.requests).toHaveLength(1);
@@ -145,37 +158,37 @@ describe("tapCard", () => {
 
 describe("binding", () => {
   beforeEach(() => {
-    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code" }];
+    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code", createdAt: NOW }];
   });
 
   it("binds the card to the signed-in member and uses up the code", async () => {
-    await expect(getBindRequest("code")).resolves.toMatchObject({ uid: "04A1B2C3" });
-    await expect(bindCard("code")).resolves.toEqual({ uid: "04A1B2C3", userId: "a" });
+    await expect(getBindRequest("code", NOW)).resolves.toMatchObject({ uid: "04A1B2C3" });
+    await expect(bindCard("code", undefined, NOW)).resolves.toEqual({ uid: "04A1B2C3", userId: "a" });
     expect(db.cards).toMatchObject([{ uid: "04A1B2C3", userId: "a" }]);
     expect(db.requests).toEqual([]);
   });
 
   it("lets only an admin bind the card to someone else", async () => {
-    await expect(bindCard("code", "b")).rejects.toThrow("Forbidden");
+    await expect(bindCard("code", "b", NOW)).rejects.toThrow("Forbidden");
 
     db.session = { user: { id: "a", role: "admin" } };
-    await expect(bindCard("code", "b")).resolves.toEqual({ uid: "04A1B2C3", userId: "b" });
+    await expect(bindCard("code", "b", NOW)).resolves.toEqual({ uid: "04A1B2C3", userId: "b" });
   });
 
-  it("refuses a code that a later tap replaced, and a card that is already bound", async () => {
-    await tapCard("0A0B0C0D", NOW);
-    await expect(getBindRequest("code")).resolves.toBeNull();
-    await expect(bindCard("code")).rejects.toMatchObject({ reason: "replaced" });
+  it("refuses a code that the same card's later tap replaced, and a card that is already bound", async () => {
+    await tapCard("04A1B2C3", NOW);
+    await expect(getBindRequest("code", NOW)).resolves.toBeNull();
+    await expect(bindCard("code", undefined, NOW)).rejects.toMatchObject({ reason: "replaced" });
 
-    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code" }];
+    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code", createdAt: NOW }];
     db.cards = [card("b")];
-    await expect(bindCard("code")).rejects.toMatchObject({ reason: "taken" });
+    await expect(bindCard("code", undefined, NOW)).rejects.toMatchObject({ reason: "taken" });
   });
 
   it("requires sign-in", async () => {
     db.session = null;
-    await expect(getBindRequest("code")).rejects.toThrow("Unauthorized");
-    await expect(bindCard("code")).rejects.toThrow("Unauthorized");
+    await expect(getBindRequest("code", NOW)).rejects.toThrow("Unauthorized");
+    await expect(bindCard("code", undefined, NOW)).rejects.toThrow("Unauthorized");
   });
 });
 
@@ -192,13 +205,13 @@ describe("removeCard", () => {
 
 describe("isCurrentBindCode", () => {
   it("is true until the code is used, and only for kiosk accounts", async () => {
-    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code" }];
-    await expect(isCurrentBindCode("code")).rejects.toThrow("Unauthorized");
+    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code", createdAt: NOW }];
+    await expect(isCurrentBindCode("code", NOW)).rejects.toThrow("Unauthorized");
 
     db.session = { user: { id: "k", canTapCards: true } };
-    await expect(isCurrentBindCode("code")).resolves.toBe(true);
+    await expect(isCurrentBindCode("code", NOW)).resolves.toBe(true);
     db.requests = [];
-    await expect(isCurrentBindCode("code")).resolves.toBe(false);
+    await expect(isCurrentBindCode("code", NOW)).resolves.toBe(false);
   });
 });
 

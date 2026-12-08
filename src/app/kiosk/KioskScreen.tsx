@@ -5,17 +5,21 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
-import { Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
+import { BIND_MS } from "@/lib/cards";
 import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
 
 const RESULT_MS = 5000;
+const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }>;
-type Pending = { card: string; code: string; svg: string };
+type Pending = { card: string; code: string; url: string; svg: string; since: number };
+const MAX_PENDING = 3;
 type Source = "nfc" | "keyboard";
 /** A card from a keyboard-style reader whose user still has to enter their PIN. */
 type AskPin = { raw: string; name: string; error?: string; attempt: number };
@@ -54,7 +58,10 @@ function beep(ok: boolean) {
   }
 }
 
-type NdefReader = { scan: () => Promise<void>; onreading: ((event: { serialNumber: string }) => void) | null };
+type NdefReader = {
+  scan: (options?: { signal?: AbortSignal }) => Promise<void>;
+  onreading: ((event: { serialNumber: string }) => void) | null;
+};
 
 const noSubscribe = () => () => { };
 /** Web NFC is only in Android Chrome; false while rendering on the server. */
@@ -80,20 +87,22 @@ export default function KioskScreen() {
   const now = useNow({ updateInterval: 1000 });
 
   const [shown, setShown] = useState<Shown | null>(null);
-  const [pending, setPending] = useState<Pending | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
   const [linked, setLinked] = useState<string | null>(null);
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
+  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const nfcScan = useRef<AbortController>(undefined);
 
-  const show = (next: Shown) => {
+  const show = (next: Shown, ms = RESULT_MS) => {
     setShown(next);
     clearTimeout(resultTimer.current);
-    resultTimer.current = setTimeout(() => setShown(null), RESULT_MS);
+    resultTimer.current = setTimeout(() => setShown(null), ms);
   };
 
   const submit = async (raw: string, source: Source, pin: string | null = null) => {
@@ -115,11 +124,16 @@ export default function KioskScreen() {
         setShown(null);
       } else if (tap.result === "unbound") {
         setAskPin(null);
-        // A new unbound card replaces the code on screen, just as the server replaced it.
+        // Newest first; the same card tapped again replaces its own code, just as the server did.
         const svg = await QRCode.toString(tap.bindUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
-        setPending({ card: tap.card, code: tap.code, svg });
+        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, svg, since: Date.now() };
+        setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
         setLinked(null);
         setShown(null);
+      } else if (tap.result === "noPin") {
+        setAskPin(null);
+        setPinSetupSvg(await QRCode.toString(`${window.location.origin}/cards`, { type: "svg", margin: 1 }));
+        show(tap, NO_PIN_MS);
       } else {
         setAskPin(null);
         show(tap);
@@ -142,29 +156,54 @@ export default function KioskScreen() {
     return () => clearInterval(timer);
   }, []);
 
-  // Drop the QR code once someone has linked the card with it.
+  // Drop a QR code once someone has linked the card with it, or once it has expired.
   useEffect(() => {
-    if (!pending) return;
+    if (!pending.length) return;
     const timer = setInterval(async () => {
-      if (!(await kioskBindCodeActive(pending.code))) {
-        setLinked(pending.card);
-        setPending(null);
-      }
+      const gone = await Promise.all(pending.map(async p =>
+        Date.now() - p.since > BIND_MS ? "expired" : (await kioskBindCodeActive(p.code)) ? null : "linked"));
+      if (!gone.some(Boolean)) return;
+      const linkedNow = pending.find((_, i) => gone[i] === "linked");
+      if (linkedNow) setLinked(linkedNow.card);
+      setPending(list => list.filter(p => !pending.some((q, i) => gone[i] && q.code === p.code)));
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [pending]);
 
-  const startNfc = async () => {
+  const submitLatest = useRef(submit);
+  useEffect(() => { submitLatest.current = submit; });
+
+  /** Starts (or restarts) reading cards with Web NFC; false when the browser refused. */
+  const startNfc = useCallback(async () => {
+    nfcScan.current?.abort();
+    const scan = new AbortController();
+    nfcScan.current = scan;
     try {
       const Reader = (window as unknown as { NDEFReader: new () => NdefReader }).NDEFReader;
       const reader = new Reader();
-      await reader.scan();
-      reader.onreading = event => { void submit(event.serialNumber, "nfc"); };
+      reader.onreading = event => { void submitLatest.current(event.serialNumber, "nfc"); };
+      await reader.scan({ signal: scan.signal });
       setNfcOn(true);
+      return true;
     } catch {
-      show({ result: "failed" });
+      setNfcOn(false);
+      return false;
     }
-  };
+  }, []);
+
+  // Once NFC is allowed, read cards right away, and again whenever the tablet wakes or the page comes back.
+  useEffect(() => {
+    if (!hasWebNfc) return;
+    navigator.permissions?.query({ name: "nfc" as PermissionName })
+      .then(status => { if (status.state === "granted") void startNfc(); })
+      .catch(() => { });
+    const resume = () => { if (document.visibilityState === "visible") void startNfc(); };
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      nfcScan.current?.abort();
+    };
+  }, [hasWebNfc, startNfc]);
 
   const style = shown ? RESULT_STYLE[shown.result] : null;
   const ResultIcon = style?.icon;
@@ -204,6 +243,16 @@ export default function KioskScreen() {
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
                 {t(`results.${shown.result}`)}
               </Text>
+              {shown.result === "noPin" && pinSetupSvg && (
+                <Box
+                  w="56"
+                  bg="white"
+                  p={2}
+                  rounded="md"
+                  css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
+                  dangerouslySetInnerHTML={{ __html: pinSetupSvg }}
+                />
+              )}
             </>) : (<>
               <Box color="fg.muted"><LuNfc size={96} /></Box>
               <Heading size={{ base: "3xl", md: "5xl" }}>{t("prompt")}</Heading>
@@ -215,35 +264,46 @@ export default function KioskScreen() {
           </Stack>
         </Center>
 
-        {pending && (
-          <Center
+        {pending.length > 0 && (
+          <Stack
             w={{ base: "full", lg: "sm" }}
-            p={6}
+            p={4}
+            gap={4}
+            justify="center"
+            overflowY="auto"
             borderTopWidth={{ base: "1px", lg: 0 }}
             borderLeftWidth={{ base: 0, lg: "1px" }}
             bg="bg.subtle"
           >
-            <Stack align="center" textAlign="center" gap={3}>
-              <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: pending.card })}</Text>
-              <Box
-                w={{ base: "56", lg: "64" }}
-                bg="white"
-                p={2}
-                rounded="md"
-                css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
-                dangerouslySetInnerHTML={{ __html: pending.svg }}
-              />
-              <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
-            </Stack>
-          </Center>
+            {pending.map((p, i) => (
+              <Stack key={p.code} align="center" textAlign="center" gap={2} pt={i > 0 ? 4 : 0} borderTopWidth={i > 0 ? "1px" : 0}>
+                <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
+                <Box
+                  w={pending.length > 1 ? "36" : { base: "56", lg: "64" }}
+                  bg="white"
+                  p={2}
+                  rounded="md"
+                  css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
+                  dangerouslySetInnerHTML={{ __html: p.svg }}
+                />
+                {pending.length === 1 && <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>}
+                <ManualCode code={p.code} url={p.url} />
+              </Stack>
+            ))}
+          </Stack>
         )}
       </Flex>
 
-      {hasWebNfc && !nfcOn && (
-        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline" onClick={startNfc}>
+      {hasWebNfc && (nfcOn ? (
+        <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green">
+          <LuSmartphoneNfc />{t("nfcReading")}
+        </Badge>
+      ) : (
+        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
+          onClick={async () => { if (!(await startNfc())) show({ result: "failed" }); }}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
-      )}
+      ))}
       {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
       {canGoFullscreen && (
         <Button position="absolute" bottom={4} right={4} size="sm" variant="outline"

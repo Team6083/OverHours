@@ -3,13 +3,15 @@ import { getTranslations } from "next-intl/server";
 import { Button, Container, EmptyState, Heading, Stack, VStack } from "@chakra-ui/react";
 import { LuQrCode, LuTablet } from "react-icons/lu";
 
+import CodeEntryForm from "@/app/_components/CodeEntryForm";
 import { auth, Role, signIn } from "@/auth";
 import { isPairCodeActive, KIOSK_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
+import { normalizeCode } from "@/lib/short-code";
 import ApproveKioskForm from "./ApproveKioskForm";
 
-/** Opened by an admin from the QR code a device shows on /kiosk, to let that device be a kiosk. */
+/** Opened by an admin from the QR code a device shows on /kiosk, or by typing the code under it, to let that device be a kiosk. */
 export default async function ApproveKioskPage(props: { searchParams: Promise<{ code?: string }> }) {
-  const { code = "" } = await props.searchParams;
+  const code = normalizeCode((await props.searchParams).code ?? "");
   const t = await getTranslations("KioskApprove");
   const session = await auth();
 
@@ -35,7 +37,11 @@ export default async function ApproveKioskPage(props: { searchParams: Promise<{ 
     ));
   }
   if (session.user.role !== Role.ADMIN) return notice(<LuTablet />, t("adminOnly"));
-  if (!code || !(await isPairCodeActive(code))) return notice(<LuQrCode />, t("expired"));
+  if (!code || !(await isPairCodeActive(code))) {
+    return notice(<LuQrCode />, code ? t("expired") : t("enterCode"), (
+      <CodeEntryForm action="/kiosk/approve" label={t("code")} submit={t("next")} />
+    ));
+  }
 
   return (
     <Container maxW="sm" px={0}>

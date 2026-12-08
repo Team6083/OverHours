@@ -1,9 +1,9 @@
 import "server-only";
-import { randomBytes } from "crypto";
-
 import { auth, Role } from "@/auth";
+import { BIND_MS } from "@/lib/cards";
 import { hashPin, PIN_LOCK_MS, PIN_MAX_FAILURES, PIN_PATTERN, verifyPin } from "../kiosk-pin";
 import prisma from "../prisma";
+import { shortCode } from "../short-code";
 import { isKioskRequest } from "./kiosk-dto";
 import { AlreadyClockedInError, AutoLockedError, clockInUser, clockOutUser, NotClockedInError, TimeLogTooShortError } from "./timelog-dto";
 
@@ -12,9 +12,11 @@ export type TapResult =
   | { result: "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; user: { id: string; name: string } }
   | { result: "unbound"; code: string };
 
+const bindCutoff = (now: Date) => new Date(now.getTime() - BIND_MS);
+
 /**
  * What a card reader does when a card is tapped: a bound card clocks its user in, or out if they are clocked in;
- * an unbound card gets a bind code that replaces any earlier one. The caller must have checked the reader's `cards:tap` permission.
+ * an unbound card gets a bind code for `BIND_MS`, replacing that card's earlier one only. The caller must have checked the reader's `cards:tap` permission.
  * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet); for readers anyone could type into.
  */
 export async function tapCard(uid: string, now = new Date(), pin?: string | null): Promise<TapResult> {
@@ -24,10 +26,10 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   });
 
   if (!card) {
-    // Only the code the reader shows now can be used, so a QR code left on someone's phone stops working.
-    const code = randomBytes(16).toString("base64url");
+    // Several people can bind new cards at once; each card's newest code is the one that works.
+    const code = shortCode();
     await prisma.$transaction([
-      prisma.cardBindRequest.deleteMany({}),
+      prisma.cardBindRequest.deleteMany({ where: { OR: [{ uid }, { createdAt: { lt: bindCutoff(now) } }] } }),
       prisma.cardBindRequest.create({ data: { uid, code } }),
     ]);
     return { result: "unbound", code };
@@ -79,18 +81,19 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
 
 export type BindRequestDTO = { uid: string };
 
-/** The bind request behind a reader's link, if it is still the current one. Needs a signed-in user. */
-export async function getBindRequest(code: string): Promise<BindRequestDTO | null> {
+/** The bind request behind a reader's code, if it can still be used. Needs a signed-in user. */
+export async function getBindRequest(code: string, now = new Date()): Promise<BindRequestDTO | null> {
   const session = await auth();
   if (!session?.user.id) throw new Error("Unauthorized");
 
-  return prisma.cardBindRequest.findUnique({ where: { code }, select: { uid: true } });
+  const request = await prisma.cardBindRequest.findUnique({ where: { code }, select: { uid: true, createdAt: true } });
+  return request && request.createdAt >= bindCutoff(now) ? { uid: request.uid } : null;
 }
 
-/** Whether the code a kiosk is showing can still be used; false once it was used. For kiosks only. */
-export async function isCurrentBindCode(code: string): Promise<boolean> {
+/** Whether the code a kiosk is showing can still be used; false once it was used or expired. For kiosks only. */
+export async function isCurrentBindCode(code: string, now = new Date()): Promise<boolean> {
   if (!(await isKioskRequest())) throw new Error("Unauthorized");
-  return (await prisma.cardBindRequest.count({ where: { code } })) > 0;
+  return (await prisma.cardBindRequest.count({ where: { code, createdAt: { gte: bindCutoff(now) } } })) > 0;
 }
 
 export class CardBindError extends Error {
@@ -101,7 +104,7 @@ export class CardBindError extends Error {
 }
 
 /** Binds the card behind `code` to the signed-in user, or to `userId` when an admin chooses someone else. */
-export async function bindCard(code: string, userId?: string): Promise<{ uid: string; userId: string }> {
+export async function bindCard(code: string, userId?: string, now = new Date()): Promise<{ uid: string; userId: string }> {
   const session = await auth();
   if (!session?.user.id) throw new Error("Unauthorized");
   const targetId = userId ?? session.user.id;
@@ -109,7 +112,7 @@ export async function bindCard(code: string, userId?: string): Promise<{ uid: st
 
   return prisma.$transaction(async tx => {
     const request = await tx.cardBindRequest.findUnique({ where: { code } });
-    if (!request) throw new CardBindError("replaced");
+    if (!request || request.createdAt < bindCutoff(now)) throw new CardBindError("replaced");
     if (await tx.card.findUnique({ where: { uid: request.uid }, select: { id: true } })) throw new CardBindError("taken");
 
     await tx.card.create({ data: { uid: request.uid, userId: targetId } });

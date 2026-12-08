@@ -10,7 +10,7 @@ import { approveKioskAction } from "./actions";
 export default function ApproveKioskForm(props: { code: string; days: number }) {
   const { code, days } = props;
   const t = useTranslations("KioskApprove");
-  const [name, setName] = useState(t("defaultName"));
+  const [name, setName] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -35,7 +35,7 @@ export default function ApproveKioskForm(props: { code: string; days: number }) 
           {result === false && <Text fontSize="sm" color="red.fg">{t("expired")}</Text>}
           <Field.Root>
             <Field.Label>{t("name")}</Field.Label>
-            <Input value={name} maxLength={60} onChange={event => setName(event.target.value)} />
+            <Input value={name} maxLength={60} placeholder={t("namePlaceholder")} onChange={event => setName(event.target.value)} />
           </Field.Root>
           <Button
             colorPalette="brand"
