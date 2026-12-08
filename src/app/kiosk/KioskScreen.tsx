@@ -43,10 +43,18 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
 
 const TONES = { in: [660, 990], out: [990, 660], ok: [880], error: [330, 330] };
 
-/** Rising for a clock-in, falling for a clock-out, one beep for a next step, two low ones for anything that needs attention. */
+let audio: AudioContext | undefined;
+
+/**
+ * Rising for a clock-in, falling for a clock-out, one beep for a next step, two low ones for anything that needs
+ * attention. Reuses one AudioContext: each new one opens another audio output on Android, which can blank the screen
+ * for a moment, and Chrome caps how many may exist.
+ */
 function beep(kind: keyof typeof TONES) {
   try {
-    const context = new AudioContext();
+    audio ??= new AudioContext();
+    const context = audio;
+    if (context.state === "suspended") void context.resume();
     const tones = TONES[kind];
     tones.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
@@ -97,6 +105,8 @@ export default function KioskScreen() {
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
   const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
+  // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
+  const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
@@ -112,7 +122,8 @@ export default function KioskScreen() {
   };
 
   const submit = async (raw: string, source: Source, pin: string | null = null) => {
-    if (!raw.trim() || busy) return;
+    if (!raw.trim() || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       const tap = await kioskTap(raw, source, pin);
@@ -150,6 +161,7 @@ export default function KioskScreen() {
       beep("error");
       show({ result: "failed" });
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -186,39 +198,43 @@ export default function KioskScreen() {
     return () => clearInterval(timer);
   }, [pending]);
 
-  const submitLatest = useRef(submit);
-  useEffect(() => { submitLatest.current = submit; });
+  const submitRef = useRef(submit);
+  useEffect(() => { submitRef.current = submit; });
 
-  /** Starts (or restarts) reading cards with Web NFC; false when the browser refused. */
-  const startNfc = useCallback(async () => {
+  /** Starts (or restarts) Web NFC. The first start needs a tap on the button, for the permission prompt. */
+  const startNfc = useCallback(async (quiet = false) => {
     nfcScan.current?.abort();
-    const scan = new AbortController();
-    nfcScan.current = scan;
+    const controller = new AbortController();
+    nfcScan.current = controller;
     try {
       const Reader = (window as unknown as { NDEFReader: new () => NdefReader }).NDEFReader;
       const reader = new Reader();
-      reader.onreading = event => { void submitLatest.current(event.serialNumber, "nfc"); };
-      await reader.scan({ signal: scan.signal });
+      reader.onreading = event => { void submitRef.current(event.serialNumber, "nfc"); };
+      await reader.scan({ signal: controller.signal });
       setNfcOn(true);
-      return true;
     } catch {
+      if (controller.signal.aborted) return;
       setNfcOn(false);
-      return false;
+      if (!quiet) show({ result: "failed" });
     }
   }, []);
 
-  // Once NFC is allowed, read cards right away, and again whenever the tablet wakes or the page comes back.
+  // Android stops reading NFC while the page is in the background, so read again once it is back in front.
+  useEffect(() => {
+    if (!nfcOn) return;
+    const onVisible = () => { if (document.visibilityState === "visible") void startNfc(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [nfcOn, startNfc]);
+
+  useEffect(() => () => nfcScan.current?.abort(), []);
+
+  // Once NFC is allowed on this tablet, read cards without waiting for the button.
   useEffect(() => {
     if (!hasWebNfc) return;
     navigator.permissions?.query({ name: "nfc" as PermissionName })
-      .then(status => { if (status.state === "granted") void startNfc(); })
+      .then(status => { if (status.state === "granted") void startNfc(true); })
       .catch(() => { });
-    const resume = () => { if (document.visibilityState === "visible") void startNfc(); };
-    document.addEventListener("visibilitychange", resume);
-    return () => {
-      document.removeEventListener("visibilitychange", resume);
-      nfcScan.current?.abort();
-    };
   }, [hasWebNfc, startNfc]);
 
   const style = shown ? RESULT_STYLE[shown.result] : null;
@@ -241,7 +257,8 @@ export default function KioskScreen() {
       />
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
-        <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : undefined} transition="background 0.2s">
+        {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
+        <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
             {askPin ? (
               <PinPad
@@ -333,12 +350,11 @@ export default function KioskScreen() {
       </Flex>
 
       {hasWebNfc && (nfcOn ? (
-        <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green">
+        <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green" variant="subtle">
           <LuSmartphoneNfc />{t("nfcReading")}
         </Badge>
       ) : (
-        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
-          onClick={async () => { if (!(await startNfc())) show({ result: "failed" }); }}>
+        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline" onClick={() => void startNfc()}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
       ))}

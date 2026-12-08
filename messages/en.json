@@ -431,7 +431,7 @@
     "newCard": "New card {card}",
     "scanToLink": "Scan with your phone and sign in to link this card to your account",
     "useDeviceNfc": "Use this device's NFC",
-    "nfcReading": "NFC on",
+    "nfcReading": "NFC reading",
     "fullscreen": "Full screen",
     "stayed": "{hours, plural, =0 {} one {# hr } other {# hrs }}{minutes} min this time",
     "clockedInNow": "{count, plural, one {# person} other {# people}} in now",
