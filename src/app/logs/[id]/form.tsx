@@ -212,7 +212,7 @@ export default function LogForm(props: {
             <DataList.ItemLabel>{tVia("inLabel")}</DataList.ItemLabel>
             <DataList.ItemValue>{via(timeLog.inVia, timeLog.inCard)}</DataList.ItemValue>
           </DataList.Item>
-          {timeLog.status !== "CURRENTLY_IN" && (
+          {timeLog.status === "DONE" && (
             <DataList.Item>
               <DataList.ItemLabel>{tVia("outLabel")}</DataList.ItemLabel>
               <DataList.ItemValue>{via(timeLog.outVia, timeLog.outCard)}</DataList.ItemValue>

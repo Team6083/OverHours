@@ -64,7 +64,7 @@ vi.mock("../prisma", () => {
 });
 
 import {
-  approvePairing, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, personalOwnerToSignIn, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, blockedPersonalDevice, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -158,10 +158,12 @@ describe("pairing", () => {
 
     db.cookie = phoneCookie;
     db.session = null;
-    await expect(personalOwnerToSignIn(NOW)).resolves.toBe("K");
+    await expect(blockedPersonalDevice(NOW)).resolves.toEqual({ owner: "K", signedIn: false });
     await expect(pairingState(NOW)).resolves.toBe("approved");
+    db.session = { user: { id: "b", canTapCards: true } };
+    await expect(blockedPersonalDevice(NOW)).resolves.toEqual({ owner: "K", signedIn: true });
     db.session = { user: { id: "k", canTapCards: true } };
-    await expect(personalOwnerToSignIn(NOW)).resolves.toBeNull();
+    await expect(blockedPersonalDevice(NOW)).resolves.toBeNull();
   });
 });
 

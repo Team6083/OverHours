@@ -176,7 +176,10 @@ export default function KioskScreen() {
     };
     loadClockedIn.current();
     const timer = setInterval(() => loadClockedIn.current(), CLOCKED_IN_POLL_MS);
-    return () => clearInterval(timer);
+    return () => {
+      latest++;
+      clearInterval(timer);
+    };
   }, []);
 
   // The page under the full-screen kiosk would still scroll and show a scrollbar at the side.
@@ -269,7 +272,7 @@ export default function KioskScreen() {
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
         {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
-        <Center flex="1" minH={0} p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
+        <Center flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
             {askPin ? (
               <PinPad
@@ -317,7 +320,12 @@ export default function KioskScreen() {
                 {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
               </>;
               // On a narrow screen a new card's QR code needs the room.
-              return clockedIn.length && !pending.length ? <ClockedInRing people={clockedIn}>{idle}</ClockedInRing> : idle;
+              if (!clockedIn.length || pending.length) return idle;
+              // The circle needs a tablet's room; a phone shows the count only.
+              return <>
+                <Box display={{ base: "contents", md: "none" }}>{idle}</Box>
+                <Box display={{ base: "none", md: "block" }}><ClockedInRing people={clockedIn}>{idle}</ClockedInRing></Box>
+              </>;
             })()}
           </Stack>
         </Center>
@@ -325,9 +333,11 @@ export default function KioskScreen() {
         {pending.length > 0 && (
           <Stack
             w={{ base: "full", lg: "sm" }}
+            maxH={{ base: "60%", lg: "full" }}
+            flexShrink={0}
             p={4}
             gap={4}
-            justify="center"
+            justify="safe center"
             overflowY="auto"
             borderTopWidth={{ base: "1px", lg: 0 }}
             borderLeftWidth={{ base: 0, lg: "1px" }}

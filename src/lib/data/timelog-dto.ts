@@ -559,8 +559,6 @@ export async function createTimeLog(data: {
       status,
       inTime: data.inTime,
       outTime: status === "CurrentlyIn" ? null : data.outTime,
-      // A clock-out method only describes a log closed as Done.
-      ...(status === "Done" ? {} : { outVia: null, outCard: null }),
       notes: data.notes,
       ...lockFieldsForStatusChange(null, status, session.user.id),
     }
@@ -608,6 +606,8 @@ export async function updateTimeLog(timeLogId: string, data: {
       // A log set back to clocked in has no clock-out time yet.
       outTime: status === "CurrentlyIn" ? null : data.outTime,
       notes: data.notes,
+      // A clock-out method only describes a log that was closed as Done and stays Done.
+      ...(status === "Done" && existing?.status === "Done" ? {} : { outVia: null, outCard: null }),
       ...lockFieldsForStatusChange(existing?.status ?? null, status, session.user.id),
     }
   });
@@ -751,7 +751,7 @@ export async function adminUpdateTimeLog(timeLogId: string, data: {
       status,
       inTime: data.inTime,
       outTime: status === "CurrentlyIn" ? null : data.outTime ?? null,
-      ...(status === "Done" ? {} : { outVia: null, outCard: null }),
+      ...(status === "Done" && existing?.status === "Done" ? {} : { outVia: null, outCard: null }),
       notes: data.notes ?? null,
       ...lockFieldsForStatusChange(existing?.status ?? null, status, null),
     },

@@ -1,5 +1,5 @@
 "use client";
-import { ReactNode } from "react";
+import { ReactNode, useLayoutEffect, useRef } from "react";
 
 import { Box, Center, Text } from "@chakra-ui/react";
 
@@ -18,10 +18,21 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
   // Each avatar's width in % of the circle: about half its share of the edge, at most 12%.
   const size = Math.min(12, (Math.PI * 100 / count) * 0.5);
   const radius = 50 - size * 0.75;
+  const ring = useRef<HTMLDivElement>(null);
+
+  // Someone who arrives while the circle is turning must start their counter-turn at the circle's angle, or they'd
+  // stay tilted.
+  useLayoutEffect(() => {
+    const [turn] = ring.current?.getAnimations() ?? [];
+    if (!turn) return;
+    ring.current!.getAnimations({ subtree: true }).forEach(animation => {
+      if (animation !== turn) animation.startTime = turn.startTime;
+    });
+  }, [people]);
 
   return (
     <Box position="relative" flexShrink={0} w="min(640px, 86vw, 84vh)" aspectRatio={1}>
-      <Box position="absolute" inset={0} animation={TURN} _motionReduce={{ animation: "none" }}>
+      <Box ref={ring} position="absolute" inset={0} animation={TURN} _motionReduce={{ animation: "none" }}>
         {people.map((person, i) => {
           const angle = (2 * Math.PI * i) / count;
           return (
@@ -35,7 +46,7 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
               containerType="inline-size"
             >
               <Box animation={TURN} animationDirection="reverse" _motionReduce={{ animation: "none" }}>
-                <Box aspectRatio={1} css={{ "& > div, & .chakra-avatar__root": { width: "100%", height: "100%" }, "& .chakra-avatar__root": { fontSize: "40cqi" } }}>
+                <Box aspectRatio={1} css={{ "& > div, & .chakra-avatar__root": { width: "100%", height: "100%" }, "& .chakra-avatar__root": { "--avatar-font-size": "40cqi" } }}>
                   <UserAvatar name={person.name} image={person.image} size="md" halo={false} />
                 </Box>
                 {/* Past this many, names would run into each other; the avatars' initials remain. */}
@@ -47,7 +58,7 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
           );
         })}
       </Box>
-      <Center position="absolute" inset={0} flexDirection="column" gap={4} textAlign="center">{children}</Center>
+      <Center position="absolute" inset={`${size * 1.6}%`} flexDirection="column" gap={4} textAlign="center">{children}</Center>
     </Box>
   );
 }

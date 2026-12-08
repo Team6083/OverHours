@@ -439,6 +439,7 @@
     "noNfc": "這台裝置沒辦法用 NFC 讀卡。個人讀卡機要用 Android 手機的 Chrome，iPhone 和電腦都不支援。如果這是門口的平板，請先登出再開這個頁面。",
     "ownerSignIn": "這支手機是 {owner} 的讀卡機，請用 {owner} 的帳號登入才能刷卡。",
     "signIn": "登入",
+    "ownerOnly": "這支手機是 {owner} 的讀卡機，目前登入的帳號不能用它刷卡。請從右上角選單登出，再用 {owner} 的帳號登入。",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",

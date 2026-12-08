@@ -439,6 +439,7 @@
     "noNfc": "This device can't read NFC cards. A personal reader needs Chrome on an Android phone; iPhones and computers can't. If this is the door tablet, sign out first.",
     "ownerSignIn": "This phone is {owner}'s card reader. Sign in as {owner} to read cards.",
     "signIn": "Sign in",
+    "ownerOnly": "This phone is {owner}'s card reader, and the account signed in can't read cards on it. Sign out from the menu, then sign in as {owner}.",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",

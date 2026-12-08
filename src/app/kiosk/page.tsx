@@ -4,7 +4,7 @@ import { Button, EmptyState, Text, VStack } from "@chakra-ui/react";
 import { LuNfc } from "react-icons/lu";
 
 import { auth, signIn } from "@/auth";
-import { isKioskRequest, personalOwnerToSignIn } from "@/lib/data/kiosk-dto";
+import { blockedPersonalDevice, isKioskRequest } from "@/lib/data/kiosk-dto";
 import KioskPairing from "./KioskPairing";
 import KioskScreen from "./KioskScreen";
 
@@ -18,20 +18,24 @@ export default async function KioskPage() {
 
   // Someone's approved phone with them signed out: ask them back rather than pairing it again.
   const kiosk = await isKioskRequest();
-  const owner = kiosk ? null : await personalOwnerToSignIn();
-  if (owner) {
+  const blocked = kiosk ? null : await blockedPersonalDevice();
+  if (blocked) {
     return (
       <EmptyState.Root>
         <EmptyState.Content>
           <EmptyState.Indicator><LuNfc /></EmptyState.Indicator>
           <VStack textAlign="center">
             <EmptyState.Title>{t("title")}</EmptyState.Title>
-            <EmptyState.Description>{t("ownerSignIn", { owner })}</EmptyState.Description>
+            <EmptyState.Description>
+              {t(blocked.signedIn ? "ownerOnly" : "ownerSignIn", { owner: blocked.owner })}
+            </EmptyState.Description>
           </VStack>
-          <Button onClick={async () => {
-            "use server";
-            return signIn("keycloak", { redirectTo: "/kiosk" });
-          }}>{t("signIn")}</Button>
+          {!blocked.signedIn && (
+            <Button onClick={async () => {
+              "use server";
+              return signIn("keycloak", { redirectTo: "/kiosk" });
+            }}>{t("signIn")}</Button>
+          )}
         </EmptyState.Content>
       </EmptyState.Root>
     );

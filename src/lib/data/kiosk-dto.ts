@@ -74,13 +74,14 @@ export async function startPairing(now = new Date()): Promise<string> {
 }
 
 /**
- * The name of the owner who must sign in for this phone to read cards again, if it is someone's approved phone and they
- * aren't signed in; it shouldn't start pairing again, which would drop its approval.
+ * If this is someone's approved phone that can't read cards right now, whose it is and whether anyone is signed in on
+ * it (someone else, or the owner without the right to tap cards any more). It shouldn't start pairing again, which
+ * would drop its approval.
  */
-export async function personalOwnerToSignIn(now = new Date()): Promise<string | null> {
+export async function blockedPersonalDevice(now = new Date()): Promise<{ owner: string; signedIn: boolean } | null> {
   const device = await approvedDevice(now);
   if (!device?.userId || await ownerPresent(device)) return null;
-  return userName(device.userId);
+  return { owner: await userName(device.userId), signedIn: !!(await auth()) };
 }
 
 /** Where this device's pairing stands, for the kiosk to poll. */
