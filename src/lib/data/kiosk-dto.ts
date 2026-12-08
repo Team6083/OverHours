@@ -5,9 +5,13 @@ import { cookies } from "next/headers";
 import { auth, Role } from "@/auth";
 import prisma from "../prisma";
 import { shortCode } from "../short-code";
+import { getAllUsersTotalTimeSec } from "./timelog-dto";
 
 export const KIOSK_COOKIE = "overhours-kiosk";
 export const KIOSK_DEVICE_DAYS = 90;
+/** Someone's own phone is approved for a day at a time, since it leaves with them. */
+export const PERSONAL_DEVICE_DAYS = 1;
+const deviceDays = (userId: string | null) => (userId ? PERSONAL_DEVICE_DAYS : KIOSK_DEVICE_DAYS);
 const PAIR_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -113,7 +117,7 @@ async function userName(id: string) {
   return (await prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? id;
 }
 
-/** Makes the device behind `code` a kiosk for `KIOSK_DEVICE_DAYS` days. False when the code has expired or was used. */
+/** Makes the device behind `code` a kiosk for `KIOSK_DEVICE_DAYS` days, or someone's own phone for `PERSONAL_DEVICE_DAYS`. False when the code has expired or was used. */
 export async function approvePairing(code: string, name: string, now = new Date()): Promise<boolean> {
   const session = await requireAdmin();
 
@@ -127,7 +131,7 @@ export async function approvePairing(code: string, name: string, now = new Date(
         approvedBy: session.user.name ?? session.user.email ?? "",
         tokenHash: request.tokenHash,
         userId: request.userId,
-        expiresAt: new Date(now.getTime() + KIOSK_DEVICE_DAYS * DAY_MS),
+        expiresAt: new Date(now.getTime() + deviceDays(request.userId) * DAY_MS),
         // Stored as null, not left out, so `revokedAt: null` filters match it on MongoDB.
         revokedAt: null,
       },
@@ -137,17 +141,22 @@ export async function approvePairing(code: string, name: string, now = new Date(
   });
 }
 
-export type KioskClockedInDTO = { name: string; image: string | null; inTime: Date };
+/** `rank`: their place on the all-time leaderboard, as on the home page. */
+export type KioskClockedInDTO = { name: string; image: string | null; inTime: Date; rank?: number };
 
 /** Who is clocked in now, for a kiosk's idle screen. */
 export async function getKioskClockedIn(now = new Date()): Promise<KioskClockedInDTO[]> {
   if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
   const logs = await prisma.timeLog.findMany({
     where: { status: "CurrentlyIn" },
-    select: { inTime: true, user: { select: { name: true, image: true } } },
+    select: { inTime: true, user: { select: { id: true, name: true, image: true } } },
     orderBy: { inTime: "asc" },
   });
-  return logs.map(log => ({ ...log.user, inTime: log.inTime }));
+  const ranking = Object.entries(await getAllUsersTotalTimeSec()).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+  return logs.map(({ inTime, user: { id, ...user } }) => {
+    const place = ranking.indexOf(id);
+    return { ...user, inTime, rank: place >= 0 ? place + 1 : undefined };
+  });
 }
 
 export type KioskDeviceDTO = {
@@ -177,12 +186,14 @@ export async function revokeKioskDevice(id: string, now = new Date()): Promise<v
   await prisma.kioskDevice.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: now } });
 }
 
-/** Gives a device that wasn't revoked another `KIOSK_DEVICE_DAYS` days from now. */
+/** Gives a device that wasn't revoked another `KIOSK_DEVICE_DAYS` days from now, or a day for someone's own phone. */
 export async function renewKioskDevice(id: string, now = new Date()): Promise<void> {
   await requireAdmin();
+  const device = await prisma.kioskDevice.findUnique({ where: { id }, select: { userId: true } });
+  if (!device) return;
   await prisma.kioskDevice.updateMany({
     where: { id, revokedAt: null },
-    data: { expiresAt: new Date(now.getTime() + KIOSK_DEVICE_DAYS * DAY_MS) },
+    data: { expiresAt: new Date(now.getTime() + deviceDays(device.userId) * DAY_MS) },
   });
 }
 

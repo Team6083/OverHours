@@ -20,6 +20,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+vi.mock("./timelog-dto", () => ({ getAllUsersTotalTimeSec: async () => ({ x: 100, a: 50 }) }));
 vi.mock("../prisma", () => {
   const match = <T extends object>(row: T, where: Partial<T>) =>
     Object.entries(where).every(([key, value]) => row[key as keyof T] === value);
@@ -56,7 +57,7 @@ vi.mock("../prisma", () => {
       findUnique: async ({ where }: { where: { id: string } }) => ({ name: where.id.toUpperCase() }),
     },
     timeLog: {
-      findMany: async () => [{ inTime: db.now, user: { name: "A", image: null } }],
+      findMany: async () => [{ inTime: db.now, user: { id: "a", name: "A", image: null } }],
     },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
   };
@@ -148,6 +149,28 @@ describe("pairing", () => {
     await expect(isKioskRequest(NOW)).resolves.toBe(false);
   });
 
+  it("approves someone's own phone for a day at a time", async () => {
+    const owner = { user: { id: "k", canTapCards: true } };
+    db.session = owner;
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+    db.session = admin;
+    db.cookie = undefined;
+    await approvePairing(code, "K's phone", NOW);
+    expect(db.devices[0].expiresAt).toEqual(new Date(NOW.getTime() + DAY));
+
+    const nextDay = new Date(NOW.getTime() + DAY + 1);
+    db.cookie = phoneCookie;
+    db.session = owner;
+    await expect(isKioskRequest(nextDay)).resolves.toBe(false);
+
+    db.session = admin;
+    await renewKioskDevice("d1", nextDay);
+    expect(db.devices[0].expiresAt).toEqual(new Date(nextDay.getTime() + DAY));
+    db.session = owner;
+    await expect(isKioskRequest(nextDay)).resolves.toBe(true);
+  });
+
   it("asks the owner to sign in again rather than pairing their phone afresh", async () => {
     db.session = { user: { id: "k", canTapCards: true } };
     const code = await startPairing(NOW);
@@ -202,6 +225,6 @@ describe("getKioskClockedIn", () => {
   it("lists who is in, for kiosks only", async () => {
     await expect(getKioskClockedIn(NOW)).rejects.toThrow("Unauthorized");
     await pairDevice();
-    await expect(getKioskClockedIn(NOW)).resolves.toEqual([{ name: "A", image: null, inTime: NOW }]);
+    await expect(getKioskClockedIn(NOW)).resolves.toEqual([{ name: "A", image: null, inTime: NOW, rank: 2 }]);
   });
 });

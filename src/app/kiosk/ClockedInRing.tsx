@@ -47,7 +47,7 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
             >
               <Box animation={TURN} animationDirection="reverse" _motionReduce={{ animation: "none" }}>
                 <Box aspectRatio={1} css={{ "& > div, & .chakra-avatar__root": { width: "100%", height: "100%" }, "& .chakra-avatar__root": { "--avatar-font-size": "40cqi" } }}>
-                  <UserAvatar name={person.name} image={person.image} size="md" halo={false} />
+                  <UserAvatar name={person.name} image={person.image} size="md" rank={person.rank} />
                 </Box>
                 {/* Past this many, names would run into each other; the avatars' initials remain. */}
                 {count <= 16 && <Text position="absolute" left="50%" transform="translateX(-50%)" whiteSpace="nowrap" fontSize="max(10px, 20cqi)" mt={1}>

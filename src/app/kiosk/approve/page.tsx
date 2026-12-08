@@ -5,7 +5,7 @@ import { LuQrCode, LuTablet } from "react-icons/lu";
 
 import CodeEntryForm from "@/app/_components/CodeEntryForm";
 import { auth, Role, signIn } from "@/auth";
-import { getActivePairRequest, KIOSK_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
+import { getActivePairRequest, KIOSK_DEVICE_DAYS, PERSONAL_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
 import { normalizeCode } from "@/lib/short-code";
 import ApproveKioskForm from "./ApproveKioskForm";
 
@@ -48,7 +48,7 @@ export default async function ApproveKioskPage(props: { searchParams: Promise<{ 
     <Container maxW="sm" px={0}>
       <Stack gap={4}>
         <Heading as="h2" size="xl">{t("title")}</Heading>
-        <ApproveKioskForm code={code} days={KIOSK_DEVICE_DAYS} owner={request.owner} />
+        <ApproveKioskForm code={code} days={request.owner ? PERSONAL_DEVICE_DAYS : KIOSK_DEVICE_DAYS} owner={request.owner} />
       </Stack>
     </Container>
   );
