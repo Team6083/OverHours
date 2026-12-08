@@ -159,6 +159,14 @@ export default function KioskScreen() {
 
   const cancelPin = useCallback(() => setAskPin(null), []);
 
+  // The page under the full-screen kiosk would still scroll and show a scrollbar at the side.
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => { root.style.overflow = before; };
+  }, []);
+
   // Keep the hidden input focused so a keyboard-style reader always types into it.
   useEffect(() => {
     const focus = () => input.current?.focus();
