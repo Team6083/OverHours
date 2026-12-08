@@ -1,5 +1,5 @@
 "use client";
-import { ReactNode, useLayoutEffect, useRef } from "react";
+import { ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { Box, Center, Text } from "@chakra-ui/react";
 
@@ -7,6 +7,8 @@ import UserAvatar from "@/components/user/UserAvatar";
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 
 const TURN = "spin 90s linear infinite";
+// The avatar is drawn at its own `2xl` size (with its rank halo and medal) and scaled to fit.
+const AVATAR_PX = 64;
 
 /**
  * Everyone clocked in, on a slowly turning circle around `children`. The circle keeps its size; more people make the
@@ -19,6 +21,16 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
   const size = Math.min(12, (Math.PI * 100 / count) * 0.5);
   const radius = 50 - size * 0.75;
   const ring = useRef<HTMLDivElement>(null);
+  const [ringPx, setRingPx] = useState(0);
+  const scale = (ringPx * size) / 100 / AVATAR_PX;
+
+  useLayoutEffect(() => {
+    const element = ring.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setRingPx(entry.contentRect.width));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   // Someone who arrives while the circle is turning must start their counter-turn at the circle's angle, or they'd
   // stay tilted.
@@ -42,17 +54,19 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
               left={`${50 + radius * Math.sin(angle)}%`}
               top={`${50 - radius * Math.cos(angle)}%`}
               w={`${size}%`}
+              aspectRatio={1}
               transform="translate(-50%, -50%)"
-              containerType="inline-size"
             >
-              <Box animation={TURN} animationDirection="reverse" _motionReduce={{ animation: "none" }}>
-                <Box aspectRatio={1} css={{ "& > div, & .chakra-avatar__root": { width: "100%", height: "100%" }, "& .chakra-avatar__root": { "--avatar-font-size": "40cqi" } }}>
-                  <UserAvatar name={person.name} image={person.image} size="md" rank={person.rank} />
+              <Box animation={TURN} animationDirection="reverse" _motionReduce={{ animation: "none" }} w="full" h="full">
+                <Box position="absolute" left="50%" top="50%" w={`${AVATAR_PX}px`} transform={`translate(-50%, -50%) scale(${scale})`}>
+                  <UserAvatar name={person.name} image={person.image} size="2xl" rank={person.rank} />
+                  {/* Past this many, names would run into each other; the avatars' initials remain. */}
+                  {count <= 16 && (
+                    <Text position="absolute" left="50%" transform="translateX(-50%)" whiteSpace="nowrap" fontSize="sm" mt={1}>
+                      {person.name}
+                    </Text>
+                  )}
                 </Box>
-                {/* Past this many, names would run into each other; the avatars' initials remain. */}
-                {count <= 16 && <Text position="absolute" left="50%" transform="translateX(-50%)" whiteSpace="nowrap" fontSize="max(10px, 20cqi)" mt={1}>
-                  {person.name}
-                </Text>}
               </Box>
             </Box>
           );
