@@ -5,17 +5,20 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
-import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Center, Flex, Heading, Stack, Text, VStack, Wrap } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
+import UserAvatar from "@/components/user/UserAvatar";
 import { BIND_MS } from "@/lib/cards";
-import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
+import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
 
 const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
+const CLOCKED_IN_POLL_MS = 30_000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }>;
 type Pending = { card: string; code: string; url: string; svg: string; since: number };
@@ -93,6 +96,7 @@ export default function KioskScreen() {
   const [linked, setLinked] = useState<string | null>(null);
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
+  const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
@@ -115,6 +119,7 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
+      if (tap.result === "clockedIn" || tap.result === "clockedOut") void kioskClockedIn().then(setClockedIn);
       beep(tap.result === "clockedIn" ? "in" : tap.result === "clockedOut" ? "out"
         : tap.result === "unbound" || tap.result === "pinRequired" ? "ok" : "error");
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
@@ -150,6 +155,14 @@ export default function KioskScreen() {
   };
 
   const cancelPin = useCallback(() => setAskPin(null), []);
+
+  // Who is in, for the idle screen; also refreshed right after each clock-in or clock-out.
+  useEffect(() => {
+    const load = () => void kioskClockedIn().then(setClockedIn);
+    load();
+    const timer = setInterval(load, CLOCKED_IN_POLL_MS);
+    return () => clearInterval(timer);
+  }, []);
 
   // Keep the hidden input focused so a keyboard-style reader always types into it.
   useEffect(() => {
@@ -272,6 +285,19 @@ export default function KioskScreen() {
                 {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
               </Text>
               {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
+              {clockedIn.length > 0 && (
+                <Stack gap={3} pt={4} align="center" maxH="40vh" overflowY="auto">
+                  <Text fontWeight="semibold" color="fg.muted">{t("clockedInNow", { count: clockedIn.length })}</Text>
+                  <Wrap justify="center" gap={4}>
+                    {clockedIn.map(person => (
+                      <VStack key={`${person.name}-${person.inTime.toISOString()}`} gap={1} w="20">
+                        <UserAvatar name={person.name} image={person.image} size="lg" halo={false} />
+                        <Text fontSize="sm" lineClamp={1}>{person.name}</Text>
+                      </VStack>
+                    ))}
+                  </Wrap>
+                </Stack>
+              )}
             </>)}
           </Stack>
         </Center>

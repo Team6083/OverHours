@@ -432,6 +432,7 @@
     "nfcReading": "NFC 讀卡中",
     "fullscreen": "全螢幕",
     "stayed": "這次待了 {hours, plural, =0 {} other {# 小時 }}{minutes} 分鐘",
+    "clockedInNow": "目前在場 {count} 人",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",

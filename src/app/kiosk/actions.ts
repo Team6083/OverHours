@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 
 import { maskUid, normalizeUid } from "@/lib/cards";
 import { isCurrentBindCode, tapCard } from "@/lib/data/card-dto";
-import { isKioskRequest, pairingState, startPairing } from "@/lib/data/kiosk-dto";
+import { getKioskClockedIn, isKioskRequest, KioskClockedInDTO, pairingState, startPairing } from "@/lib/data/kiosk-dto";
 
 export type KioskTap =
   | { result: "clockedIn"; name: string; at?: Date }
@@ -60,6 +60,15 @@ export async function kioskBindCodeActive(code: string): Promise<boolean> {
 export async function kioskStartPairing(): Promise<{ code: string; url: string }> {
   const code = await startPairing();
   return { code, url: `${await publicOrigin()}/kiosk/approve?code=${code}` };
+}
+
+/** Who is clocked in now; empty when this device isn't a kiosk any more. */
+export async function kioskClockedIn(): Promise<KioskClockedInDTO[]> {
+  try {
+    return await getKioskClockedIn();
+  } catch {
+    return [];
+  }
 }
 
 export async function kioskPairingState() {

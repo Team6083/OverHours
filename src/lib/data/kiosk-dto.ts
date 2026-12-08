@@ -104,6 +104,19 @@ export async function approvePairing(code: string, name: string, now = new Date(
   });
 }
 
+export type KioskClockedInDTO = { name: string; image: string | null; inTime: Date };
+
+/** Who is clocked in now, for a kiosk's idle screen. */
+export async function getKioskClockedIn(now = new Date()): Promise<KioskClockedInDTO[]> {
+  if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
+  const logs = await prisma.timeLog.findMany({
+    where: { status: "CurrentlyIn" },
+    select: { inTime: true, user: { select: { name: true, image: true } } },
+    orderBy: { inTime: "asc" },
+  });
+  return logs.map(log => ({ ...log.user, inTime: log.inTime }));
+}
+
 export type KioskDeviceDTO = {
   id: string;
   name: string;

@@ -52,13 +52,16 @@ vi.mock("../prisma", () => {
         db.requests = db.requests.filter(r => r.id !== where.id);
       },
     },
+    timeLog: {
+      findMany: async () => [{ inTime: db.now, user: { name: "A", image: null } }],
+    },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
   };
   return { default: prisma };
 });
 
 import {
-  approvePairing, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -149,5 +152,13 @@ describe("managing devices", () => {
     await expect(getKioskDevices()).rejects.toThrow("Forbidden");
     await expect(revokeKioskDevice("d1")).rejects.toThrow("Forbidden");
     await expect(renewKioskDevice("d1")).rejects.toThrow("Forbidden");
+  });
+});
+
+describe("getKioskClockedIn", () => {
+  it("lists who is in, for kiosks only", async () => {
+    await expect(getKioskClockedIn(NOW)).rejects.toThrow("Unauthorized");
+    await pairDevice();
+    await expect(getKioskClockedIn(NOW)).resolves.toEqual([{ name: "A", image: null, inTime: NOW }]);
   });
 });

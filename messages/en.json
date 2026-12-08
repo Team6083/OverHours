@@ -432,6 +432,7 @@
     "nfcReading": "NFC on",
     "fullscreen": "Full screen",
     "stayed": "{hours, plural, =0 {} one {# hr } other {# hrs }}{minutes} min this time",
+    "clockedInNow": "{count, plural, one {# person} other {# people}} in now",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",
