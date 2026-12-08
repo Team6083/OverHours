@@ -17,35 +17,45 @@ async function deviceToken() {
   return (await cookies()).get(KIOSK_COOKIE)?.value;
 }
 
-/** The approved, unexpired and unrevoked device this request comes from, if any. */
+/**
+ * The approved, unexpired and unrevoked device this request comes from, if any. Someone's own phone counts only while
+ * its owner is signed in on it and may still tap cards.
+ */
 async function currentDevice(now: Date) {
   const token = await deviceToken();
   if (!token) return null;
 
   const device = await prisma.kioskDevice.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { id: true, expiresAt: true, revokedAt: true },
+    select: { id: true, expiresAt: true, revokedAt: true, userId: true },
   });
   if (!device || device.revokedAt || device.expiresAt <= now) return null;
+  if (device.userId) {
+    const session = await auth();
+    if (session?.user.id !== device.userId || !session.user.canTapCards) return null;
+  }
 
   await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: now } });
   return device;
 }
 
-/** Whether this request comes from a kiosk: an account that may tap cards, or a device an admin approved. */
+/** Whether this request comes from a kiosk: a device an admin approved. */
 export async function isKioskRequest(now = new Date()): Promise<boolean> {
-  const session = await auth();
-  if (session?.user.canTapCards) return true;
   return (await currentDevice(now)) !== null;
 }
 
-/** Starts pairing on a device that isn't a kiosk: a new secret goes in its cookie, and the code goes in its QR code. */
+/**
+ * Starts pairing on a device that isn't a kiosk: a new secret goes in its cookie, and the code goes in its QR code.
+ * Signed in with an account that may tap cards, it becomes that account's own reader.
+ */
 export async function startPairing(now = new Date()): Promise<string> {
+  const session = await auth();
+  const userId = session?.user.canTapCards ? session.user.id : undefined;
   const token = randomBytes(32).toString("base64url");
   const code = shortCode();
 
   await prisma.kioskPairRequest.deleteMany({ where: { createdAt: { lt: new Date(now.getTime() - PAIR_MS) } } });
-  await prisma.kioskPairRequest.create({ data: { code, tokenHash: hashToken(token) } });
+  await prisma.kioskPairRequest.create({ data: { code, tokenHash: hashToken(token), userId } });
 
   (await cookies()).set(KIOSK_COOKIE, token, {
     httpOnly: true,
@@ -74,11 +84,16 @@ async function requireAdmin() {
   return session;
 }
 
-/** Whether `code` is a pairing request an admin can still approve. */
-export async function isPairCodeActive(code: string, now = new Date()): Promise<boolean> {
+/** The pairing request behind `code` if an admin can still approve it, with the owner's name for someone's own phone. */
+export async function getActivePairRequest(code: string, now = new Date()): Promise<{ owner: string | null } | null> {
   await requireAdmin();
-  const request = await prisma.kioskPairRequest.findUnique({ where: { code }, select: { createdAt: true } });
-  return !!request && request.createdAt.getTime() > now.getTime() - PAIR_MS;
+  const request = await prisma.kioskPairRequest.findUnique({ where: { code }, select: { createdAt: true, userId: true } });
+  if (!request || request.createdAt.getTime() <= now.getTime() - PAIR_MS) return null;
+  return { owner: request.userId ? await userName(request.userId) : null };
+}
+
+async function userName(id: string) {
+  return (await prisma.user.findUnique({ where: { id }, select: { name: true } }))?.name ?? id;
 }
 
 /** Makes the device behind `code` a kiosk for `KIOSK_DEVICE_DAYS` days. False when the code has expired or was used. */
@@ -94,6 +109,7 @@ export async function approvePairing(code: string, name: string, now = new Date(
         name,
         approvedBy: session.user.name ?? session.user.email ?? "",
         tokenHash: request.tokenHash,
+        userId: request.userId,
         expiresAt: new Date(now.getTime() + KIOSK_DEVICE_DAYS * DAY_MS),
         // Stored as null, not left out, so `revokedAt: null` filters match it on MongoDB.
         revokedAt: null,
@@ -125,14 +141,17 @@ export type KioskDeviceDTO = {
   expiresAt: Date;
   revokedAt: Date | null;
   lastSeenAt: Date | null;
+  /** The owner's name, for someone's own phone. */
+  owner: string | null;
 };
 
 export async function getKioskDevices(): Promise<KioskDeviceDTO[]> {
   await requireAdmin();
-  return prisma.kioskDevice.findMany({
-    select: { id: true, name: true, approvedBy: true, createdAt: true, expiresAt: true, revokedAt: true, lastSeenAt: true },
+  const devices = await prisma.kioskDevice.findMany({
+    select: { id: true, name: true, approvedBy: true, createdAt: true, expiresAt: true, revokedAt: true, lastSeenAt: true, userId: true },
     orderBy: { createdAt: "desc" },
   });
+  return Promise.all(devices.map(async ({ userId, ...device }) => ({ ...device, owner: userId ? await userName(userId) : null })));
 }
 
 /** Stops a device working as a kiosk at once; its next tap is refused and it shows a new QR code. */

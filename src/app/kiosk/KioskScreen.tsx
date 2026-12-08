@@ -14,6 +14,7 @@ import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
+import { useHasWebNfc } from "./useHasWebNfc";
 
 const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
@@ -75,10 +76,6 @@ type NdefReader = {
   scan: (options?: { signal?: AbortSignal }) => Promise<void>;
   onreading: ((event: { serialNumber: string }) => void) | null;
 };
-
-const noSubscribe = () => () => { };
-/** Web NFC is only in Android Chrome; false while rendering on the server. */
-const useHasWebNfc = () => useSyncExternalStore(noSubscribe, () => "NDEFReader" in window, () => false);
 
 const onFullscreenChange = (callback: () => void) => {
   document.addEventListener("fullscreenchange", callback);

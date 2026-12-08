@@ -414,8 +414,8 @@
     "Admin": "管理員",
     "Card": "刷卡",
     "card": "刷卡 {card}",
-    "in": "簽到：{how}",
-    "out": "簽退：{how}",
+    "inBadge": "{how}簽到",
+    "outBadge": "{how}簽退",
     "inLabel": "簽到方式",
     "outLabel": "簽退方式"
   },
@@ -435,6 +435,8 @@
     "fullscreen": "全螢幕",
     "stayed": "這次待了 {hours, plural, =0 {} other {# 小時 }}{minutes} 分鐘",
     "clockedInNow": "目前在場 {count} 人",
+    "personalPair": "你已登入，這支手機會成為你個人的讀卡機，只有你登入時能用。請另一位管理員掃描，或到網址輸入下面的代碼來授權。",
+    "noNfc": "這台裝置沒辦法用 NFC 讀卡。個人讀卡機要用 Android 手機的 Chrome，iPhone 和電腦都不支援。如果這是門口的平板，請先登出再開這個頁面。",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",
@@ -467,6 +469,7 @@
     "next": "下一步",
     "cardTitle": "新的簽到站裝置",
     "description": "授權後，這台裝置可以用刷卡幫成員簽到、簽退 {days} 天，可以在「管理 → 簽到站」續期或撤銷。",
+    "personal": "這是 {owner} 的個人讀卡機（手機），只有 {owner} 登入時能刷卡。",
     "name": "裝置名稱",
     "namePlaceholder": "例如：工作室門口",
     "approve": "授權",

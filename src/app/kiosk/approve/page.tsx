@@ -5,7 +5,7 @@ import { LuQrCode, LuTablet } from "react-icons/lu";
 
 import CodeEntryForm from "@/app/_components/CodeEntryForm";
 import { auth, Role, signIn } from "@/auth";
-import { isPairCodeActive, KIOSK_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
+import { getActivePairRequest, KIOSK_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
 import { normalizeCode } from "@/lib/short-code";
 import ApproveKioskForm from "./ApproveKioskForm";
 
@@ -37,7 +37,8 @@ export default async function ApproveKioskPage(props: { searchParams: Promise<{ 
     ));
   }
   if (session.user.role !== Role.ADMIN) return notice(<LuTablet />, t("adminOnly"));
-  if (!code || !(await isPairCodeActive(code))) {
+  const request = code ? await getActivePairRequest(code) : null;
+  if (!request) {
     return notice(<LuQrCode />, code ? t("expired") : t("enterCode"), (
       <CodeEntryForm action="/kiosk/approve" label={t("code")} submit={t("next")} />
     ));
@@ -47,7 +48,7 @@ export default async function ApproveKioskPage(props: { searchParams: Promise<{ 
     <Container maxW="sm" px={0}>
       <Stack gap={4}>
         <Heading as="h2" size="xl">{t("title")}</Heading>
-        <ApproveKioskForm code={code} days={KIOSK_DEVICE_DAYS} />
+        <ApproveKioskForm code={code} days={KIOSK_DEVICE_DAYS} owner={request.owner} />
       </Stack>
     </Container>
   );

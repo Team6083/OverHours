@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type Device = { id: string; name: string; approvedBy: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null; lastSeenAt: Date | null; createdAt: Date };
-type PairRequest = { id: string; code: string; tokenHash: string; createdAt: Date };
+type Device = { id: string; name: string; approvedBy: string; tokenHash: string; userId?: string | null; expiresAt: Date; revokedAt: Date | null; lastSeenAt: Date | null; createdAt: Date };
+type PairRequest = { id: string; code: string; tokenHash: string; userId?: string; createdAt: Date };
 
 const db = vi.hoisted(() => ({
   session: null as { user: { id?: string; name?: string; role?: string; canTapCards?: boolean } } | null,
@@ -118,9 +118,31 @@ describe("pairing", () => {
     expect(db.devices).toHaveLength(0);
   });
 
-  it("still lets accounts that may tap cards be a kiosk without pairing", async () => {
+  it("doesn't let an account that may tap cards skip approval", async () => {
     db.session = { user: { id: "k", canTapCards: true } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+  });
+
+  it("makes a phone paired while signed in a reader for that account only", async () => {
+    const owner = { user: { id: "k", canTapCards: true } };
+    db.session = owner;
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+
+    db.session = admin;
+    db.cookie = undefined;
+    await expect(approvePairing(code, "K's phone", NOW)).resolves.toBe(true);
+    expect(db.devices[0]).toMatchObject({ userId: "k" });
+
+    db.cookie = phoneCookie;
+    db.session = owner;
     await expect(isKioskRequest(NOW)).resolves.toBe(true);
+    db.session = null;
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+    db.session = { user: { id: "someone", canTapCards: true } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+    db.session = { user: { id: "k", canTapCards: false } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
   });
 });
 

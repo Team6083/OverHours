@@ -281,6 +281,8 @@ model KioskDevice {
   expiresAt  DateTime
   revokedAt  DateTime?
   lastSeenAt DateTime?
+  // Set on someone's own phone: it reads cards only while this account, one that may tap cards, is signed in on it.
+  userId     String?   @db.ObjectId
 }
 
 // A device waiting for an admin to scan its QR code. `tokenHash` becomes the device's once approved.
@@ -289,4 +291,5 @@ model KioskPairRequest {
   createdAt DateTime @default(now())
   code      String   @unique
   tokenHash String   @unique
+  userId    String?  @db.ObjectId
 }

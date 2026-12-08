@@ -414,8 +414,8 @@
     "Admin": "Admin",
     "Card": "Card",
     "card": "Card {card}",
-    "in": "In: {how}",
-    "out": "Out: {how}",
+    "inBadge": "In: {how}",
+    "outBadge": "Out: {how}",
     "inLabel": "Clocked in by",
     "outLabel": "Clocked out by"
   },
@@ -435,6 +435,8 @@
     "fullscreen": "Full screen",
     "stayed": "{hours, plural, =0 {} one {# hr } other {# hrs }}{minutes} min this time",
     "clockedInNow": "{count, plural, one {# person} other {# people}} in now",
+    "personalPair": "You are signed in, so this phone becomes your own card reader and works only while you are signed in. Ask another admin to scan this, or enter the code below at the address shown.",
+    "noNfc": "This device can't read NFC cards. A personal reader needs Chrome on an Android phone; iPhones and computers can't. If this is the door tablet, sign out first.",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",
@@ -467,6 +469,7 @@
     "next": "Next",
     "cardTitle": "New kiosk device",
     "description": "Once approved, this device can clock members in and out by card for {days} days. Renew or revoke it under Admin → Kiosks.",
+    "personal": "This is {owner}'s own reader (a phone); it reads cards only while {owner} is signed in.",
     "name": "Device name",
     "namePlaceholder": "e.g. Workshop door",
     "approve": "Approve",
