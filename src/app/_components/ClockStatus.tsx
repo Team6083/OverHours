@@ -44,7 +44,7 @@ export function useClockStatus(lastLog?: TimeLogDTO) {
   }
 
   // How the last clock-in or clock-out happened, e.g. "· Card"; older logs don't say.
-  const via = lastLog?.status === "CURRENTLY_IN" ? lastLog.inVia : lastLog?.outVia;
+  const via = lastLog?.status === "CURRENTLY_IN" ? lastLog.inVia : lastLog?.status === "DONE" ? lastLog.outVia : undefined;
   if (via) statusText = `${statusText} · ${tVia(via)}`;
 
   return { statusText, statusColor, time };

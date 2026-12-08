@@ -52,6 +52,9 @@ vi.mock("../prisma", () => {
         db.requests = db.requests.filter(r => r.id !== where.id);
       },
     },
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({ name: where.id.toUpperCase() }),
+    },
     timeLog: {
       findMany: async () => [{ inTime: db.now, user: { name: "A", image: null } }],
     },
@@ -61,7 +64,7 @@ vi.mock("../prisma", () => {
 });
 
 import {
-  approvePairing, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, getKioskClockedIn, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, personalOwnerToSignIn, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -143,6 +146,22 @@ describe("pairing", () => {
     await expect(isKioskRequest(NOW)).resolves.toBe(false);
     db.session = { user: { id: "k", canTapCards: false } };
     await expect(isKioskRequest(NOW)).resolves.toBe(false);
+  });
+
+  it("asks the owner to sign in again rather than pairing their phone afresh", async () => {
+    db.session = { user: { id: "k", canTapCards: true } };
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+    db.session = admin;
+    db.cookie = undefined;
+    await approvePairing(code, "K's phone", NOW);
+
+    db.cookie = phoneCookie;
+    db.session = null;
+    await expect(personalOwnerToSignIn(NOW)).resolves.toBe("K");
+    await expect(pairingState(NOW)).resolves.toBe("approved");
+    db.session = { user: { id: "k", canTapCards: true } };
+    await expect(personalOwnerToSignIn(NOW)).resolves.toBeNull();
   });
 });
 

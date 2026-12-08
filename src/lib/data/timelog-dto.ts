@@ -375,7 +375,7 @@ async function closeCurrentlyInLog(
   }
 
   const { count } = await prisma.timeLog.updateMany({
-    where, data: { status: "Done", outTime: now, notes: notesValue, outVia: by?.via, outCard: by?.card },
+    where, data: { status: "Done", outTime: now, notes: notesValue, outVia: by?.via ?? null, outCard: by?.card ?? null },
   });
   return { result: "done", log: count > 0 ? await prisma.timeLog.findUnique({ where: { id: log.id } }) : null };
 }
@@ -559,6 +559,8 @@ export async function createTimeLog(data: {
       status,
       inTime: data.inTime,
       outTime: status === "CurrentlyIn" ? null : data.outTime,
+      // A clock-out method only describes a log closed as Done.
+      ...(status === "Done" ? {} : { outVia: null, outCard: null }),
       notes: data.notes,
       ...lockFieldsForStatusChange(null, status, session.user.id),
     }
@@ -749,6 +751,7 @@ export async function adminUpdateTimeLog(timeLogId: string, data: {
       status,
       inTime: data.inTime,
       outTime: status === "CurrentlyIn" ? null : data.outTime ?? null,
+      ...(status === "Done" ? {} : { outVia: null, outCard: null }),
       notes: data.notes ?? null,
       ...lockFieldsForStatusChange(existing?.status ?? null, status, null),
     },

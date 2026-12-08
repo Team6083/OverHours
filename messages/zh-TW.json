@@ -437,6 +437,8 @@
     "clockedInNow": "目前在場 {count} 人",
     "personalPair": "你已登入，這支手機會成為你個人的讀卡機，只有你登入時能用。請另一位管理員掃描，或到網址輸入下面的代碼來授權。",
     "noNfc": "這台裝置沒辦法用 NFC 讀卡。個人讀卡機要用 Android 手機的 Chrome，iPhone 和電腦都不支援。如果這是門口的平板，請先登出再開這個頁面。",
+    "ownerSignIn": "這支手機是 {owner} 的讀卡機，請用 {owner} 的帳號登入才能刷卡。",
+    "signIn": "登入",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",

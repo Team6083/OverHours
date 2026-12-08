@@ -13,8 +13,9 @@ type Via = NonNullable<TimeLogDTO["inVia"]>;
 const ICONS: Record<Via, IconType> = { Card: LuCreditCard, Web: LuGlobe, Admin: LuUserCog };
 
 /** How a log was clocked in, and out, one badge each; the card's number is in the tooltip. Nothing on older logs. */
-export default function ClockViaBadge(props: { log: Pick<TimeLogDTO, "inVia" | "inCard" | "outVia" | "outCard"> }) {
-  const { inVia, inCard, outVia, outCard } = props.log;
+export default function ClockViaBadge(props: { log: Pick<TimeLogDTO, "status" | "inVia" | "inCard" | "outVia" | "outCard"> }) {
+  const { status, inVia, inCard, outCard } = props.log;
+  const outVia = status === "DONE" ? props.log.outVia : undefined;
   const t = useTranslations("ClockVia");
 
   const badge = (direction: "inBadge" | "outBadge", via?: Via, card?: string) => {

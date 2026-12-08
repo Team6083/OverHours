@@ -5,13 +5,13 @@ import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
-import { Badge, Box, Button, Center, Flex, Heading, Stack, Text, VStack, Wrap } from "@chakra-ui/react";
+import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
-import UserAvatar from "@/components/user/UserAvatar";
 import { BIND_MS } from "@/lib/cards";
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
+import ClockedInRing from "./ClockedInRing";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
 import { useHasWebNfc } from "./useHasWebNfc";
@@ -102,6 +102,7 @@ export default function KioskScreen() {
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
   const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
+  const loadClockedIn = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
@@ -127,7 +128,7 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
-      if (tap.result === "clockedIn" || tap.result === "clockedOut") void kioskClockedIn().then(setClockedIn);
+      if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadClockedIn.current();
       beep(tap.result === "clockedIn" ? "in" : tap.result === "clockedOut" ? "out"
         : tap.result === "unbound" || tap.result === "pinRequired" ? "ok" : "error");
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
@@ -165,11 +166,16 @@ export default function KioskScreen() {
 
   const cancelPin = useCallback(() => setAskPin(null), []);
 
-  // Who is in, for the idle screen; also refreshed right after each clock-in or clock-out.
+  // Who is in, for the idle screen; also refreshed right after each tap that changes it. A failed load keeps the last
+  // list, and an answer older than one already shown is dropped.
   useEffect(() => {
-    const load = () => void kioskClockedIn().then(setClockedIn);
-    load();
-    const timer = setInterval(load, CLOCKED_IN_POLL_MS);
+    let latest = 0;
+    loadClockedIn.current = () => {
+      const request = ++latest;
+      kioskClockedIn().then(list => { if (list && request === latest) setClockedIn(list); }).catch(() => { });
+    };
+    loadClockedIn.current();
+    const timer = setInterval(() => loadClockedIn.current(), CLOCKED_IN_POLL_MS);
     return () => clearInterval(timer);
   }, []);
 
@@ -263,7 +269,7 @@ export default function KioskScreen() {
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
         {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
-        <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
+        <Center flex="1" minH={0} p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
             {askPin ? (
               <PinPad
@@ -300,27 +306,19 @@ export default function KioskScreen() {
                   dangerouslySetInnerHTML={{ __html: pinSetupSvg }}
                 />
               )}
-            </>) : (<>
-              <Box color="fg.muted"><LuNfc size={96} /></Box>
-              <Heading size={{ base: "3xl", md: "5xl" }}>{t("prompt")}</Heading>
-              <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
-                {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-              </Text>
-              {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
-              {clockedIn.length > 0 && (
-                <Stack gap={3} pt={4} align="center" maxH="40vh" overflowY="auto">
-                  <Text fontWeight="semibold" color="fg.muted">{t("clockedInNow", { count: clockedIn.length })}</Text>
-                  <Wrap justify="center" gap={4}>
-                    {clockedIn.map(person => (
-                      <VStack key={`${person.name}-${person.inTime.toISOString()}`} gap={1} w="20">
-                        <UserAvatar name={person.name} image={person.image} size="lg" halo={false} />
-                        <Text fontSize="sm" lineClamp={1}>{person.name}</Text>
-                      </VStack>
-                    ))}
-                  </Wrap>
-                </Stack>
-              )}
-            </>)}
+            </>) : (() => {
+              const idle = <>
+                <Box color="fg.muted"><LuNfc size={clockedIn.length ? 72 : 96} /></Box>
+                <Heading size={{ base: "3xl", md: clockedIn.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
+                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
+                  {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                </Text>
+                {clockedIn.length > 0 && <Text fontWeight="semibold" color="fg.muted">{t("clockedInNow", { count: clockedIn.length })}</Text>}
+                {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
+              </>;
+              // On a narrow screen a new card's QR code needs the room.
+              return clockedIn.length && !pending.length ? <ClockedInRing people={clockedIn}>{idle}</ClockedInRing> : idle;
+            })()}
           </Stack>
         </Center>
 

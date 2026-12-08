@@ -437,6 +437,8 @@
     "clockedInNow": "{count, plural, one {# person} other {# people}} in now",
     "personalPair": "You are signed in, so this phone becomes your own card reader and works only while you are signed in. Ask another admin to scan this, or enter the code below at the address shown.",
     "noNfc": "This device can't read NFC cards. A personal reader needs Chrome on an Android phone; iPhones and computers can't. If this is the door tablet, sign out first.",
+    "ownerSignIn": "This phone is {owner}'s card reader. Sign in as {owner} to read cards.",
+    "signIn": "Sign in",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",

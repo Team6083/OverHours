@@ -17,11 +17,8 @@ async function deviceToken() {
   return (await cookies()).get(KIOSK_COOKIE)?.value;
 }
 
-/**
- * The approved, unexpired and unrevoked device this request comes from, if any. Someone's own phone counts only while
- * its owner is signed in on it and may still tap cards.
- */
-async function currentDevice(now: Date) {
+/** The approved, unexpired and unrevoked device this request comes from, if any, whoever is signed in. */
+async function approvedDevice(now: Date) {
   const token = await deviceToken();
   if (!token) return null;
 
@@ -29,11 +26,20 @@ async function currentDevice(now: Date) {
     where: { tokenHash: hashToken(token) },
     select: { id: true, expiresAt: true, revokedAt: true, userId: true },
   });
-  if (!device || device.revokedAt || device.expiresAt <= now) return null;
-  if (device.userId) {
-    const session = await auth();
-    if (session?.user.id !== device.userId || !session.user.canTapCards) return null;
-  }
+  return !device || device.revokedAt || device.expiresAt <= now ? null : device;
+}
+
+/** Whether the owner of this approved phone is signed in on it and may still tap cards. */
+async function ownerPresent(device: { userId: string | null }) {
+  if (!device.userId) return true;
+  const session = await auth();
+  return session?.user.id === device.userId && session.user.canTapCards;
+}
+
+/** The device this request comes from, if it may read cards now. Someone's own phone needs its owner signed in on it. */
+async function currentDevice(now: Date) {
+  const device = await approvedDevice(now);
+  if (!device || !(await ownerPresent(device))) return null;
 
   await prisma.kioskDevice.update({ where: { id: device.id }, data: { lastSeenAt: now } });
   return device;
@@ -67,9 +73,19 @@ export async function startPairing(now = new Date()): Promise<string> {
   return code;
 }
 
+/**
+ * The name of the owner who must sign in for this phone to read cards again, if it is someone's approved phone and they
+ * aren't signed in; it shouldn't start pairing again, which would drop its approval.
+ */
+export async function personalOwnerToSignIn(now = new Date()): Promise<string | null> {
+  const device = await approvedDevice(now);
+  if (!device?.userId || await ownerPresent(device)) return null;
+  return userName(device.userId);
+}
+
 /** Where this device's pairing stands, for the kiosk to poll. */
 export async function pairingState(now = new Date()): Promise<"waiting" | "approved" | "expired"> {
-  if (await currentDevice(now)) return "approved";
+  if (await approvedDevice(now)) return "approved";
 
   const token = await deviceToken();
   if (!token) return "expired";

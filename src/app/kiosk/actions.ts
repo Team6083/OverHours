@@ -62,12 +62,12 @@ export async function kioskStartPairing(): Promise<{ code: string; url: string }
   return { code, url: `${await publicOrigin()}/kiosk/approve?code=${code}` };
 }
 
-/** Who is clocked in now; empty when this device isn't a kiosk any more. */
-export async function kioskClockedIn(): Promise<KioskClockedInDTO[]> {
+/** Who is clocked in now; null when it couldn't be read, or this device isn't a kiosk any more. */
+export async function kioskClockedIn(): Promise<KioskClockedInDTO[] | null> {
   try {
     return await getKioskClockedIn();
   } catch {
-    return [];
+    return null;
   }
 }
 

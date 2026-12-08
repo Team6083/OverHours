@@ -1,10 +1,10 @@
 import { getTranslations } from "next-intl/server";
 
-import { EmptyState, Text, VStack } from "@chakra-ui/react";
+import { Button, EmptyState, Text, VStack } from "@chakra-ui/react";
 import { LuNfc } from "react-icons/lu";
 
-import { auth } from "@/auth";
-import { isKioskRequest } from "@/lib/data/kiosk-dto";
+import { auth, signIn } from "@/auth";
+import { isKioskRequest, personalOwnerToSignIn } from "@/lib/data/kiosk-dto";
 import KioskPairing from "./KioskPairing";
 import KioskScreen from "./KioskScreen";
 
@@ -16,7 +16,28 @@ export default async function KioskPage() {
   const t = await getTranslations("Kiosk");
   const personal = !!(await auth())?.user.canTapCards;
 
-  if (!(await isKioskRequest())) {
+  // Someone's approved phone with them signed out: ask them back rather than pairing it again.
+  const kiosk = await isKioskRequest();
+  const owner = kiosk ? null : await personalOwnerToSignIn();
+  if (owner) {
+    return (
+      <EmptyState.Root>
+        <EmptyState.Content>
+          <EmptyState.Indicator><LuNfc /></EmptyState.Indicator>
+          <VStack textAlign="center">
+            <EmptyState.Title>{t("title")}</EmptyState.Title>
+            <EmptyState.Description>{t("ownerSignIn", { owner })}</EmptyState.Description>
+          </VStack>
+          <Button onClick={async () => {
+            "use server";
+            return signIn("keycloak", { redirectTo: "/kiosk" });
+          }}>{t("signIn")}</Button>
+        </EmptyState.Content>
+      </EmptyState.Root>
+    );
+  }
+
+  if (!kiosk) {
     return (
       <EmptyState.Root>
         <EmptyState.Content>
