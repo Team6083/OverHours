@@ -6,7 +6,9 @@ import { isCurrentBindCode, tapCard } from "@/lib/data/card-dto";
 import { isKioskRequest, pairingState, startPairing } from "@/lib/data/kiosk-dto";
 
 export type KioskTap =
-  | { result: "clockedIn" | "clockedOut" | "locked" | "tooShort" | "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; name: string }
+  | { result: "clockedIn"; name: string; at?: Date }
+  | { result: "clockedOut"; name: string; at?: Date; seconds?: number }
+  | { result: "locked" | "tooShort" | "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; name: string }
   | { result: "unbound"; card: string; code: string; bindUrl: string }
   | { result: "invalid" | "forbidden" | "failed" };
 
@@ -32,6 +34,11 @@ export async function kioskTap(raw: string, source: "nfc" | "keyboard" = "keyboa
     const tap = await tapCard(uid, new Date(), source === "keyboard" ? pin : undefined);
     if (tap.result === "unbound") {
       return { result: "unbound", card: maskUid(uid), code: tap.code, bindUrl: `${await publicOrigin()}/cards/bind?code=${tap.code}` };
+    }
+    if (tap.result === "clockedIn") return { result: tap.result, name: tap.user.name, at: tap.inTime };
+    if (tap.result === "clockedOut") {
+      const seconds = tap.inTime && tap.outTime ? Math.round((tap.outTime.getTime() - tap.inTime.getTime()) / 1000) : undefined;
+      return { result: tap.result, name: tap.user.name, at: tap.outTime, seconds };
     }
     return { result: tap.result, name: tap.user.name };
   } catch (error) {

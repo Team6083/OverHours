@@ -431,6 +431,7 @@
     "useDeviceNfc": "使用這台裝置的 NFC",
     "nfcReading": "NFC 讀卡中",
     "fullscreen": "全螢幕",
+    "stayed": "這次待了 {hours, plural, =0 {} other {# 小時 }}{minutes} 分鐘",
     "results": {
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",

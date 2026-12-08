@@ -8,7 +8,8 @@ import { isKioskRequest } from "./kiosk-dto";
 import { AlreadyClockedInError, AutoLockedError, clockInUser, clockOutUser, NotClockedInError, TimeLogTooShortError } from "./timelog-dto";
 
 export type TapResult =
-  | { result: "clockedIn" | "clockedOut" | "locked" | "tooShort"; user: { id: string; name: string } }
+  | { result: "clockedIn" | "clockedOut"; user: { id: string; name: string }; inTime?: Date; outTime?: Date }
+  | { result: "locked" | "tooShort"; user: { id: string; name: string } }
   | { result: "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; user: { id: string; name: string } }
   | { result: "unbound"; code: string };
 
@@ -59,17 +60,18 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   const clockedIn = await prisma.timeLog.findFirst({ where: { userId: user.id, status: "CurrentlyIn" }, select: { id: true } });
   if (!clockedIn) {
     try {
-      await clockInUser(user.id, { via: "Card", card: uid });
+      const log = await clockInUser(user.id, { via: "Card", card: uid });
+      return { result: "clockedIn", user, inTime: log.inTime };
     } catch (error) {
       // Clocked in by someone else (the web, an admin) in the meantime: they are in, which is what the tap wanted.
       if (!(error instanceof AlreadyClockedInError)) throw error;
+      return { result: "clockedIn", user };
     }
-    return { result: "clockedIn", user };
   }
 
   try {
-    await clockOutUser(user.id, undefined, { via: "Card", card: uid });
-    return { result: "clockedOut", user };
+    const log = await clockOutUser(user.id, undefined, { via: "Card", card: uid });
+    return { result: "clockedOut", user, inTime: log.inTime, outTime: log.outTime };
   } catch (error) {
     if (error instanceof AutoLockedError) return { result: "locked", user };
     if (error instanceof TimeLogTooShortError) return { result: "tooShort", user };

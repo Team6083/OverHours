@@ -38,11 +38,13 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
   failed: { palette: "red", icon: LuCircleAlert },
 };
 
-/** One short beep for success, two low ones for anything that needs attention. */
-function beep(ok: boolean) {
+const TONES = { in: [660, 990], out: [990, 660], ok: [880], error: [330, 330] };
+
+/** Rising for a clock-in, falling for a clock-out, one beep for a next step, two low ones for anything that needs attention. */
+function beep(kind: keyof typeof TONES) {
   try {
     const context = new AudioContext();
-    const tones = ok ? [880] : [330, 330];
+    const tones = TONES[kind];
     tones.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -113,7 +115,8 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
-      beep(tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "unbound" || tap.result === "pinRequired");
+      beep(tap.result === "clockedIn" ? "in" : tap.result === "clockedOut" ? "out"
+        : tap.result === "unbound" || tap.result === "pinRequired" ? "ok" : "error");
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
         setAskPin(current => ({
           raw,
@@ -139,7 +142,7 @@ export default function KioskScreen() {
         show(tap);
       }
     } catch {
-      beep(false);
+      beep("error");
       show({ result: "failed" });
     } finally {
       setBusy(false);
@@ -243,6 +246,15 @@ export default function KioskScreen() {
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
                 {t(`results.${shown.result}`)}
               </Text>
+              {(shown.result === "clockedIn" || shown.result === "clockedOut") && shown.at && (
+                <Text fontSize={{ base: "lg", md: "2xl" }} color="fg.muted">
+                  {format.dateTime(shown.at, { hour: "2-digit", minute: "2-digit" })}
+                  {shown.result === "clockedOut" && shown.seconds !== undefined && <>{" · "}{t("stayed", {
+                    hours: Math.floor(shown.seconds / 3600),
+                    minutes: Math.floor(shown.seconds % 3600 / 60),
+                  })}</>}
+                </Text>
+              )}
               {shown.result === "noPin" && pinSetupSvg && (
                 <Box
                   w="56"

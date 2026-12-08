@@ -431,6 +431,7 @@
     "useDeviceNfc": "Use this device's NFC",
     "nfcReading": "NFC on",
     "fullscreen": "Full screen",
+    "stayed": "{hours, plural, =0 {} one {# hr } other {# hrs }}{minutes} min this time",
     "results": {
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",
