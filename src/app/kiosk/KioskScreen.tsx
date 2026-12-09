@@ -294,7 +294,7 @@ export default function KioskScreen() {
             p={4}
             pb={16}
             gap={4}
-            justify="center"
+            justify="safe center"
             overflowY="auto"
             borderTopWidth={{ base: "1px", lg: 0 }}
             borderLeftWidth={{ base: 0, lg: "1px" }}
@@ -326,7 +326,7 @@ export default function KioskScreen() {
         </Badge>
       ) : (
         <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
-          onClick={() => hasWebNfc ? void startNfc() : show({ result: "noWebNfc" })}>
+          onClick={() => { if (hasWebNfc) return void startNfc(); setAskPin(null); show({ result: "noWebNfc" }); }}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
       )}
