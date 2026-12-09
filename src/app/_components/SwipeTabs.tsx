@@ -53,7 +53,7 @@ export default function SwipeTabs(props: {
         overflowX="auto"
         overflowY="hidden"
         scrollSnapType="x mandatory"
-        overscrollBehaviorX="contain"
+        overscrollBehaviorX="none"
         h={height ? `${height}px` : undefined}
         css={{ scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" } }}
       >
