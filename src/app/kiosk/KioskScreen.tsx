@@ -370,7 +370,7 @@ export default function KioskScreen() {
         </Badge>
       ) : (
         <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
-          onClick={() => hasWebNfc ? void startNfc() : show({ result: "noWebNfc" })}>
+          onClick={() => { if (hasWebNfc) return void startNfc(); setAskPin(null); show({ result: "noWebNfc" }); }}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
       )}
