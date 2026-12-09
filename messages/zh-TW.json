@@ -422,6 +422,7 @@
     "scanToLink": "用手機掃描並登入，就能把這張卡綁到你的帳號",
     "useDeviceNfc": "使用這台裝置的 NFC",
     "nfcReading": "NFC 讀卡中",
+    "noWebNfc": "這個瀏覽器不能用 NFC 讀卡，請用 Android 手機的 Chrome 開這個頁面",
     "fullscreen": "全螢幕",
     "results": {
       "clockedIn": "已簽到",

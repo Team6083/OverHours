@@ -103,6 +103,7 @@ export default function KioskScreen() {
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
+  const [noWebNfc, setNoWebNfc] = useState(false);
   const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -299,18 +300,19 @@ export default function KioskScreen() {
             borderLeftWidth={{ base: 0, lg: "1px" }}
             bg="bg.subtle"
           >
-            {pending.map((p, i) => (
-              <Stack key={p.code} align="center" textAlign="center" gap={2} pt={i > 0 ? 4 : 0} borderTopWidth={i > 0 ? "1px" : 0}>
+            {/* Only the newest card's code is shown; earlier ones still work until they expire. */}
+            {pending.slice(0, 1).map(p => (
+              <Stack key={p.code} align="center" textAlign="center" gap={2}>
                 <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
                 <Box
-                  w={pending.length > 1 ? "36" : { base: "56", lg: "64" }}
+                  w={{ base: "56", lg: "64" }}
                   bg="white"
                   p={2}
                   rounded="md"
                   css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
                   dangerouslySetInnerHTML={{ __html: p.svg }}
                 />
-                {pending.length === 1 && <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>}
+                <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
                 <ManualCode code={p.code} url={p.url} />
               </Stack>
             ))}
@@ -318,15 +320,18 @@ export default function KioskScreen() {
         )}
       </Flex>
 
-      {hasWebNfc && (nfcOn ? (
+      {nfcOn ? (
         <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green" variant="subtle">
           <LuSmartphoneNfc />{t("nfcReading")}
         </Badge>
       ) : (
-        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline" onClick={() => void startNfc()}>
-          <LuSmartphoneNfc />{t("useDeviceNfc")}
-        </Button>
-      ))}
+        <Flex position="absolute" bottom={4} left={4} align="center" gap={3}>
+          <Button size="sm" variant="outline" onClick={() => hasWebNfc ? void startNfc() : setNoWebNfc(true)}>
+            <LuSmartphoneNfc />{t("useDeviceNfc")}
+          </Button>
+          {noWebNfc && <Text fontSize="sm" color="orange.fg">{t("noWebNfc")}</Text>}
+        </Flex>
+      )}
       {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
       {canGoFullscreen && (
         <Button position="absolute" bottom={4} right={4} size="sm" variant="outline"
