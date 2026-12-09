@@ -17,7 +17,7 @@ const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 
-type Shown = Exclude<KioskTap, { result: "unbound" }>;
+type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
 type Pending = { card: string; code: string; url: string; svg: string; since: number };
 const MAX_PENDING = 3;
 type Source = "nfc" | "keyboard";
@@ -36,6 +36,7 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
   invalid: { palette: "red", icon: LuCircleAlert },
   forbidden: { palette: "red", icon: LuCircleAlert },
   failed: { palette: "red", icon: LuCircleAlert },
+  noWebNfc: { palette: "orange", icon: LuSmartphoneNfc },
 };
 
 let audio: AudioContext | undefined;
@@ -102,9 +103,7 @@ export default function KioskScreen() {
   const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
-  const [nfcOn, setNfcOn] = useState(false);
-  const [noWebNfc, setNoWebNfc] = useState(false);
-  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
+  const [nfcOn, setNfcOn] = useState(false);  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nfcScan = useRef<AbortController>(undefined);
@@ -293,6 +292,7 @@ export default function KioskScreen() {
           <Stack
             w={{ base: "full", lg: "sm" }}
             p={4}
+            pb={16}
             gap={4}
             justify="center"
             overflowY="auto"
@@ -325,12 +325,10 @@ export default function KioskScreen() {
           <LuSmartphoneNfc />{t("nfcReading")}
         </Badge>
       ) : (
-        <Flex position="absolute" bottom={4} left={4} align="center" gap={3}>
-          <Button size="sm" variant="outline" onClick={() => hasWebNfc ? void startNfc() : setNoWebNfc(true)}>
-            <LuSmartphoneNfc />{t("useDeviceNfc")}
-          </Button>
-          {noWebNfc && <Text fontSize="sm" color="orange.fg">{t("noWebNfc")}</Text>}
-        </Flex>
+        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
+          onClick={() => hasWebNfc ? void startNfc() : show({ result: "noWebNfc" })}>
+          <LuSmartphoneNfc />{t("useDeviceNfc")}
+        </Button>
       )}
       {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
       {canGoFullscreen && (
