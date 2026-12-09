@@ -443,6 +443,7 @@
     "expiredDevice": "這台裝置的授權已經到期。請管理員到「管理 → 簽到站」按續期，續期後這裡會自動切回刷卡畫面。",
     "pairAgain": "重新配對",
     "results": {
+      "noWebNfc": "這個瀏覽器不能用 NFC 讀卡，請用 Android 手機的 Chrome 開這個頁面",
       "clockedIn": "已簽到",
       "clockedOut": "已簽退",
       "locked": "超過當天截止時間，這次紀錄已鎖定",

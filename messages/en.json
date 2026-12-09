@@ -443,6 +443,7 @@
     "expiredDevice": "This device's approval has run out. Ask an admin to Renew it under Admin → Kiosks; this page switches back to the card screen once they do.",
     "pairAgain": "Pair again",
     "results": {
+      "noWebNfc": "This browser can't read NFC. Open this page in Chrome on an Android phone.",
       "clockedIn": "Clocked in",
       "clockedOut": "Clocked out",
       "locked": "Past today's cut-off, so this session was locked",

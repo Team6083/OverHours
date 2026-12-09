@@ -21,7 +21,7 @@ const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 const CLOCKED_IN_POLL_MS = 30_000;
 
-type Shown = Exclude<KioskTap, { result: "unbound" }>;
+type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
 type Pending = { card: string; code: string; url: string; svg: string; since: number };
 const MAX_PENDING = 3;
 type Source = "nfc" | "keyboard";
@@ -40,6 +40,7 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
   invalid: { palette: "red", icon: LuCircleAlert },
   forbidden: { palette: "red", icon: LuCircleAlert },
   failed: { palette: "red", icon: LuCircleAlert },
+  noWebNfc: { palette: "orange", icon: LuSmartphoneNfc },
 };
 
 const TONES = { in: [660, 990], out: [990, 660], ok: [880], error: [330, 330] };
@@ -107,8 +108,7 @@ export default function KioskScreen() {
   const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
-  const [nfcOn, setNfcOn] = useState(false);
-  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
+  const [nfcOn, setNfcOn] = useState(false);  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nfcScan = useRef<AbortController>(undefined);
@@ -336,6 +336,7 @@ export default function KioskScreen() {
             maxH={{ base: "60%", lg: "full" }}
             flexShrink={0}
             p={4}
+            pb={16}
             gap={4}
             justify="safe center"
             overflowY="auto"
@@ -343,18 +344,19 @@ export default function KioskScreen() {
             borderLeftWidth={{ base: 0, lg: "1px" }}
             bg="bg.subtle"
           >
-            {pending.map((p, i) => (
-              <Stack key={p.code} align="center" textAlign="center" gap={2} pt={i > 0 ? 4 : 0} borderTopWidth={i > 0 ? "1px" : 0}>
+            {/* Only the newest card's code is shown; earlier ones still work until they expire. */}
+            {pending.slice(0, 1).map(p => (
+              <Stack key={p.code} align="center" textAlign="center" gap={2}>
                 <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
                 <Box
-                  w={pending.length > 1 ? "36" : { base: "56", lg: "64" }}
+                  w={{ base: "56", lg: "64" }}
                   bg="white"
                   p={2}
                   rounded="md"
                   css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
                   dangerouslySetInnerHTML={{ __html: p.svg }}
                 />
-                {pending.length === 1 && <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>}
+                <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
                 <ManualCode code={p.code} url={p.url} />
               </Stack>
             ))}
@@ -362,15 +364,16 @@ export default function KioskScreen() {
         )}
       </Flex>
 
-      {hasWebNfc && (nfcOn ? (
+      {nfcOn ? (
         <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green" variant="subtle">
           <LuSmartphoneNfc />{t("nfcReading")}
         </Badge>
       ) : (
-        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline" onClick={() => void startNfc()}>
+        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
+          onClick={() => hasWebNfc ? void startNfc() : show({ result: "noWebNfc" })}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
-      ))}
+      )}
       {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
       {canGoFullscreen && (
         <Button position="absolute" bottom={4} right={4} size="sm" variant="outline"
