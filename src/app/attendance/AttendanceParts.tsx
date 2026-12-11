@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
-    Avatar, AvatarGroup, Badge, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
+    Avatar, AvatarGroup, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
 } from "@chakra-ui/react";
 import { LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight, LuPencil } from "react-icons/lu";
 
@@ -422,6 +422,19 @@ export function MonthOverviewButton(props: { onClick: () => void }) {
   );
 }
 
+/** Today in the same place either way: highlighted on today, a button back to today on any other day. */
+export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
+  const t = useTranslations("Attendance");
+
+  return (
+    // Stays a button on today too, so clicking it doesn't remove what has focus.
+    <Button size="xs" variant={props.isToday ? "subtle" : "outline"} colorPalette={props.isToday ? "brand" : undefined}
+      aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
+      {t("today")}
+    </Button>
+  );
+}
+
 /** Lets a day's dialog move to other days itself: arrows around the date, and Today on the right. */
 export type DayNav = {
   date: string;
@@ -485,17 +498,14 @@ function DialogContent(props: {
             <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <Dialog.Title whiteSpace="nowrap">{title}</Dialog.Title>
-            <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
+            {/* A fixed width, so the arrows stay put from day to day. */}
+            <Dialog.Title whiteSpace="nowrap" minW="5.5em" textAlign="center">{title}</Dialog.Title>
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
             </IconButton>
-            {dayNav.date === today && <Badge colorPalette="blue">{t("today")}</Badge>}
-            {/* Kept in place on today, only hidden, so clicking it doesn't remove what has focus. */}
-            <Button size="xs" variant="ghost" ms="auto" visibility={dayNav.date === today ? "hidden" : undefined}
-              onClick={() => dayNav.goTo(today)}>
-              {t("today")}
-            </Button>
+            <TodayButton isToday={dayNav.date === today} onClick={() => dayNav.goTo(today)} />
+            <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
+            <Box flex="1" />
             {dayNav.fillHref && (
               <Button asChild size="xs" variant="outline" aria-label={t("fill")}>
                 {/* Icon only on a phone, where the date would otherwise wrap. */}

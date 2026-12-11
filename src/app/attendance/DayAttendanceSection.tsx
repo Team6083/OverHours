@@ -3,14 +3,14 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { createContext, useContext, useState } from "react";
 
-import { Badge, Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, MonthOverviewButton, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, MonthOverviewButton, NameGroup, TodayButton, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;
@@ -87,20 +87,15 @@ export default function DayAttendanceSection() {
         title={<Link href="/attendance">{t("title")}</Link>}
         end={
           <HStack gap={1}>
-            {date !== today && (
-              <Button size="xs" variant="ghost" onClick={() => goTo(today)}>{t("today")}</Button>
-            )}
             <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <HStack gap={2} minW={28} justify="center">
-              <Text fontWeight="medium">{dayLabel(date)}</Text>
-              <MonthOverviewButton onClick={() => openDialog("month")} />
-              {date === today && <Badge colorPalette="brand">{t("today")}</Badge>}
-            </HStack>
+            <Text fontWeight="medium" whiteSpace="nowrap" minW="6.5em" textAlign="center">{dayLabel(date)}</Text>
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
               <LuChevronRight />
             </IconButton>
+            <TodayButton isToday={date === today} onClick={() => goTo(today)} />
+            <MonthOverviewButton onClick={() => openDialog("month")} />
           </HStack>
         }
       />
