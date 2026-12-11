@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
-    Avatar, AvatarGroup, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
+    Avatar, AvatarGroup, Badge, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
 } from "@chakra-ui/react";
 import { LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight, LuPencil } from "react-icons/lu";
 
@@ -426,13 +426,15 @@ export function MonthOverviewButton(props: { onClick: () => void }) {
 export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
   const t = useTranslations("Attendance");
 
-  return (
-    // Stays a button on today too, so clicking it doesn't remove what has focus.
-    <Button size="xs" variant={props.isToday ? "subtle" : "ghost"} colorPalette={props.isToday ? "brand" : undefined}
-      aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
-      {t("today")}
-    </Button>
-  );
+  // On today it looks like the week's date badge, but stays a button, so clicking it doesn't remove what has focus.
+  if (props.isToday) {
+    return (
+      <Badge asChild colorPalette="brand" size="md">
+        <button type="button" aria-current="date">{t("today")}</button>
+      </Badge>
+    );
+  }
+  return <Button size="xs" variant="ghost" onClick={props.onClick}>{t("today")}</Button>;
 }
 
 /** Lets a day's dialog move to other days itself: arrows around the date, and Today on the right. */
