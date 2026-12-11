@@ -1,7 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import QRCode from "qrcode";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
@@ -10,6 +9,7 @@ import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, L
 
 import { BIND_MS } from "@/lib/cards";
 import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
 
@@ -18,7 +18,7 @@ const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
-type Pending = { card: string; code: string; url: string; svg: string; since: number };
+type Pending = { card: string; code: string; url: string; since: number };
 const MAX_PENDING = 3;
 type Source = "nfc" | "keyboard";
 /** A card from a keyboard-style reader whose user still has to enter their PIN. */
@@ -41,16 +41,24 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
 
 let audio: AudioContext | undefined;
 
+/** Each result its own tune, so someone not looking at the screen can tell them apart. Anything else: two low beeps. */
+const TONES: Partial<Record<KioskTap["result"], number[]>> = {
+  clockedIn: [880],
+  clockedOut: [880, 660],
+  unbound: [660, 880, 1100],
+  pinRequired: [660],
+};
+
 /**
- * One short beep for success, two low ones for anything that needs attention. Reuses one AudioContext: each new one
- * opens another audio output on Android, which can blank the screen for a moment, and Chrome caps how many may exist.
+ * Plays the result's tune. Reuses one AudioContext: each new one opens another audio output on Android, which can
+ * blank the screen for a moment, and Chrome caps how many may exist.
  */
-function beep(ok: boolean) {
+function beep(result?: KioskTap["result"]) {
   try {
     audio ??= new AudioContext();
     const context = audio;
     if (context.state === "suspended") void context.resume();
-    const tones = ok ? [880] : [330, 330];
+    const tones = (result && TONES[result]) ?? [330, 330];
     tones.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
@@ -103,7 +111,7 @@ export default function KioskScreen() {
   const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
-  const [nfcOn, setNfcOn] = useState(false);  const [pinSetupSvg, setPinSetupSvg] = useState<string | null>(null);
+  const [nfcOn, setNfcOn] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nfcScan = useRef<AbortController>(undefined);
@@ -123,7 +131,7 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
-      beep(tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "unbound" || tap.result === "pinRequired");
+      beep(tap.result);
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
         setAskPin(current => ({
           raw,
@@ -135,21 +143,19 @@ export default function KioskScreen() {
       } else if (tap.result === "unbound") {
         setAskPin(null);
         // Newest first; the same card tapped again replaces its own code, just as the server did.
-        const svg = await QRCode.toString(tap.bindUrl, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
-        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, svg, since: Date.now() };
+        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, since: Date.now() };
         setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
         setLinked(null);
         setShown(null);
       } else if (tap.result === "noPin") {
         setAskPin(null);
-        setPinSetupSvg(await QRCode.toString(`${window.location.origin}/cards`, { type: "svg", margin: 1 }));
         show(tap, NO_PIN_MS);
       } else {
         setAskPin(null);
         show(tap);
       }
     } catch {
-      beep(false);
+      beep();
       show({ result: "failed" });
     } finally {
       busyRef.current = false;
@@ -188,6 +194,12 @@ export default function KioskScreen() {
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [pending]);
+
+  useEffect(() => {
+    if (!linked) return;
+    const timer = setTimeout(() => setLinked(null), RESULT_MS);
+    return () => clearTimeout(timer);
+  }, [linked]);
 
   const submitRef = useRef(submit);
   useEffect(() => { submitRef.current = submit; });
@@ -267,16 +279,7 @@ export default function KioskScreen() {
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
                 {t(`results.${shown.result}`)}
               </Text>
-              {shown.result === "noPin" && pinSetupSvg && (
-                <Box
-                  w="56"
-                  bg="white"
-                  p={2}
-                  rounded="md"
-                  css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
-                  dangerouslySetInnerHTML={{ __html: pinSetupSvg }}
-                />
-              )}
+              {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
             </>) : (<>
               <Box color="fg.muted"><LuNfc size={96} /></Box>
               <Heading size={{ base: "3xl", md: "5xl" }}>{t("prompt")}</Heading>
@@ -291,6 +294,8 @@ export default function KioskScreen() {
         {pending.length > 0 && (
           <Stack
             w={{ base: "full", lg: "sm" }}
+            maxH={{ base: "60%", lg: "none" }}
+            flexShrink={0}
             p={4}
             pb={16}
             gap={4}
@@ -300,18 +305,10 @@ export default function KioskScreen() {
             borderLeftWidth={{ base: 0, lg: "1px" }}
             bg="bg.subtle"
           >
-            {/* Only the newest card's code is shown; earlier ones still work until they expire. */}
-            {pending.slice(0, 1).map(p => (
+            {pending.map(p => (
               <Stack key={p.code} align="center" textAlign="center" gap={2}>
                 <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
-                <Box
-                  w={{ base: "56", lg: "64" }}
-                  bg="white"
-                  p={2}
-                  rounded="md"
-                  css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
-                  dangerouslySetInnerHTML={{ __html: p.svg }}
-                />
+                <KioskQr value={p.url} w={{ base: "56", lg: "64" }} />
                 <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
                 <ManualCode code={p.code} url={p.url} />
               </Stack>

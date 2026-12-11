@@ -1,12 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import QRCode from "qrcode";
 import { useEffect, useRef, useState } from "react";
 
-import { Box, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Center, Spinner, Stack, Text } from "@chakra-ui/react";
 
 import { kioskPairingState, kioskStartPairing } from "./actions";
+import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 
 const POLL_MS = 3000;
@@ -15,7 +15,7 @@ const POLL_MS = 3000;
 export default function KioskPairing() {
   const t = useTranslations("Kiosk");
   const router = useRouter();
-  const [shown, setShown] = useState<{ svg: string; code: string; url: string } | null>(null);
+  const [shown, setShown] = useState<{ code: string; url: string } | null>(null);
   const [round, setRound] = useState(0);
   // One pairing per round, even when an effect runs twice: each start replaces the device's cookie.
   const pairing = useRef<{ round: number; started: ReturnType<typeof kioskStartPairing> } | null>(null);
@@ -30,7 +30,7 @@ export default function KioskPairing() {
     (async () => {
       const { code, url } = await started;
       if (stopped) return;
-      setShown({ code, url, svg: await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" }) });
+      setShown({ code, url });
       timer = setInterval(async () => {
         const state = await kioskPairingState().catch(() => "waiting" as const);
         if (state === "approved") router.refresh();
@@ -46,10 +46,7 @@ export default function KioskPairing() {
 
   return (
     <Stack align="center" gap={3}>
-      <Box w="56" h="56" bg="white" p={2} rounded="md" display="flex" alignItems="center" justifyContent="center"
-        css={{ "& svg": { width: "100%", height: "auto", display: "block" } }}
-        {...(shown ? { dangerouslySetInnerHTML: { __html: shown.svg } } : { children: <Spinner color="black" /> })}
-      />
+      {shown ? <KioskQr value={shown.url} w="56" /> : <Center w="56" h="56" bg="white" rounded="md"><Spinner color="black" /></Center>}
       {shown && <ManualCode code={shown.code} url={shown.url} />}
       <Text fontSize="sm" color="fg.muted" maxW="xs">{t("pairHint")}</Text>
     </Stack>
