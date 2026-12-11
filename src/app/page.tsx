@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
 import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tag, Text, VStack } from "@chakra-ui/react";
@@ -85,7 +85,7 @@ export default async function Home() {
     const user = await getUserDTO(userId);
 
     if (user) {
-      const userTeams = await getTeamsForUser(userId);
+      const [userTeams, locale] = await Promise.all([getTeamsForUser(userId), getLocale()]);
       const userLastLog = await getUserLastLogDTO(userId);
       const rankingIndex = rankings.findIndex(r => r.id === userId);
 
@@ -93,7 +93,8 @@ export default async function Home() {
         id: user.id,
         name: user.name,
         image: user.image || undefined,
-        teams: userTeams ?? [],
+        // A team's English name when the site is in English and it has one.
+        teams: (userTeams ?? []).map(team => ({ id: team.id, name: locale.startsWith("en") && team.nameEn ? team.nameEn : team.name })),
 
         lastLog: userLastLog || undefined,
         totalTimeSec: allUsersTotalTimeSec[user.id] || 0,

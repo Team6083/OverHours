@@ -109,6 +109,8 @@ model Team {
   updatedAt DateTime @updatedAt
 
   name String
+  // The name shown when the site is in English; `name` is used when this is empty.
+  nameEn String?
 
   // Teams form a tree. Deleting a team that still has sub-teams is refused in code.
   parentTeam   Team?   @relation("TeamToSubTeams", fields: [parentTeamId], references: [id], onUpdate: NoAction, onDelete: NoAction)

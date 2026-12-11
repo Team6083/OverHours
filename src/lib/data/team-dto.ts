@@ -9,6 +9,7 @@ import { getTeamDescendants, wouldCreateCycle } from "../team-tree";
 export type TeamDTO = {
   id: string;
   name: string;
+  nameEn?: string;
   parentTeamId?: string;
   // Distinct users in this team or any of its sub-teams, like the member list
   memberCount: number;
@@ -124,6 +125,7 @@ export function prismaTeamToDTO(team: Team, memberCount: number): TeamDTO {
   return {
     id: team.id,
     name: team.name,
+    nameEn: team.nameEn ?? undefined,
     parentTeamId: team.parentTeamId ?? undefined,
     memberCount,
     autoJoinRoles: team.autoJoinRoles,
@@ -179,7 +181,7 @@ export async function getAllTeamDTOs(): Promise<TeamDTO[]> {
 }
 
 /** The teams a user is directly in, by name. */
-export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string }[] | undefined> {
+export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string; nameEn: string | null }[] | undefined> {
   const session = await auth();
   if (!session || (session.user.id !== userId && session.user.role !== Role.ADMIN)) {
     return undefined;
@@ -187,7 +189,7 @@ export async function getTeamsForUser(userId: string): Promise<{ id: string; nam
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { teams: { select: { id: true, name: true }, orderBy: { name: "asc" } } },
+    select: { teams: { select: { id: true, name: true, nameEn: true }, orderBy: { name: "asc" } } },
   });
 
   return user?.teams;
@@ -242,7 +244,7 @@ export async function createTeam(name: string, parentTeamId?: string): Promise<T
 
 export async function updateTeam(
   id: string,
-  data: { name?: string; parentTeamId?: string | null; autoJoinRoles?: string | string[] },
+  data: { name?: string; nameEn?: string | null; parentTeamId?: string | null; autoJoinRoles?: string | string[] },
 ): Promise<TeamDTO> {
   await requireAdmin();
   assertValidId(id);
@@ -275,6 +277,8 @@ export async function updateTeam(
       where: { id },
       data: {
         name: data.name === undefined ? undefined : normalizeName(data.name),
+        // Empty clears it, so the team shows its main name in English too.
+        nameEn: data.nameEn === undefined ? undefined : data.nameEn?.trim() || null,
         parentTeamId: data.parentTeamId,
         autoJoinRoles,
       },

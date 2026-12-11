@@ -97,6 +97,16 @@ describe("updateTeam", () => {
     expect(prismaMock.team.update).toHaveBeenCalledWith({ where: { id: A }, data: { name: "Renamed", parentTeamId: undefined } });
   });
 
+  it("saves an English name, and clears it when empty", async () => {
+    teamsAre([team(A)]);
+
+    await updateTeam(A, { nameEn: " Programming " });
+    expect(prismaMock.team.update).toHaveBeenLastCalledWith({ where: { id: A }, data: expect.objectContaining({ nameEn: "Programming" }) });
+
+    await updateTeam(A, { nameEn: "  " });
+    expect(prismaMock.team.update).toHaveBeenLastCalledWith({ where: { id: A }, data: expect.objectContaining({ nameEn: null }) });
+  });
+
   it("saves the auto-join roles", async () => {
     teamsAre([team(A)]);
 
