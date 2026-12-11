@@ -56,7 +56,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
         today={today}
         onClose={() => setOpen(false)}
         groups={day ? boardGroups(day) : []}
-        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry }}
+        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry, fillHref: `/attendance?day=${date}` }}
         monthPick={{ date, startInMonth, pick: setDate }}
       />
     </DayAttendanceContext.Provider>

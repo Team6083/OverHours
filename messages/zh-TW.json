@@ -286,6 +286,7 @@
       "loadFailed": "無法載入這一天"
     },
     "retry": "重試",
+    "fill": "填寫",
     "showAll": "查看全部",
     "searchPlaceholder": "搜尋姓名或 ID",
     "noMatch": "找不到符合的姓名",

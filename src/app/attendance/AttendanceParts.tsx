@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
     Avatar, AvatarGroup, Badge, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
 } from "@chakra-ui/react";
-import { LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight, LuPencil } from "react-icons/lu";
 
 import { useRankOf } from "@/components/ranking/TopRanks";
 import UserAvatar from "@/components/user/UserAvatar";
@@ -430,6 +431,8 @@ export type DayNav = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
+  /** Where to fill in your own answer for the day. */
+  fillHref?: string;
 };
 
 /** Opens the month overview from a day's dialog (from the icon in its header, or straight away with `startInMonth`). */
@@ -493,6 +496,11 @@ function DialogContent(props: {
               onClick={() => dayNav.goTo(today)}>
               {t("today")}
             </Button>
+            {dayNav.fillHref && (
+              <Button asChild size="xs" variant="outline">
+                <Link href={dayNav.fillHref}><LuPencil />{t("fill")}</Link>
+              </Button>
+            )}
           </HStack>
         ) : (
           <HStack gap={1}>
