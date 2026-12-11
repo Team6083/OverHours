@@ -1,7 +1,7 @@
 "use client";
 import { useActionState, useState } from "react";
 
-import { Button, DataList, Field, Fieldset, GridItem, HStack, Input, SegmentGroup, SimpleGrid, Stack } from "@chakra-ui/react";
+import { Button, DataList, Field, Fieldset, GridItem, HStack, Input, NativeSelect, SegmentGroup, SimpleGrid, Stack } from "@chakra-ui/react";
 import { useAppOutdated } from "@team6083/ui";
 import { LuArchive, LuCircleCheck } from "react-icons/lu";
 
@@ -22,8 +22,9 @@ const statusOptions = [
 export default function StatRangeForm(props: {
   isNew?: boolean;
   statRange?: StatRangeDTO;
+  teams: { id: string; name: string }[];
 }) {
-  const { isNew, statRange } = props;
+  const { isNew, statRange, teams } = props;
 
   const tzOffset = new Date().getTimezoneOffset();
 
@@ -34,6 +35,7 @@ export default function StatRangeForm(props: {
       startDate: new Date(statRange.startDate.getTime() - tzOffset * 60 * 1000).toISOString().slice(0, 10),
       endDate: new Date(statRange.endDate.getTime() - tzOffset * 60 * 1000).toISOString().slice(0, 10),
       status: statRange.status,
+      teamId: statRange.teamId ?? "",
     } : undefined
   } as StatRangeFormState);
   const outdated = useAppOutdated();
@@ -52,7 +54,8 @@ export default function StatRangeForm(props: {
   const startDateFieldError = fieldError("startDate");
   const endDateFieldError = fieldError("endDate");
   const statusFieldError = fieldError("status");
-  const hasFieldErrors = !!(nameFieldError || startDateFieldError || endDateFieldError || statusFieldError);
+  const teamFieldError = fieldError("teamId");
+  const hasFieldErrors = !!(nameFieldError || startDateFieldError || endDateFieldError || statusFieldError || teamFieldError);
 
   return <form action={action}>
     <Fieldset.Root size="lg" invalid={hasFieldErrors} disabled={pending}>
@@ -103,6 +106,22 @@ export default function StatRangeForm(props: {
             <Input type="date" name="endDate" defaultValue={state.prevValues?.endDate} />
             <Field.ErrorText>{endDateFieldError}</Field.ErrorText>
           </Field.Root>
+
+          {/* Team */}
+          <GridItem colSpan={{ base: 1, md: 2 }}>
+            <Field.Root invalid={!!teamFieldError}>
+              <Field.Label>Team</Field.Label>
+              <NativeSelect.Root>
+                <NativeSelect.Field name="teamId" defaultValue={state.prevValues?.teamId ?? ""}>
+                  <option value="">Everyone</option>
+                  {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </NativeSelect.Field>
+                <NativeSelect.Indicator />
+              </NativeSelect.Root>
+              <Field.HelperText>Optional. When set, the leaderboard for this range lists only this team&apos;s members (including its sub-teams)</Field.HelperText>
+              <Field.ErrorText>{teamFieldError}</Field.ErrorText>
+            </Field.Root>
+          </GridItem>
 
           {/* Status */}
           <GridItem colSpan={{ base: 1, md: 2 }}>

@@ -96,6 +96,9 @@ model TimeLog {
   lockedAt   DateTime?
   // Admin who locked the log; null for automatic locks and Admin API (API key) locks.
   lockedById String?            @db.ObjectId
+
+  // For "any clock-in since" lookups, like the leaderboard's inactive-user filter
+  @@index([inTime])
 }
 
 enum TimeLogLockReason {
@@ -196,6 +199,10 @@ model StatRange {
   startDate DateTime
   endDate   DateTime
   status    StatRangeStatus @default(Active)
+
+  // Optional. When set, the home page leaderboard for this range lists only the members of this team (and its
+  // sub-teams). Cleared when the team is deleted.
+  teamId String? @db.ObjectId
 }
 
 // WillCome: promised to be there. Available: if needed. No row means not filled in.

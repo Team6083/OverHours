@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 
 import { createStatRange, updateStatRange } from "@/lib/data/statrange-dto";
+import { objectIdSchema } from "@/lib/objectid";
 
 const schema = z
   .object({
@@ -13,6 +14,8 @@ const schema = z
     startDate: z.iso.date(),
     endDate: z.iso.date(),
     status: z.enum(["ACTIVE", "ARCHIVED"]),
+    // Empty = everyone
+    teamId: z.union([objectIdSchema, z.literal("")]).optional(),
   })
   .refine((data) => new Date(data.endDate) >= new Date(data.startDate), {
     message: "End date must be on or after start date",
@@ -43,6 +46,7 @@ export async function formSubmit(state: StatRangeFormState, formData: FormData):
         startDate: startDate,
         endDate: endDate,
         status: parsed.status,
+        teamId: parsed.teamId || null,
       });
     } else {
       await createStatRange({
@@ -50,6 +54,7 @@ export async function formSubmit(state: StatRangeFormState, formData: FormData):
         startDate: startDate,
         endDate: endDate,
         status: parsed.status,
+        teamId: parsed.teamId || null,
       });
     }
 
