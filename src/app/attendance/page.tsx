@@ -5,8 +5,8 @@ import MyReliability from "./MyReliability";
 
 const RELIABILITY_DAYS = 30;
 
-export default async function AttendancePage(props: { searchParams: Promise<{ week?: string; day?: string }> }) {
-  const { week, day } = await props.searchParams;
+export default async function AttendancePage(props: { searchParams: Promise<{ week?: string; day?: string; list?: string }> }) {
+  const { week, day, list } = await props.searchParams;
   const dayValid = day && isCalendarDate(day) ? day : undefined;
 
   const today = getToday();
@@ -27,7 +27,7 @@ export default async function AttendancePage(props: { searchParams: Promise<{ we
   ]);
 
   return (<>
-    <AttendanceView key={weekStart} weekStart={weekStart} today={today} board={board} members={members} mine={mine} pattern={pattern} day={dayValid} />
+    <AttendanceView key={weekStart} weekStart={weekStart} today={today} board={board} members={members} mine={mine} pattern={pattern} day={dayValid} openDay={list === "1" && !!dayValid} />
     <MyReliability row={reliability} days={RELIABILITY_DAYS} />
   </>);
 }
