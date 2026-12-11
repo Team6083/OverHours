@@ -16,7 +16,7 @@ const columns: DataColumn<TableData>[] = [
   { key: "name", header: "Name", priority: "primary", cell: (row) => row.name, sortValue: (row) => row.name.toLowerCase() },
   { key: "startDate", header: "Start Date", cell: (row) => row.startDate.toLocaleDateString(), sortValue: (row) => row.startDate },
   { key: "endDate", header: "End Date", cell: (row) => row.endDate.toLocaleDateString(), sortValue: (row) => row.endDate },
-  { key: "team", header: "Team", cell: (row) => row.teamName ?? "—", sortValue: (row) => row.teamName?.toLowerCase() ?? "" },
+  { key: "team", header: "Team", cell: (row) => row.teamName ?? null, sortValue: (row) => row.teamName?.toLowerCase() ?? "" },
   {
     key: "status",
     header: "Status",

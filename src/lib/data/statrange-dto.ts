@@ -1,4 +1,6 @@
 import "server-only";
+import * as z from "zod";
+
 import { auth, Role } from "@/auth";
 import { StatRange } from "@/generated/prisma";
 import prisma from "../prisma";
@@ -105,7 +107,8 @@ export function getActiveStatRangesForPicker(): Promise<StatRangeDTO[]> {
 
 async function assertTeamExists(teamId?: string | null) {
   if (teamId && !(await prisma.team.findUnique({ where: { id: teamId }, select: { id: true } }))) {
-    throw new Error("Team not found");
+    // A ZodError so the form shows it under the Team field instead of the error page.
+    throw new z.ZodError([{ code: "custom", path: ["teamId"], message: "Team not found", input: teamId }]);
   }
 }
 
