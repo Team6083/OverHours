@@ -426,15 +426,15 @@ export function MonthOverviewButton(props: { onClick: () => void }) {
 export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
   const t = useTranslations("Attendance");
 
-  // On today it looks like the week's date badge, but stays a button, so clicking it doesn't remove what has focus.
-  if (props.isToday) {
-    return (
-      <Badge asChild colorPalette="brand" size="md">
-        <button type="button" aria-current="date">{t("today")}</button>
-      </Badge>
-    );
-  }
-  return <Button size="xs" variant="ghost" onClick={props.onClick}>{t("today")}</Button>;
+  // The week's date badge in both states, so it keeps its size; a real button, so clicking it keeps focus.
+  return (
+    <Badge asChild size="md" colorPalette={props.isToday ? "brand" : undefined} variant={props.isToday ? "subtle" : "outline"}
+      cursor={props.isToday ? undefined : "pointer"} _hover={props.isToday ? undefined : { bg: "bg.muted" }}>
+      <button type="button" aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
+        {t("today")}
+      </button>
+    </Badge>
+  );
 }
 
 /** Lets a day's dialog move to other days itself: arrows around the date, and Today on the right. */
