@@ -485,7 +485,7 @@ function DialogContent(props: {
             <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <Dialog.Title>{title}</Dialog.Title>
+            <Dialog.Title whiteSpace="nowrap">{title}</Dialog.Title>
             <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
             <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
@@ -497,8 +497,9 @@ function DialogContent(props: {
               {t("today")}
             </Button>
             {dayNav.fillHref && (
-              <Button asChild size="xs" variant="outline">
-                <Link href={dayNav.fillHref}><LuPencil />{t("fill")}</Link>
+              <Button asChild size="xs" variant="outline" aria-label={t("fill")}>
+                {/* Icon only on a phone, where the date would otherwise wrap. */}
+                <Link href={dayNav.fillHref}><LuPencil /><Box as="span" hideBelow="sm">{t("fill")}</Box></Link>
               </Button>
             )}
           </HStack>
