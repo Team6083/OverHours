@@ -2,7 +2,7 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
-import { Button, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, Heading, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { LuDelete } from "react-icons/lu";
 
 const MAX_DIGITS = 8;
@@ -68,28 +68,33 @@ export default function PinPad(props: {
   }, [pin, error, onCancel]);
 
   const press = (digit: string) => setPin(current => (current.length < MAX_DIGITS ? current + digit : current));
-  const key = { size: "2xl", variant: "outline", h: 16, fontSize: "2xl", disabled: busy } as const;
+  const ready = pin.length >= 4;
+  // Rounder than Chakra's default, which looks sharp on keys this big; the same radius as the kiosk's QR codes.
+  const key = { size: "2xl", variant: "outline", h: 16, fontSize: "2xl", rounded: "xl", disabled: busy } as const;
 
   return (
-    <Stack align="center" textAlign="center" gap={5} w="full" maxW="xs" onClick={event => event.stopPropagation()}>
+    <Stack align="center" textAlign="center" gap={6} w="full" maxW="sm" onClick={event => event.stopPropagation()}>
       <Heading size={{ base: "2xl", md: "4xl" }}>{name}</Heading>
       <Text fontSize="lg" color={error ? "red.fg" : "fg.muted"}>{error ?? t("prompt")}</Text>
-      <Text fontSize="4xl" letterSpacing="0.4em" minH={12} aria-live="polite">{"•".repeat(pin.length)}</Text>
+      {/* Separate dots with a gap: letter spacing would also add space after the last one and push the row off centre. */}
+      <HStack gap={3} minH={12} justify="center" aria-live="polite" aria-label={"•".repeat(pin.length)}>
+        {Array.from(pin, (_, index) => <Box key={index} w={4} h={4} rounded="full" bg="fg" />)}
+      </HStack>
 
-      <SimpleGrid columns={3} gap={3} w="full">
+      <SimpleGrid columns={3} gap={4} w="full">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(digit => (
           <Button key={digit} {...key} onClick={() => press(digit)}>{digit}</Button>
         ))}
         <Button {...key} aria-label={t("delete")} onClick={() => setPin(current => current.slice(0, -1))}><LuDelete /></Button>
         <Button {...key} onClick={() => press("0")}>0</Button>
-        <Button {...key} colorPalette="brand" variant="solid" disabled={busy || pin.length < 4} onClick={() => onSubmit(pin)}>
+        {/* Looks like the other keys until a PIN is long enough, then becomes the pad's one solid button. */}
+        <Button {...key} {...(ready ? { colorPalette: "brand", variant: "solid" } : {})} aria-disabled={!ready}
+          onClick={() => { if (ready) onSubmit(pin); }}>
           {t("ok")}
         </Button>
       </SimpleGrid>
 
-      <HStack>
-        <Button variant="ghost" onClick={onCancel}>{t("cancel")}</Button>
-      </HStack>
+      <Button variant="outline" size="lg" rounded="xl" w="full" onClick={onCancel}>{t("cancel")}</Button>
     </Stack>
   );
 }
