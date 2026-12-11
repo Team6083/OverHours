@@ -428,7 +428,7 @@ export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
 
   return (
     // Stays a button on today too, so clicking it doesn't remove what has focus.
-    <Button size="xs" variant={props.isToday ? "subtle" : "outline"} colorPalette={props.isToday ? "brand" : undefined}
+    <Button size="xs" variant={props.isToday ? "subtle" : "ghost"} colorPalette={props.isToday ? "brand" : undefined}
       aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
       {t("today")}
     </Button>
@@ -507,7 +507,7 @@ function DialogContent(props: {
             <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
             <Box flex="1" />
             {dayNav.fillHref && (
-              <Button asChild size="xs" variant="outline" aria-label={t("fill")}>
+              <Button asChild size="xs" variant="ghost" aria-label={t("fill")}>
                 {/* Icon only on a phone, where the date would otherwise wrap. */}
                 <Link href={dayNav.fillHref}><LuPencil /><Box as="span" hideBelow="sm">{t("fill")}</Box></Link>
               </Button>
