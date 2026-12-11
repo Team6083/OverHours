@@ -36,13 +36,19 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
   }, []);
 
   // Someone who arrives while the circle is turning must start their counter-turn at the circle's angle, or they'd
-  // stay tilted.
+  // stay tilted. Wait until the turn has started: before that its start time is null, which would stop the counter-turns.
   useLayoutEffect(() => {
-    const [turn] = ring.current?.getAnimations() ?? [];
+    const element = ring.current;
+    const [turn] = element?.getAnimations() ?? [];
     if (!turn) return;
-    ring.current!.getAnimations({ subtree: true }).forEach(animation => {
-      if (animation !== turn) animation.startTime = turn.startTime;
+    let current = true;
+    void turn.ready.then(() => {
+      if (!current) return;
+      element!.getAnimations({ subtree: true }).forEach(animation => {
+        if (animation !== turn) animation.startTime = turn.startTime;
+      });
     });
+    return () => { current = false; };
   }, [people]);
 
   return (
