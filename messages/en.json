@@ -183,12 +183,14 @@
   },
   "AppNav": {
     "newTables": "New tables",
+    "myCards": "My cards",
     "nav": {
       "logs": "Logs",
       "reports": "Reports",
       "users": "Users",
       "teams": "Teams",
       "statRanges": "Stat Ranges",
+      "kiosks": "Kiosks",
       "admin": "Admin",
       "attendance": "Availability",
       "signIn": "Sign-In",
@@ -383,6 +385,104 @@
     "brokenPromises": "Said will come, didn't",
     "unexpected": "Said can't come, came",
     "empty": "No answers to compare in this range"
+  },
+  "CardBind": {
+    "title": "Link a card",
+    "signInRequired": "Sign in to link this card to your account.",
+    "signIn": "Sign in",
+    "card": "Card {card}",
+    "description": "Once linked, tapping this card on the reader clocks you in or out.",
+    "bindToMe": "Link to my account",
+    "adminHint": "As an admin you can also link the card to someone else:",
+    "chooseMember": "Choose a member",
+    "bindToMember": "Link to this member",
+    "done": "Card {card} is linked",
+    "doneHint": "You can close this page and tap the card on the reader.",
+    "enterCode": "Enter the code under the QR code on the kiosk.",
+    "code": "Code",
+    "next": "Next",
+    "setPin": "Now set a PIN",
+    "setPinHint": "Kiosks with a USB card reader ask for this PIN after you tap your card. You can change it later under My cards in the account menu.",
+    "errors": {
+      "replaced": "This code no longer works: it is over 10 minutes old, the card was tapped again, or it is already linked. Tap the card on the reader again.",
+      "taken": "This card is already linked to someone else.",
+      "failed": "Couldn't link the card. Try again."
+    }
+  },
+  "Kiosk": {
+    "title": "Card reader",
+
+    "pairRequired": "Ask an admin to scan this QR code with their phone to let this device be a kiosk.",
+    "pairHint": "The QR code changes every 10 minutes.",
+    "typeCode": "Can't scan? Enter this code at {page}",
+    "readerInput": "Card reader input",
+    "prompt": "Tap your card",
+    "linked": "Card {card} is linked. Tap it again to clock in.",
+    "newCard": "New card {card}",
+    "scanToLink": "Scan with your phone and sign in to link this card to your account",
+    "useDeviceNfc": "Use this device's NFC",
+    "nfcReading": "NFC reading",
+    "fullscreen": "Full screen",
+    "results": {
+      "noWebNfc": "This browser can't read NFC. Open this page in Chrome on an Android phone.",
+      "clockedIn": "Clocked in",
+      "clockedOut": "Clocked out",
+      "locked": "Past today's cut-off, so this session was locked",
+      "tooShort": "Too short, so this session wasn't kept",
+      "invalid": "Couldn't read the card. Try again.",
+      "forbidden": "This account can't be used as a card reader",
+      "failed": "Something went wrong. Try again.",
+      "pinRequired": "Enter your PIN",
+      "noPin": "No PIN yet. Scan this with your phone to set one.",
+      "wrongPin": "Wrong PIN",
+      "pinLocked": "Too many wrong PINs. Try again in 15 minutes."
+    },
+    "pin": {
+      "prompt": "Enter your PIN",
+      "wrong": "Wrong PIN, try again",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "delete": "Delete a digit"
+    }
+  },
+  "KioskApprove": {
+    "title": "Approve a kiosk",
+    "signInRequired": "Sign in with an admin account first.",
+    "signIn": "Sign in",
+    "adminOnly": "Only admins can approve kiosks.",
+    "expired": "This code has expired or was already used. Use the newest code on the device.",
+    "enterCode": "Enter the code under the QR code on the kiosk device.",
+    "code": "Code",
+    "next": "Next",
+    "cardTitle": "New kiosk device",
+    "description": "Once approved, this device can clock members in and out by card for {days} days. Renew or revoke it under Admin → Kiosks.",
+    "name": "Device name",
+    "namePlaceholder": "e.g. Workshop door",
+    "approve": "Approve",
+    "done": "\"{name}\" approved",
+    "doneHint": "The device switches to the card screen within a few seconds."
+  },
+  "MyCards": {
+    "title": "My cards",
+    "pin": {
+      "title": "PIN",
+      "isSet": "Set",
+      "notSet": "Not set",
+      "description": "Kiosks with a USB card reader ask for this PIN after you tap your card. Kiosks using the device's own NFC don't.",
+      "set": "Set a PIN",
+      "change": "Change your PIN",
+      "help": "4 to 8 digits",
+      "invalid": "Enter 4 to 8 digits",
+      "save": "Save",
+      "saved": "PIN saved",
+      "failed": "Couldn't save, try again"
+    },
+    "cards": "Linked cards",
+    "cardsHint": "To add a card, tap it on a kiosk and scan the QR code it shows with your phone.",
+    "noCards": "No cards yet.",
+    "lastUsed": "Last used: {time}",
+    "never": "never",
+    "remove": "Remove"
   },
   "AccessDenied": {
     "adminOnly": {
