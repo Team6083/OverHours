@@ -88,7 +88,7 @@ export default function PinPad(props: {
         <Button {...key} aria-label={t("delete")} onClick={() => setPin(current => current.slice(0, -1))}><LuDelete /></Button>
         <Button {...key} onClick={() => press("0")}>0</Button>
         {/* Looks like the other keys until a PIN is long enough, then becomes the pad's one solid button. */}
-        <Button {...key} {...(ready ? { colorPalette: "brand", variant: "solid" } : {})} aria-disabled={!ready}
+        <Button {...key} {...(ready ? { colorPalette: "brand", variant: "solid" } : {})}
           onClick={() => { if (ready) onSubmit(pin); }}>
           {t("ok")}
         </Button>
