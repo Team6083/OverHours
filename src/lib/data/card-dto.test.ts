@@ -26,18 +26,33 @@ vi.mock("./timelog-dto", () => {
   return { ...timelog, AutoLockedError, TimeLogTooShortError, AlreadyClockedInError, NotClockedInError };
 });
 
+const applyUserData = vi.hoisted(() => (user: UserRow, data: Record<string, unknown>) => {
+  for (const [key, value] of Object.entries(data)) {
+    if (value === undefined) continue;
+    const increment = (value as { increment?: number } | null)?.increment;
+    Object.assign(user, { [key]: increment === undefined ? value : (user[key as keyof UserRow] as number) + increment });
+  }
+  return { ...user };
+});
+
 vi.mock("../prisma", () => {
   const prisma = {
     user: {
       findUnique: async ({ where }: { where: { id: string } }) => db.users[where.id] ?? null,
-      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => applyUserData(db.users[where.id], data),
+      // Understands the PIN claim and lock filters: a failure-count bound and "not locked at `lte`".
+      updateMany: async ({ where, data }: {
+        where: { id: string; kioskPinFailures: { lt?: number; gte?: number }; OR: { kioskPinLockedUntil?: { lte?: Date } | null }[] };
+        data: Record<string, unknown>;
+      }) => {
         const user = db.users[where.id];
-        for (const [key, value] of Object.entries(data)) {
-          if (value === undefined) continue;
-          const increment = (value as { increment?: number } | null)?.increment;
-          Object.assign(user, { [key]: increment === undefined ? value : (user[key as keyof UserRow] as number) + increment });
-        }
-        return { ...user };
+        const at = where.OR.find(c => c.kioskPinLockedUntil?.lte)?.kioskPinLockedUntil?.lte;
+        const { lt, gte } = where.kioskPinFailures;
+        const matches = user && (!user.kioskPinLockedUntil || (at && user.kioskPinLockedUntil <= at))
+          && (lt === undefined || user.kioskPinFailures < lt) && (gte === undefined || user.kioskPinFailures >= gte);
+        if (!matches) return { count: 0 };
+        applyUserData(user, data);
+        return { count: 1 };
       },
     },
     card: {
@@ -249,6 +264,16 @@ describe("tapCard with a PIN (keyboard-style readers)", () => {
     await expect(tapCard("04A1B2C3", NOW, "0000")).resolves.toMatchObject({ result: "pinLocked" });
     await expect(tapCard("04A1B2C3", later(1000), "2468")).resolves.toMatchObject({ result: "pinLocked" });
     await expect(tapCard("04A1B2C3", later(PIN_LOCK_MS + 1000), "2468")).resolves.toMatchObject({ result: "clockedIn" });
+  });
+
+  it("checks at most 5 PINs when many are sent at once (#200)", async () => {
+    const pins = [...Array(9).fill("0000"), "2468"];
+    const results = await Promise.all(pins.map(pin => tapCard("04A1B2C3", NOW, pin)));
+
+    // The right PIN came 10th: no try was left for it.
+    expect(results.at(-1)).toMatchObject({ result: "pinLocked" });
+    expect(timelog.clockInUser).not.toHaveBeenCalled();
+    expect(db.users.a.kioskPinLockedUntil).toEqual(later(PIN_LOCK_MS));
   });
 
   it("doesn't ask for a PIN without one being asked for (NFC on the device)", async () => {

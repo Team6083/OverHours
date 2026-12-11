@@ -1,5 +1,6 @@
 import "server-only";
 import { auth, Role } from "@/auth";
+import { Prisma } from "@/generated/prisma";
 import { BIND_MS } from "@/lib/cards";
 import { hashPin, PIN_LOCK_MS, PIN_MAX_FAILURES, PIN_PATTERN, verifyPin } from "../kiosk-pin";
 import prisma from "../prisma";
@@ -23,7 +24,7 @@ const bindCutoff = (now: Date) => new Date(now.getTime() - BIND_MS);
 export async function tapCard(uid: string, now = new Date(), pin?: string | null): Promise<TapResult> {
   const card = await prisma.card.findUnique({
     where: { uid },
-    include: { user: { select: { id: true, name: true, kioskPinHash: true, kioskPinFailures: true, kioskPinLockedUntil: true } } },
+    include: { user: { select: { id: true, name: true, kioskPinHash: true, kioskPinLockedUntil: true } } },
   });
 
   if (!card) {
@@ -36,27 +37,32 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
     return { result: "unbound", code };
   }
 
-  const { kioskPinHash, kioskPinFailures, kioskPinLockedUntil, ...user } = card.user;
+  const { kioskPinHash, kioskPinLockedUntil } = card.user;
+  const user = { id: card.user.id, name: card.user.name };
   if (pin !== undefined) {
     if (!kioskPinHash) return { result: "noPin", user };
     if (kioskPinLockedUntil && kioskPinLockedUntil > now) return { result: "pinLocked", user };
     if (pin === null) return { result: "pinRequired", user };
 
-    if (!verifyPin(pin, kioskPinHash)) {
-      // Increment in the database, so wrong PINs sent at the same time each count.
-      const { kioskPinFailures: failures } = await prisma.user.update({
-        where: { id: user.id },
-        data: { kioskPinFailures: { increment: 1 } },
-        select: { kioskPinFailures: true },
-      });
-      if (failures < PIN_MAX_FAILURES) return { result: "wrongPin", user };
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { kioskPinFailures: 0, kioskPinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) },
-      });
+    // Claim a try in one write before checking the PIN, so PINs sent at the same time can't all slip past the lock (#200).
+    const notLocked = { OR: [{ kioskPinLockedUntil: { isSet: false } }, { kioskPinLockedUntil: null }, { kioskPinLockedUntil: { lte: now } }] };
+    const claimed = await prisma.user.updateMany({
+      where: { id: user.id, kioskPinFailures: { lt: PIN_MAX_FAILURES }, ...notLocked },
+      data: { kioskPinFailures: { increment: 1 } },
+    });
+    if (claimed.count === 0) {
+      // Out of tries: lock now if the try that used the last one hasn't yet (or never will, if it failed midway).
+      await lockPin(user.id, now, notLocked);
       return { result: "pinLocked", user };
     }
-    if (kioskPinFailures > 0) await prisma.user.update({ where: { id: user.id }, data: { kioskPinFailures: 0 } });
+
+    if (!verifyPin(pin, kioskPinHash)) {
+      const failures = (await prisma.user.findUnique({ where: { id: user.id }, select: { kioskPinFailures: true } }))?.kioskPinFailures ?? 0;
+      if (failures < PIN_MAX_FAILURES) return { result: "wrongPin", user };
+      await lockPin(user.id, now, notLocked);
+      return { result: "pinLocked", user };
+    }
+    await prisma.user.update({ where: { id: user.id }, data: { kioskPinFailures: 0 } });
   }
 
   // Every tap counts; a session that ends too soon is handled like any clock-out (OVERHOURS_TIMELOG_MIN_DURATION_SEC).
@@ -84,6 +90,14 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
     if (error instanceof NotClockedInError) return { result: "clockedOut", user };
     throw error;
   }
+}
+
+/** Locks the user's PIN for `PIN_LOCK_MS` and starts their tries again, unless it is locked already. */
+async function lockPin(userId: string, now: Date, notLocked: Prisma.UserWhereInput) {
+  await prisma.user.updateMany({
+    where: { id: userId, kioskPinFailures: { gte: PIN_MAX_FAILURES }, ...notLocked },
+    data: { kioskPinFailures: 0, kioskPinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) },
+  });
 }
 
 export type BindRequestDTO = { uid: string };
