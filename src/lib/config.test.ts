@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getAutoLockConfig, validateConfig } from "./config";
+import { getAutoLockConfig, getLeaderboardInactiveDays, validateConfig } from "./config";
 
 const originalEnv = { TZ: process.env.TZ, AUTO_LOCK_TIME: process.env.AUTO_LOCK_TIME };
 
@@ -68,5 +68,22 @@ describe("getAutoLockConfig", () => {
     process.env.TZ = "Asia/Taipei";
     process.env.AUTO_LOCK_TIME = "7:05";
     expect(getAutoLockConfig()).toEqual({ hour: 7, minute: 5, timeZone: "Asia/Taipei" });
+  });
+});
+
+describe("LEADERBOARD_INACTIVE_DAYS", () => {
+  it("is off when unset or empty", () => {
+    expect(getLeaderboardInactiveDays({})).toBeNull();
+    expect(getLeaderboardInactiveDays({ LEADERBOARD_INACTIVE_DAYS: " " })).toBeNull();
+    expect(validateConfig({}).summary).toContain("LEADERBOARD_INACTIVE_DAYS=off");
+  });
+
+  it("reads a whole number of days", () => {
+    expect(getLeaderboardInactiveDays({ LEADERBOARD_INACTIVE_DAYS: "90" })).toBe(90);
+    expect(validateConfig({ LEADERBOARD_INACTIVE_DAYS: "90" }).errors).toEqual([]);
+  });
+
+  it.each(["0", "-5", "1.5", "abc", "30d"])("rejects %s", (value) => {
+    expect(validateConfig({ LEADERBOARD_INACTIVE_DAYS: value }).errors).toHaveLength(1);
   });
 });

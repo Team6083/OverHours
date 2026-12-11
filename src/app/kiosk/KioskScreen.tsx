@@ -1,0 +1,339 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { IconType } from "react-icons";
+
+import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
+import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
+
+import { BIND_MS } from "@/lib/cards";
+import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import KioskQr from "./KioskQr";
+import ManualCode from "./ManualCode";
+import PinPad from "./PinPad";
+
+const RESULT_MS = 5000;
+const NO_PIN_MS = 15000;
+const POLL_MS = 4000;
+
+type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
+type Pending = { card: string; code: string; url: string; since: number };
+const MAX_PENDING = 3;
+type Source = "nfc" | "keyboard";
+/** A card from a keyboard-style reader whose user still has to enter their PIN. */
+type AskPin = { raw: string; name: string; error?: string; attempt: number };
+
+const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }> = {
+  clockedIn: { palette: "green", icon: LuLogIn },
+  clockedOut: { palette: "blue", icon: LuLogOut },
+  locked: { palette: "orange", icon: LuCircleAlert },
+  tooShort: { palette: "orange", icon: LuTimer },
+  pinRequired: { palette: "orange", icon: LuCircleAlert },
+  noPin: { palette: "orange", icon: LuCircleAlert },
+  wrongPin: { palette: "red", icon: LuCircleAlert },
+  pinLocked: { palette: "red", icon: LuCircleAlert },
+  invalid: { palette: "red", icon: LuCircleAlert },
+  forbidden: { palette: "red", icon: LuCircleAlert },
+  failed: { palette: "red", icon: LuCircleAlert },
+  noWebNfc: { palette: "orange", icon: LuSmartphoneNfc },
+};
+
+let audio: AudioContext | undefined;
+
+/** Each result its own tune, so someone not looking at the screen can tell them apart. Anything else: two low beeps. */
+const TONES: Partial<Record<KioskTap["result"], number[]>> = {
+  clockedIn: [880],
+  clockedOut: [880, 660],
+  unbound: [660, 880, 1100],
+  pinRequired: [660],
+};
+
+/**
+ * Plays the result's tune. Reuses one AudioContext: each new one opens another audio output on Android, which can
+ * blank the screen for a moment, and Chrome caps how many may exist.
+ */
+function beep(result?: KioskTap["result"]) {
+  try {
+    audio ??= new AudioContext();
+    const context = audio;
+    if (context.state === "suspended") void context.resume();
+    const tones = (result && TONES[result]) ?? [330, 330];
+    tones.forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = frequency;
+      gain.gain.value = 0.15;
+      oscillator.connect(gain).connect(context.destination);
+      const start = context.currentTime + index * 0.2;
+      oscillator.start(start);
+      oscillator.stop(start + 0.12);
+    });
+  } catch {
+    // No audio on this device; the screen still shows the result.
+  }
+}
+
+type NdefReader = {
+  scan: (options?: { signal?: AbortSignal }) => Promise<void>;
+  onreading: ((event: { serialNumber: string }) => void) | null;
+};
+
+const noSubscribe = () => () => { };
+/** Web NFC is only in Android Chrome; false while rendering on the server. */
+const useHasWebNfc = () => useSyncExternalStore(noSubscribe, () => "NDEFReader" in window, () => false);
+
+const onFullscreenChange = (callback: () => void) => {
+  document.addEventListener("fullscreenchange", callback);
+  return () => document.removeEventListener("fullscreenchange", callback);
+};
+/** Whether the page could go full screen now (supported, and not already). */
+const useCanGoFullscreen = () =>
+  useSyncExternalStore(onFullscreenChange, () => document.fullscreenEnabled && !document.fullscreenElement, () => false);
+
+/**
+ * The card reader screen. A USB reader that types the UID followed by Enter works as is; on Android Chrome with NFC,
+ * the "Use this device's NFC" button reads cards with Web NFC instead. Use one kind of reader: the two may report the
+ * same card differently. Anyone could type a number into a keyboard-style reader, so its cards also need the user's PIN.
+ */
+export default function KioskScreen() {
+  const t = useTranslations("Kiosk");
+  const router = useRouter();
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 1000 });
+
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [linked, setLinked] = useState<string | null>(null);
+  const [askPin, setAskPin] = useState<AskPin | null>(null);
+  const [busy, setBusy] = useState(false);
+  // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
+  const busyRef = useRef(false);
+  const hasWebNfc = useHasWebNfc();
+  const canGoFullscreen = useCanGoFullscreen();
+  const [nfcOn, setNfcOn] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const nfcScan = useRef<AbortController>(undefined);
+
+  const show = (next: Shown, ms = RESULT_MS) => {
+    setShown(next);
+    clearTimeout(resultTimer.current);
+    resultTimer.current = setTimeout(() => setShown(null), ms);
+  };
+
+  const submit = async (raw: string, source: Source, pin: string | null = null) => {
+    if (!raw.trim() || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      const tap = await kioskTap(raw, source, pin);
+      // This device was revoked or expired: show the pairing screen again.
+      if (tap.result === "forbidden") router.refresh();
+
+      beep(tap.result);
+      if (tap.result === "pinRequired" || tap.result === "wrongPin") {
+        setAskPin(current => ({
+          raw,
+          name: tap.name,
+          error: tap.result === "wrongPin" ? t("pin.wrong") : undefined,
+          attempt: (current?.attempt ?? 0) + 1,
+        }));
+        setShown(null);
+      } else if (tap.result === "unbound") {
+        setAskPin(null);
+        // Newest first; the same card tapped again replaces its own code, just as the server did.
+        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, since: Date.now() };
+        setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
+        setLinked(null);
+        setShown(null);
+      } else if (tap.result === "noPin") {
+        setAskPin(null);
+        show(tap, NO_PIN_MS);
+      } else {
+        setAskPin(null);
+        show(tap);
+      }
+    } catch {
+      beep();
+      show({ result: "failed" });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  const cancelPin = useCallback(() => setAskPin(null), []);
+
+  // The page under the full-screen kiosk would still scroll and show a scrollbar at the side.
+  useEffect(() => {
+    const root = document.documentElement;
+    const before = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => { root.style.overflow = before; };
+  }, []);
+
+  // Keep the hidden input focused so a keyboard-style reader always types into it.
+  useEffect(() => {
+    const focus = () => input.current?.focus();
+    focus();
+    const timer = setInterval(focus, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Drop a QR code once someone has linked the card with it, or once it has expired.
+  useEffect(() => {
+    if (!pending.length) return;
+    const timer = setInterval(async () => {
+      const gone = await Promise.all(pending.map(async p =>
+        Date.now() - p.since > BIND_MS ? "expired" : (await kioskBindCodeActive(p.code)) ? null : "linked"));
+      if (!gone.some(Boolean)) return;
+      const linkedNow = pending.find((_, i) => gone[i] === "linked");
+      if (linkedNow) setLinked(linkedNow.card);
+      setPending(list => list.filter(p => !pending.some((q, i) => gone[i] && q.code === p.code)));
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [pending]);
+
+  useEffect(() => {
+    if (!linked) return;
+    const timer = setTimeout(() => setLinked(null), RESULT_MS);
+    return () => clearTimeout(timer);
+  }, [linked]);
+
+  const submitRef = useRef(submit);
+  useEffect(() => { submitRef.current = submit; });
+
+  /** Starts (or restarts) Web NFC. The first start needs a tap on the button, for the permission prompt. */
+  const startNfc = useCallback(async (quiet = false) => {
+    nfcScan.current?.abort();
+    const controller = new AbortController();
+    nfcScan.current = controller;
+    try {
+      const Reader = (window as unknown as { NDEFReader: new () => NdefReader }).NDEFReader;
+      const reader = new Reader();
+      reader.onreading = event => { void submitRef.current(event.serialNumber, "nfc"); };
+      await reader.scan({ signal: controller.signal });
+      setNfcOn(true);
+    } catch {
+      if (controller.signal.aborted) return;
+      setNfcOn(false);
+      if (!quiet) show({ result: "failed" });
+    }
+  }, []);
+
+  // Android stops reading NFC while the page is in the background, so read again once it is back in front.
+  useEffect(() => {
+    if (!nfcOn) return;
+    const onVisible = () => { if (document.visibilityState === "visible") void startNfc(true); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [nfcOn, startNfc]);
+
+  useEffect(() => () => nfcScan.current?.abort(), []);
+
+  // Once NFC is allowed on this tablet, read cards without waiting for the button.
+  useEffect(() => {
+    if (!hasWebNfc) return;
+    navigator.permissions?.query({ name: "nfc" as PermissionName })
+      .then(status => { if (status.state === "granted") void startNfc(true); })
+      .catch(() => { });
+  }, [hasWebNfc, startNfc]);
+
+  const style = shown ? RESULT_STYLE[shown.result] : null;
+  const ResultIcon = style?.icon;
+
+  return (
+    <Box position="fixed" inset={0} zIndex="overlay" bg="bg" overflow="hidden" onClick={() => input.current?.focus()}>
+      <input
+        ref={input}
+        aria-label={t("readerInput")}
+        autoComplete="off"
+        inputMode="none"
+        style={{ position: "absolute", opacity: 0, width: 1, height: 1 }}
+        onKeyDown={event => {
+          if (event.key !== "Enter") return;
+          const value = event.currentTarget.value;
+          event.currentTarget.value = "";
+          void submit(value, "keyboard");
+        }}
+      />
+
+      <Flex h="full" direction={{ base: "column", lg: "row" }}>
+        {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
+        <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
+          <Stack align="center" textAlign="center" gap={6} maxW="xl">
+            {askPin ? (
+              <PinPad
+                key={askPin.attempt}
+                name={askPin.name}
+                error={askPin.error}
+                busy={busy}
+                onSubmit={pin => void submit(askPin.raw, "keyboard", pin)}
+                onCard={raw => void submit(raw, "keyboard")}
+                onCancel={cancelPin}
+              />
+            ) : shown && ResultIcon ? (<>
+              <Box color={`${style!.palette}.fg`}><ResultIcon size={96} /></Box>
+              {"name" in shown && <Heading size={{ base: "3xl", md: "5xl" }}>{shown.name}</Heading>}
+              <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
+                {t(`results.${shown.result}`)}
+              </Text>
+              {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
+            </>) : (<>
+              <Box color="fg.muted"><LuNfc size={96} /></Box>
+              <Heading size={{ base: "3xl", md: "5xl" }}>{t("prompt")}</Heading>
+              <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
+                {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </Text>
+              {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
+            </>)}
+          </Stack>
+        </Center>
+
+        {pending.length > 0 && (
+          <Stack
+            w={{ base: "full", lg: "sm" }}
+            maxH={{ base: "60%", lg: "none" }}
+            flexShrink={0}
+            p={4}
+            pb={16}
+            gap={4}
+            justify="safe center"
+            overflowY="auto"
+            borderTopWidth={{ base: "1px", lg: 0 }}
+            borderLeftWidth={{ base: 0, lg: "1px" }}
+            bg="bg.subtle"
+          >
+            {pending.map(p => (
+              <Stack key={p.code} align="center" textAlign="center" gap={2}>
+                <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
+                <KioskQr value={p.url} w={{ base: "56", lg: "64" }} />
+                <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
+                <ManualCode code={p.code} url={p.url} />
+              </Stack>
+            ))}
+          </Stack>
+        )}
+      </Flex>
+
+      {nfcOn ? (
+        <Badge position="absolute" bottom={4} left={4} size="lg" colorPalette="green" variant="subtle">
+          <LuSmartphoneNfc />{t("nfcReading")}
+        </Badge>
+      ) : (
+        <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
+          onClick={() => { if (hasWebNfc) return void startNfc(); setAskPin(null); show({ result: "noWebNfc" }); }}>
+          <LuSmartphoneNfc />{t("useDeviceNfc")}
+        </Button>
+      )}
+      {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
+      {canGoFullscreen && (
+        <Button position="absolute" bottom={4} right={4} size="sm" variant="outline"
+          onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}>
+          <LuMaximize />{t("fullscreen")}
+        </Button>
+      )}
+    </Box>
+  );
+}

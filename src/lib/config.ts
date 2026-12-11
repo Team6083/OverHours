@@ -26,6 +26,18 @@ export function getOidcAudience(env: Record<string, string | undefined> = proces
   return env.OIDC_AUDIENCE || env.AUTH_KEYCLOAK_ID || undefined;
 }
 
+const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
+
+/**
+ * How many days without a clock-in make a user drop off the all-time leaderboard
+ * (`LEADERBOARD_INACTIVE_DAYS`). Returns null (nobody is hidden) when unset; a malformed value is rejected at
+ * startup by `validateConfig`.
+ */
+export function getLeaderboardInactiveDays(env: Record<string, string | undefined> = process.env): number | null {
+  const value = env.LEADERBOARD_INACTIVE_DAYS?.trim() ?? "";
+  return POSITIVE_INTEGER_PATTERN.test(value) ? parseInt(value, 10) : null;
+}
+
 export type AutoLockConfig = {
   hour: number;
   minute: number;
@@ -65,6 +77,11 @@ export function validateConfig(env: Record<string, string | undefined> = process
     errors.push(`AUTO_LOCK_TIME "${autoLockTime}" is not a time of day (expected HH:mm, e.g. 23:00)`);
   }
 
+  const inactiveDays = env.LEADERBOARD_INACTIVE_DAYS?.trim();
+  if (inactiveDays && !POSITIVE_INTEGER_PATTERN.test(inactiveDays)) {
+    errors.push(`LEADERBOARD_INACTIVE_DAYS "${inactiveDays}" is not a whole number of days (expected e.g. 90)`);
+  }
+
   // CRON_SECRET exists so the scheduler holds nothing that can change data; the same value as
   // ADMIN_API_KEY would hand it the full Admin API again.
   const cronSecret = env.CRON_SECRET;
@@ -81,7 +98,7 @@ export function validateConfig(env: Record<string, string | undefined> = process
   }
 
   const timeZone = tz || getTimeZone();
-  const summary = `config: TZ=${timeZone}${tz ? "" : " (unset)"} AUTO_LOCK_TIME=${autoLockTime || "off"}`;
+  const summary = `config: TZ=${timeZone}${tz ? "" : " (unset)"} AUTO_LOCK_TIME=${autoLockTime || "off"} LEADERBOARD_INACTIVE_DAYS=${inactiveDays || "off"}`;
 
   return { errors, warnings, summary };
 }

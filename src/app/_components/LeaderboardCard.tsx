@@ -27,11 +27,11 @@ export default function LeaderboardCard(props: {
   const [loading, setLoading] = useState(false);
   const [selectedRange, setSelectedRange] = useState<{ startDate: Date; endDate: Date } | null>(null);
 
-  const handleStatRangeSelect = async (startDate: Date, endDate: Date) => {
+  const handleStatRangeSelect = async (startDate: Date, endDate: Date, statRange?: StatRangeDTO) => {
     setSelectedRange({ startDate, endDate });
     setLoading(true);
     try {
-      const newRankings = await getLeaderboardRankings({ startDate, endDate });
+      const newRankings = await getLeaderboardRankings({ statRangeId: statRange?.id });
       setRankings(newRankings);
     } finally {
       setLoading(false);

@@ -1,5 +1,4 @@
 import "server-only";
-import { cache } from "react";
 
 import { auth, Role } from "@/auth";
 import { Prisma, TimeLog } from "@/generated/prisma";
@@ -218,12 +217,6 @@ export async function getAllUsersTotalTimeSec(opts?: {
   return {};
 }
 
-/** Ids of the all-time top three by total time, worked out once per request however many callers ask. */
-export const getTopUserIds = cache(async (): Promise<string[]> => {
-  const totals = await getAllUsersTotalTimeSec();
-  return Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id]) => id);
-});
-
 export async function getUserLastLogDTO(userId: string): Promise<TimeLogDTO | null> {
   const session = await auth();
   if (session?.user.id !== userId && session?.user.role !== Role.ADMIN) {
@@ -295,6 +288,11 @@ export async function clockIn(userId: string): Promise<TimeLogDTO> {
     throw new Error("Unauthorized");
   }
 
+  return clockInUser(userId);
+}
+
+/** Clock-in without a session check, for callers that authorized the request another way (a card reader's token). */
+export async function clockInUser(userId: string): Promise<TimeLogDTO> {
   const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({ data: { userId, status: "CurrentlyIn", inTime: new Date() } }));
   return prismaTimeLogToDTO(newTimeLog);
 }
@@ -366,6 +364,11 @@ export async function clockOut(userId: string, notes?: string): Promise<TimeLogD
     throw new Error("Unauthorized");
   }
 
+  return clockOutUser(userId, notes);
+}
+
+/** Clock-out without a session check, for callers that authorized the request another way (a card reader's token). */
+export async function clockOutUser(userId: string, notes?: string): Promise<TimeLogDTO> {
   // Find the currently in time log
   const existingTimeLog = await prisma.timeLog.findFirst({
     where: {

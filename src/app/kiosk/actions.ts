@@ -1,0 +1,60 @@
+"use server";
+import { headers } from "next/headers";
+
+import { maskUid, normalizeUid } from "@/lib/cards";
+import { isCurrentBindCode, tapCard } from "@/lib/data/card-dto";
+import { isKioskRequest, pairingState, startPairing } from "@/lib/data/kiosk-dto";
+
+export type KioskTap =
+  | { result: "clockedIn" | "clockedOut" | "locked" | "tooShort" | "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; name: string }
+  | { result: "unbound"; card: string; code: string; bindUrl: string }
+  | { result: "invalid" | "forbidden" | "failed" };
+
+async function publicOrigin(): Promise<string> {
+  const configured = process.env.AUTH_URL?.replace(/\/+$/, "");
+  if (configured) return configured;
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
+  return `${h.get("x-forwarded-proto") ?? "http"}://${host}`;
+}
+
+/**
+ * A card read on the /kiosk page, by an account that may tap cards or an approved device. A card from a keyboard-style
+ * reader (`source: "keyboard"`) also needs its user's PIN: `pin` is null until they entered it.
+ */
+export async function kioskTap(raw: string, source: "nfc" | "keyboard" = "keyboard", pin: string | null = null): Promise<KioskTap> {
+  if (!(await isKioskRequest())) return { result: "forbidden" };
+
+  const uid = normalizeUid(raw);
+  if (!uid) return { result: "invalid" };
+
+  try {
+    const tap = await tapCard(uid, new Date(), source === "keyboard" ? pin : undefined);
+    if (tap.result === "unbound") {
+      return { result: "unbound", card: maskUid(uid), code: tap.code, bindUrl: `${await publicOrigin()}/cards/bind?code=${tap.code}` };
+    }
+    return { result: tap.result, name: tap.user.name };
+  } catch (error) {
+    console.error("Kiosk tap failed", error);
+    return { result: "failed" };
+  }
+}
+
+/** Whether the QR code on the kiosk can still be used; it can't once someone linked the card with it. */
+export async function kioskBindCodeActive(code: string): Promise<boolean> {
+  try {
+    return await isCurrentBindCode(code);
+  } catch {
+    return false;
+  }
+}
+
+/** Starts pairing this device as a kiosk; returns the code, and the link for the QR code an admin scans. */
+export async function kioskStartPairing(): Promise<{ code: string; url: string }> {
+  const code = await startPairing();
+  return { code, url: `${await publicOrigin()}/kiosk/approve?code=${code}` };
+}
+
+export async function kioskPairingState() {
+  return pairingState();
+}
