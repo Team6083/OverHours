@@ -14,7 +14,7 @@ import { LuCalendarSync, LuCheck, LuCheckCheck, LuCopy, LuSave, LuUsers, LuWandS
 import {
     addDays, applyPattern, ATTENDANCE_STATUSES, AttendanceStatus, copyFromWeekBefore, DayStatus, shortDate, STATUS_PALETTE, weekdayOf, weekStartOf,
 } from "@/lib/attendance";
-import { BoardDay } from "@/lib/data/attendance-dto";
+import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
 import { boardGroups, MonthOverviewButton, NameGroup, UserListDialog } from "./AttendanceParts";
 
@@ -63,12 +63,14 @@ export default function AttendanceView(props: {
   weekStart: string;
   today: string;
   board: BoardDay[];
+  /** Everyone, for Find a member. */
+  members: BoardUser[];
   mine: Record<string, AttendanceStatus>;
   pattern: Partial<Record<number, AttendanceStatus>>;
   /** The day to show first, when it is in this week (picked on the month overview). */
   day?: string;
 }) {
-  const { weekStart, today, board, mine } = props;
+  const { weekStart, today, board, members, mine } = props;
   const t = useTranslations("Attendance");
   const format = useFormatter();
 
@@ -150,8 +152,6 @@ export default function AttendanceView(props: {
   };
 
   const selectedDay = board.find(day => day.date === selected) ?? board[0];
-  const weekUsers = [...new Map(board.flatMap(day => ATTENDANCE_STATUSES.flatMap(status => day[status])).map(user => [user.id, user])).values()]
-    .sort((a, b) => a.name.localeCompare(b.name));
   const dirty = board.some(({ date }) => entries[date] !== mine[date]);
   const editableDates = board.map(day => day.date).filter(date => date >= today);
   const statusOf = (date: string): DayStatus => entries[date] ?? "NOT_FILLED";
@@ -261,7 +261,7 @@ export default function AttendanceView(props: {
           today={today}
           onClose={() => setDetails(null)}
           groups={details === "week"
-            ? [{ key: "everyone", palette: "blue", users: weekUsers }]
+            ? [{ key: "everyone", palette: "blue", users: members }]
             : boardGroups(selectedDay)}
           monthPick={details === "week" ? undefined : {
             date: selectedDay.date,
