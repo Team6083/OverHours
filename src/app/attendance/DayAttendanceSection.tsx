@@ -87,11 +87,11 @@ export default function DayAttendanceSection() {
         title={<Link href="/attendance">{t("title")}</Link>}
         end={
           <HStack gap={1}>
-            <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <Text fontWeight="medium" whiteSpace="nowrap" minW="6.5em" textAlign="center">{dayLabel(date)}</Text>
-            <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
+            <Text fontWeight="medium" whiteSpace="nowrap" minW="4.7em" textAlign="center">{dayLabel(date)}</Text>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
               <LuChevronRight />
             </IconButton>
             <TodayButton isToday={date === today} onClick={() => goTo(today)} />

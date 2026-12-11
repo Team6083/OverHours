@@ -497,12 +497,12 @@ function DialogContent(props: {
       <Dialog.Header pe={12}>
         {navigating ? (
           <HStack gap={1} w="full">
-            <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
               <LuChevronLeft />
             </IconButton>
             {/* A fixed width, so the arrows stay put from day to day. */}
-            <Dialog.Title whiteSpace="nowrap" minW="5.5em" textAlign="center">{title}</Dialog.Title>
-            <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
+            <Dialog.Title whiteSpace="nowrap" minW="4.7em" textAlign="center">{title}</Dialog.Title>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
             </IconButton>
             <TodayButton isToday={dayNav.date === today} onClick={() => dayNav.goTo(today)} />
