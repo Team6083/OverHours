@@ -22,11 +22,11 @@ export default function LeaderboardTabPanel(props: {
   const [loading, setLoading] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
-  const handleStatRangeSelect = async (startDate: Date, endDate: Date) => {
+  const handleStatRangeSelect = async (startDate: Date, endDate: Date, statRange?: StatRangeDTO) => {
     setPopoverOpen(false);
     setLoading(true);
     try {
-      const newRankings = await getLeaderboardRankings({ startDate, endDate });
+      const newRankings = await getLeaderboardRankings({ statRangeId: statRange?.id });
       setRankings(newRankings);
     } finally {
       setLoading(false);

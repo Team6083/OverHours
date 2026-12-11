@@ -13,7 +13,7 @@ import { auth, Role, signIn, signOutAndEndKeycloakSession } from "@/auth";
 import { TablePreferenceProvider } from "@/components/common/TablePreference";
 import { TopRanksProvider } from "@/components/ranking/TopRanks";
 import { getOrgName } from "@/lib/config";
-import { getTopUserIds } from "@/lib/data/timelog-dto";
+import { getTopUserIds } from "@/lib/data/leaderboard-dto";
 import { NEW_TABLES_COOKIE } from "@/lib/table-preference";
 import AppFrame from "./_components/AppFrame";
 import { Providers } from "./providers";

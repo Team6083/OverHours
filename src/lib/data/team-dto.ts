@@ -311,6 +311,7 @@ export async function deleteTeam(id: string) {
     const rules = await tx.reminderRule.findMany({ where: { teamId: id }, select: { id: true } });
     await tx.reminderDelivery.deleteMany({ where: { ruleId: { in: rules.map(rule => rule.id) } } });
     await tx.reminderRule.deleteMany({ where: { teamId: id } });
+    await tx.statRange.updateMany({ where: { teamId: id }, data: { teamId: null } });
     await tx.team.delete({ where: { id } });
   });
 }
