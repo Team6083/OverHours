@@ -1,15 +1,17 @@
 import "server-only";
 import { auth, Role } from "@/auth";
 import { Prisma, Team } from "@/generated/prisma";
+import { SUPPORTED_LOCALES } from "@/i18n/locales";
 import { objectIdSchema } from "../objectid";
 import prisma from "../prisma";
+import { LocalizedNames, parseLocalizedNames } from "../team-names";
 import { parseAutoJoinRoles } from "../team-roles";
 import { getTeamDescendants, wouldCreateCycle } from "../team-tree";
 
 export type TeamDTO = {
   id: string;
   name: string;
-  nameEn?: string;
+  localizedNames: LocalizedNames;
   parentTeamId?: string;
   // Distinct users in this team or any of its sub-teams, like the member list
   memberCount: number;
@@ -125,7 +127,7 @@ export function prismaTeamToDTO(team: Team, memberCount: number): TeamDTO {
   return {
     id: team.id,
     name: team.name,
-    nameEn: team.nameEn ?? undefined,
+    localizedNames: parseLocalizedNames(team.localizedNames),
     parentTeamId: team.parentTeamId ?? undefined,
     memberCount,
     autoJoinRoles: team.autoJoinRoles,
@@ -181,7 +183,7 @@ export async function getAllTeamDTOs(): Promise<TeamDTO[]> {
 }
 
 /** The teams a user is directly in, by name. */
-export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string; nameEn: string | null }[] | undefined> {
+export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string; localizedNames: LocalizedNames }[] | undefined> {
   const session = await auth();
   if (!session || (session.user.id !== userId && session.user.role !== Role.ADMIN)) {
     return undefined;
@@ -189,10 +191,10 @@ export async function getTeamsForUser(userId: string): Promise<{ id: string; nam
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { teams: { select: { id: true, name: true, nameEn: true }, orderBy: { name: "asc" } } },
+    select: { teams: { select: { id: true, name: true, localizedNames: true }, orderBy: { name: "asc" } } },
   });
 
-  return user?.teams;
+  return user?.teams.map(team => ({ ...team, localizedNames: parseLocalizedNames(team.localizedNames) }));
 }
 
 /**
@@ -244,7 +246,13 @@ export async function createTeam(name: string, parentTeamId?: string): Promise<T
 
 export async function updateTeam(
   id: string,
-  data: { name?: string; nameEn?: string | null; parentTeamId?: string | null; autoJoinRoles?: string | string[] },
+  data: {
+    name?: string;
+    // One locale's name; empty removes it, so the team shows its main name in that locale.
+    localizedName?: { locale: string; name: string };
+    parentTeamId?: string | null;
+    autoJoinRoles?: string | string[];
+  },
 ): Promise<TeamDTO> {
   await requireAdmin();
   assertValidId(id);
@@ -256,6 +264,10 @@ export async function updateTeam(
     } catch (error) {
       throw new TeamError((error as Error).message);
     }
+  }
+
+  if (data.localizedName && !SUPPORTED_LOCALES.includes(data.localizedName.locale)) {
+    throw new TeamError("Unsupported language.");
   }
 
   const team = await changeTeamTree(async (tx) => {
@@ -273,12 +285,20 @@ export async function updateTeam(
       }
     }
 
+    // Read inside the transaction, so names set at the same time for other locales are kept.
+    let localizedNames: LocalizedNames | undefined;
+    if (data.localizedName) {
+      const current = await tx.team.findUnique({ where: { id }, select: { localizedNames: true } });
+      const { locale, name } = data.localizedName;
+      localizedNames = { ...parseLocalizedNames(current?.localizedNames), [locale]: name.trim() || undefined };
+      localizedNames = parseLocalizedNames(localizedNames);
+    }
+
     return tx.team.update({
       where: { id },
       data: {
         name: data.name === undefined ? undefined : normalizeName(data.name),
-        // Empty clears it, so the team shows its main name in English too.
-        nameEn: data.nameEn === undefined ? undefined : data.nameEn?.trim() || null,
+        localizedNames,
         parentTeamId: data.parentTeamId,
         autoJoinRoles,
       },

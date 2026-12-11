@@ -12,12 +12,13 @@ import { InfoTip, MemberAvatar, toaster, useAppOutdated } from "@team6083/ui";
 import { LuCheck, LuPencilLine, LuTrash2, LuUserMinus, LuUserPlus, LuX } from "react-icons/lu";
 
 import UserCombobox from "@/components/user/UserCombobox";
+import { LANGUAGES } from "@/i18n/locales";
 import type { TeamDTO, TeamMemberDTO } from "@/lib/data/team-dto";
 import type { TeamReminderDTO } from "@/lib/data/team-reminder-dto";
 import { parseAutoJoinRoles } from "@/lib/team-roles";
 import { getTeamAncestors, wouldCreateCycle } from "@/lib/team-tree";
 import ReminderForm from "./ReminderForm";
-import { addTeamMembersAction, deleteTeamAction, moveTeamAction, removeTeamMemberAction, renameTeamAction, renameTeamEnAction,
+import { addTeamMembersAction, deleteTeamAction, moveTeamAction, removeTeamMemberAction, renameTeamAction, renameTeamLocaleAction,
     setAutoJoinRolesAction, setTeamReminderWebhookAction,
     type TeamActionResult,
 } from "../actions";
@@ -43,6 +44,59 @@ function useTeamAction() {
   return { pending, outdated, run };
 }
 
+/** The team's name in one language; empty shows its main name there. */
+function LocalizedNameItem(props: {
+  team: TeamDTO;
+  language: { value: string; label: string };
+  disabled: boolean;
+  run: ReturnType<typeof useTeamAction>["run"];
+}) {
+  const { team, language, disabled, run } = props;
+  const saved = team.localizedNames[language.value] ?? "";
+
+  // Controlled like Name, so a rejected change shows the saved name again
+  const [value, setValue] = useState(saved);
+  const [shown, setShown] = useState(saved);
+  if (shown !== saved) {
+    setShown(saved);
+    setValue(saved);
+  }
+
+  return (
+    <DataList.Item>
+      <DataList.ItemLabel>Name ({language.label})</DataList.ItemLabel>
+      <DataList.ItemValue>
+        <Editable.Root
+          size="sm"
+          value={value}
+          placeholder="Same as Name"
+          disabled={disabled}
+          onValueChange={(e) => setValue(e.value)}
+          onValueCommit={(e) => run(
+            () => renameTeamLocaleAction(team.id, language.value, e.value),
+            () => setValue(e.value.trim()),
+            () => setValue(saved),
+          )}
+        >
+          <Editable.Preview />
+          <Editable.Input />
+          <Editable.Control>
+            <Editable.EditTrigger asChild>
+              <IconButton variant="ghost" size="xs" aria-label={`Edit name in ${language.label}`}><LuPencilLine /></IconButton>
+            </Editable.EditTrigger>
+            <Editable.CancelTrigger asChild>
+              <IconButton variant="outline" size="xs" aria-label="Cancel"><LuX /></IconButton>
+            </Editable.CancelTrigger>
+            <Editable.SubmitTrigger asChild>
+              <IconButton variant="outline" size="xs" aria-label="Save"><LuCheck /></IconButton>
+            </Editable.SubmitTrigger>
+          </Editable.Control>
+        </Editable.Root>
+      </DataList.ItemValue>
+    </DataList.Item>
+  );
+}
+
 function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
   const { team, teams } = props;
   const { pending, outdated, run } = useTeamAction();
@@ -53,13 +107,6 @@ function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
   if (savedName !== team.name) {
     setSavedName(team.name);
     setName(team.name);
-  }
-
-  const [nameEn, setNameEn] = useState(team.nameEn ?? "");
-  const [savedNameEn, setSavedNameEn] = useState(team.nameEn);
-  if (savedNameEn !== team.nameEn) {
-    setSavedNameEn(team.nameEn);
-    setNameEn(team.nameEn ?? "");
   }
 
   // Controlled for the same reason: a rejected role list shows the saved list again
@@ -111,37 +158,9 @@ function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
         </DataList.ItemValue>
       </DataList.Item>
 
-      <DataList.Item>
-        <DataList.ItemLabel>English name</DataList.ItemLabel>
-        <DataList.ItemValue>
-          <Editable.Root
-            size="sm"
-            value={nameEn}
-            placeholder="Same as Name"
-            disabled={pending || outdated}
-            onValueChange={(e) => setNameEn(e.value)}
-            onValueCommit={(e) => run(
-              () => renameTeamEnAction(team.id, e.value),
-              () => setNameEn(e.value.trim()),
-              () => setNameEn(team.nameEn ?? ""),
-            )}
-          >
-            <Editable.Preview />
-            <Editable.Input />
-            <Editable.Control>
-              <Editable.EditTrigger asChild>
-                <IconButton variant="ghost" size="xs" aria-label="Edit English name"><LuPencilLine /></IconButton>
-              </Editable.EditTrigger>
-              <Editable.CancelTrigger asChild>
-                <IconButton variant="outline" size="xs" aria-label="Cancel"><LuX /></IconButton>
-              </Editable.CancelTrigger>
-              <Editable.SubmitTrigger asChild>
-                <IconButton variant="outline" size="xs" aria-label="Save"><LuCheck /></IconButton>
-              </Editable.SubmitTrigger>
-            </Editable.Control>
-          </Editable.Root>
-        </DataList.ItemValue>
-      </DataList.Item>
+      {LANGUAGES.map(language => (
+        <LocalizedNameItem key={language.value} team={team} language={language} disabled={pending || outdated} run={run} />
+      ))}
 
       <DataList.Item>
         <DataList.ItemLabel>Parent team</DataList.ItemLabel>

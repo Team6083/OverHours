@@ -17,6 +17,7 @@ import {
   adminClockOut, adminLockLog, deleteTimeLogs, getAllCurrentlyInTimelogDTOs, getAllUsersTotalTimeSec, getUserLastLogDTO, TimeLogDTO,
 } from "@/lib/data/timelog-dto";
 import { getAllUserAvatars, getAllUserDTOs, getAllUserNames, getUserDTO, UserDTO } from "@/lib/data/user-dto";
+import { teamDisplayName } from "@/lib/team-names";
 import { formatDuration } from "@/lib/util";
 import ClockInOutButton from "./_components/ClockInOutButton";
 import ClockStatus from "./_components/ClockStatus";
@@ -93,8 +94,7 @@ export default async function Home() {
         id: user.id,
         name: user.name,
         image: user.image || undefined,
-        // A team's English name when the site is in English and it has one.
-        teams: (userTeams ?? []).map(team => ({ id: team.id, name: locale.startsWith("en") && team.nameEn ? team.nameEn : team.name })),
+        teams: (userTeams ?? []).map(team => ({ id: team.id, name: teamDisplayName(team, locale) })),
 
         lastLog: userLastLog || undefined,
         totalTimeSec: allUsersTotalTimeSec[user.id] || 0,
