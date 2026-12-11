@@ -5,11 +5,11 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 
 import {
-    Badge, Button, ButtonGroup, Card, CloseButton, DataList, Dialog, Editable, Heading, HStack, IconButton,
+    Badge, Button, ButtonGroup, Card, CloseButton, DataList, Dialog, Editable, Field, Heading, HStack, IconButton,
     Input, NativeSelect, Portal, Stack, Table, Text,
 } from "@chakra-ui/react";
 import { InfoTip, MemberAvatar, toaster, useAppOutdated } from "@team6083/ui";
-import { LuCheck, LuPencilLine, LuTrash2, LuUserMinus, LuUserPlus, LuX } from "react-icons/lu";
+import { LuCheck, LuLanguages, LuPencilLine, LuTrash2, LuUserMinus, LuUserPlus, LuX } from "react-icons/lu";
 
 import UserCombobox from "@/components/user/UserCombobox";
 import { LANGUAGES } from "@/i18n/locales";
@@ -18,8 +18,8 @@ import type { TeamReminderDTO } from "@/lib/data/team-reminder-dto";
 import { parseAutoJoinRoles } from "@/lib/team-roles";
 import { getTeamAncestors, wouldCreateCycle } from "@/lib/team-tree";
 import ReminderForm from "./ReminderForm";
-import { addTeamMembersAction, deleteTeamAction, moveTeamAction, removeTeamMemberAction, renameTeamAction, renameTeamLocaleAction,
-    setAutoJoinRolesAction, setTeamReminderWebhookAction,
+import { addTeamMembersAction, deleteTeamAction, moveTeamAction, removeTeamMemberAction, renameTeamAction,
+    setAutoJoinRolesAction, setTeamLocalizedNamesAction, setTeamReminderWebhookAction,
     type TeamActionResult,
 } from "../actions";
 
@@ -44,56 +44,59 @@ function useTeamAction() {
   return { pending, outdated, run };
 }
 
-/** The team's name in one language; empty shows its main name there. */
-function LocalizedNameItem(props: {
-  team: TeamDTO;
-  language: { value: string; label: string };
-  disabled: boolean;
-  run: ReturnType<typeof useTeamAction>["run"];
-}) {
-  const { team, language, disabled, run } = props;
-  const saved = team.localizedNames[language.value] ?? "";
-
-  // Controlled like Name, so a rejected change shows the saved name again
-  const [value, setValue] = useState(saved);
-  const [shown, setShown] = useState(saved);
-  if (shown !== saved) {
-    setShown(saved);
-    setValue(saved);
-  }
+/** One button that edits the team's name in every language at once, so the page doesn't grow a row per language. */
+function TranslationsButton(props: { team: TeamDTO; disabled: boolean; run: ReturnType<typeof useTeamAction>["run"] }) {
+  const { team, disabled, run } = props;
+  const [open, setOpen] = useState(false);
+  const [names, setNames] = useState<Record<string, string>>({});
 
   return (
-    <DataList.Item>
-      <DataList.ItemLabel>Name ({language.label})</DataList.ItemLabel>
-      <DataList.ItemValue>
-        <Editable.Root
-          size="sm"
-          value={value}
-          placeholder="Same as Name"
-          disabled={disabled}
-          onValueChange={(e) => setValue(e.value)}
-          onValueCommit={(e) => run(
-            () => renameTeamLocaleAction(team.id, language.value, e.value),
-            () => setValue(e.value.trim()),
-            () => setValue(saved),
-          )}
-        >
-          <Editable.Preview />
-          <Editable.Input />
-          <Editable.Control>
-            <Editable.EditTrigger asChild>
-              <IconButton variant="ghost" size="xs" aria-label={`Edit name in ${language.label}`}><LuPencilLine /></IconButton>
-            </Editable.EditTrigger>
-            <Editable.CancelTrigger asChild>
-              <IconButton variant="outline" size="xs" aria-label="Cancel"><LuX /></IconButton>
-            </Editable.CancelTrigger>
-            <Editable.SubmitTrigger asChild>
-              <IconButton variant="outline" size="xs" aria-label="Save"><LuCheck /></IconButton>
-            </Editable.SubmitTrigger>
-          </Editable.Control>
-        </Editable.Root>
-      </DataList.ItemValue>
-    </DataList.Item>
+    <Dialog.Root open={open} onOpenChange={(e) => {
+      setOpen(e.open);
+      if (e.open) setNames(Object.fromEntries(LANGUAGES.map(language => [language.value, team.localizedNames[language.value] ?? ""])));
+    }}>
+      <Dialog.Trigger asChild>
+        <Button size="xs" variant="ghost" disabled={disabled}><LuLanguages /> Edit translations</Button>
+      </Dialog.Trigger>
+      <Portal>
+        <Dialog.Backdrop />
+        <Dialog.Positioner>
+          <Dialog.Content>
+            <Dialog.Header>
+              <Dialog.Title>Translations of &quot;{team.name}&quot;</Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body>
+              <Stack gap={4}>
+                <Text fontSize="sm" color="fg.muted">Leave a language empty to show the name above in it.</Text>
+                {LANGUAGES.map(language => (
+                  <Field.Root key={language.value}>
+                    <Field.Label>{language.label}</Field.Label>
+                    <Input
+                      value={names[language.value] ?? ""}
+                      placeholder={team.name}
+                      onChange={(e) => setNames(current => ({ ...current, [language.value]: e.target.value }))}
+                    />
+                  </Field.Root>
+                ))}
+              </Stack>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <ButtonGroup size="sm">
+                <Dialog.ActionTrigger asChild>
+                  <Button variant="outline">Cancel</Button>
+                </Dialog.ActionTrigger>
+                <Button disabled={disabled} onClick={() => run(() => setTeamLocalizedNamesAction(team.id, names), () => setOpen(false))}>
+                  Save
+                </Button>
+              </ButtonGroup>
+            </Dialog.Footer>
+            <Dialog.CloseTrigger asChild>
+              <CloseButton size="sm" />
+            </Dialog.CloseTrigger>
+          </Dialog.Content>
+        </Dialog.Positioner>
+      </Portal>
+    </Dialog.Root>
   );
 }
 
@@ -155,12 +158,14 @@ function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
               </Editable.SubmitTrigger>
             </Editable.Control>
           </Editable.Root>
+          <Stack gap={1} align="start">
+            {LANGUAGES.filter(language => team.localizedNames[language.value]).map(language => (
+              <Text key={language.value} fontSize="sm" color="fg.muted">{language.label}: {team.localizedNames[language.value]}</Text>
+            ))}
+            <TranslationsButton team={team} disabled={pending || outdated} run={run} />
+          </Stack>
         </DataList.ItemValue>
       </DataList.Item>
-
-      {LANGUAGES.map(language => (
-        <LocalizedNameItem key={language.value} team={team} language={language} disabled={pending || outdated} run={run} />
-      ))}
 
       <DataList.Item>
         <DataList.ItemLabel>Parent team</DataList.ItemLabel>

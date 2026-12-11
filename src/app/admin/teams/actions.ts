@@ -34,8 +34,8 @@ export async function renameTeamAction(id: string, name: string) {
   return run(async () => { await updateTeam(id, { name }); });
 }
 
-export async function renameTeamLocaleAction(id: string, locale: string, name: string) {
-  return run(async () => { await updateTeam(id, { localizedName: { locale, name } }); });
+export async function setTeamLocalizedNamesAction(id: string, names: Record<string, string>) {
+  return run(async () => { await updateTeam(id, { localizedNames: names }); });
 }
 
 export async function moveTeamAction(id: string, parentTeamId: string | null) {

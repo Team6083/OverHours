@@ -248,8 +248,8 @@ export async function updateTeam(
   id: string,
   data: {
     name?: string;
-    // One locale's name; empty removes it, so the team shows its main name in that locale.
-    localizedName?: { locale: string; name: string };
+    // The names per locale, replacing the saved ones; an empty name leaves that locale out, so it shows `name`.
+    localizedNames?: Record<string, string>;
     parentTeamId?: string | null;
     autoJoinRoles?: string | string[];
   },
@@ -266,7 +266,7 @@ export async function updateTeam(
     }
   }
 
-  if (data.localizedName && !SUPPORTED_LOCALES.includes(data.localizedName.locale)) {
+  if (data.localizedNames && Object.keys(data.localizedNames).some(locale => !SUPPORTED_LOCALES.includes(locale))) {
     throw new TeamError("Unsupported language.");
   }
 
@@ -285,20 +285,11 @@ export async function updateTeam(
       }
     }
 
-    // Read inside the transaction, so names set at the same time for other locales are kept.
-    let localizedNames: LocalizedNames | undefined;
-    if (data.localizedName) {
-      const current = await tx.team.findUnique({ where: { id }, select: { localizedNames: true } });
-      const { locale, name } = data.localizedName;
-      localizedNames = { ...parseLocalizedNames(current?.localizedNames), [locale]: name.trim() || undefined };
-      localizedNames = parseLocalizedNames(localizedNames);
-    }
-
     return tx.team.update({
       where: { id },
       data: {
         name: data.name === undefined ? undefined : normalizeName(data.name),
-        localizedNames,
+        localizedNames: data.localizedNames === undefined ? undefined : parseLocalizedNames(data.localizedNames),
         parentTeamId: data.parentTeamId,
         autoJoinRoles,
       },

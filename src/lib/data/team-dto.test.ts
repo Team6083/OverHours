@@ -98,21 +98,18 @@ describe("updateTeam", () => {
     expect(prismaMock.team.update).toHaveBeenCalledWith({ where: { id: A }, data: { name: "Renamed", parentTeamId: undefined } });
   });
 
-  it("saves a name per locale, keeps the others, and removes one when empty", async () => {
+  it("saves the names per locale together, trimmed, leaving out empty ones", async () => {
     teamsAre([{ ...team(A), localizedNames: { "zh-TW": "程式組" } }]);
 
-    await updateTeam(A, { localizedName: { locale: "en", name: " Programming " } });
+    await updateTeam(A, { localizedNames: { en: " Programming ", "zh-TW": "  " } });
     expect(prismaMock.team.update).toHaveBeenLastCalledWith({
-      where: { id: A }, data: expect.objectContaining({ localizedNames: { "zh-TW": "程式組", en: "Programming" } }),
+      where: { id: A }, data: expect.objectContaining({ localizedNames: { en: "Programming" } }),
     });
-
-    await updateTeam(A, { localizedName: { locale: "zh-TW", name: "  " } });
-    expect(prismaMock.team.update).toHaveBeenLastCalledWith({ where: { id: A }, data: expect.objectContaining({ localizedNames: {} }) });
   });
 
   it("refuses a locale the app doesn't support", async () => {
     teamsAre([team(A)]);
-    await expect(updateTeam(A, { localizedName: { locale: "fr", name: "Programmation" } })).rejects.toThrow(TeamError);
+    await expect(updateTeam(A, { localizedNames: { fr: "Programmation" } })).rejects.toThrow(TeamError);
   });
 
   it("saves the auto-join roles", async () => {
