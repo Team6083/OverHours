@@ -20,7 +20,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-vi.mock("./timelog-dto", () => ({ getAllUsersTotalTimeSec: async () => ({ x: 100, a: 50 }) }));
+vi.mock("./leaderboard-dto", () => ({ getLeaderboard: async () => [{ id: "x", name: "X", duration: 100 }, { id: "a", name: "A", duration: 50 }] }));
 vi.mock("../prisma", () => {
   const match = <T extends object>(row: T, where: Partial<T>) =>
     Object.entries(where).every(([key, value]) => row[key as keyof T] === value);

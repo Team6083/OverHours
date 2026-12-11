@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { auth, Role } from "@/auth";
 import prisma from "../prisma";
 import { shortCode } from "../short-code";
-import { getAllUsersTotalTimeSec } from "./timelog-dto";
+import { getLeaderboard } from "./leaderboard-dto";
 
 export const KIOSK_COOKIE = "overhours-kiosk";
 export const KIOSK_DEVICE_DAYS = 90;
@@ -174,7 +174,8 @@ let rankingCache: { at: number; ids: string[] } | undefined;
 /** User ids by all-time hours, most first; kept for a few minutes since every kiosk polls for it. */
 async function allTimeRanking(now: Date): Promise<string[]> {
   if (!rankingCache || now.getTime() - rankingCache.at > RANKING_MS) {
-    const ids = Object.entries(await getAllUsersTotalTimeSec()).sort((a, b) => b[1] - a[1]).map(([id]) => id);
+    // The home page's all-time leaderboard, so users hidden there as inactive get no rank here either.
+    const ids = (await getLeaderboard()).map(entry => entry.id);
     rankingCache = { at: now.getTime(), ids };
   }
   return rankingCache.ids;
