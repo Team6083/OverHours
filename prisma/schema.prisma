@@ -62,8 +62,8 @@ model Card {
   @@index([userId])
 }
 
-// The last card tapped before it was bound. The reader shows a link with `code`; whoever opens it signed in binds
-// the card. There is at most one: the next unbound tap replaces it, so only the code on the reader's screen works.
+// A card tapped before it was bound. The reader shows a link with `code`; whoever opens it signed in binds the card.
+// Each card has at most one: tapping the same card again replaces its code, and codes expire after a while.
 model CardBindRequest {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   createdAt DateTime @default(now())

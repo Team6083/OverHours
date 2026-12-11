@@ -7,11 +7,14 @@ import { LuDelete } from "react-icons/lu";
 
 const MAX_DIGITS = 8;
 const IDLE_MS = 30_000;
+/** Keys closer together than this come from a reader, not a person. */
+const READER_KEY_MS = 30;
 
 /**
  * An on-screen number pad for the kiosk PIN, so the tablet's own keyboard never opens. A USB keyboard types into it
- * too (digits, Backspace, Enter, Escape); more digits than a PIN has before Enter are a card from a keyboard-style
- * reader, passed to `onCard`. Cancels itself when left alone. Give it a new `key` for each try so the digits start empty.
+ * too (digits, Backspace, Enter, Escape); a card from a keyboard-style reader (more digits than a PIN has, a letter,
+ * or keys faster than a person types) is passed to `onCard` instead. Cancels itself when left alone. Give it a new
+ * `key` for each try so the digits start empty.
  */
 export default function PinPad(props: {
   name: string;
@@ -25,6 +28,8 @@ export default function PinPad(props: {
   const t = useTranslations("Kiosk.pin");
   const [pin, setPin] = useState("");
   const typed = useRef("");
+  const fastKeys = useRef(0);
+  const lastKey = useRef(0);
 
   // Capture phase, before the hidden card input, so typed digits go to the PIN instead of the card number.
   useEffect(() => {
@@ -34,16 +39,20 @@ export default function PinPad(props: {
       event.stopPropagation();
       if (busy) return;
 
-      if (/^\d$/.test(event.key)) {
+      if (/^[\da-z]$/i.test(event.key)) {
+        if (typed.current && event.timeStamp - lastKey.current < READER_KEY_MS) fastKeys.current++;
+        lastKey.current = event.timeStamp;
         typed.current += event.key;
-        setPin(current => (current.length < MAX_DIGITS ? current + event.key : current));
+        if (/\d/.test(event.key)) setPin(current => (current.length < MAX_DIGITS ? current + event.key : current));
       } else if (event.key === "Backspace") {
         typed.current = typed.current.slice(0, -1);
         setPin(current => current.slice(0, -1));
       } else if (event.key === "Enter") {
         const raw = typed.current;
+        const fromReader = raw.length > MAX_DIGITS || /\D/.test(raw) || fastKeys.current >= 3;
         typed.current = "";
-        if (raw.length > MAX_DIGITS) onCard(raw);
+        fastKeys.current = 0;
+        if (fromReader) onCard(raw);
         else if (pin.length >= 4) onSubmit(pin);
       } else if (event.key === "Escape") {
         onCancel();

@@ -43,13 +43,18 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
     if (pin === null) return { result: "pinRequired", user };
 
     if (!verifyPin(pin, kioskPinHash)) {
-      const failures = kioskPinFailures + 1;
-      const lock = failures >= PIN_MAX_FAILURES;
+      // Increment in the database, so wrong PINs sent at the same time each count.
+      const { kioskPinFailures: failures } = await prisma.user.update({
+        where: { id: user.id },
+        data: { kioskPinFailures: { increment: 1 } },
+        select: { kioskPinFailures: true },
+      });
+      if (failures < PIN_MAX_FAILURES) return { result: "wrongPin", user };
       await prisma.user.update({
         where: { id: user.id },
-        data: { kioskPinFailures: lock ? 0 : failures, kioskPinLockedUntil: lock ? new Date(now.getTime() + PIN_LOCK_MS) : undefined },
+        data: { kioskPinFailures: 0, kioskPinLockedUntil: new Date(now.getTime() + PIN_LOCK_MS) },
       });
-      return { result: lock ? "pinLocked" : "wrongPin", user };
+      return { result: "pinLocked", user };
     }
     if (kioskPinFailures > 0) await prisma.user.update({ where: { id: user.id }, data: { kioskPinFailures: 0 } });
   }

@@ -30,9 +30,14 @@ vi.mock("../prisma", () => {
   const prisma = {
     user: {
       findUnique: async ({ where }: { where: { id: string } }) => db.users[where.id] ?? null,
-      update: async ({ where, data }: { where: { id: string }; data: Partial<UserRow> }) => {
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
         const user = db.users[where.id];
-        for (const [key, value] of Object.entries(data)) if (value !== undefined) Object.assign(user, { [key]: value });
+        for (const [key, value] of Object.entries(data)) {
+          if (value === undefined) continue;
+          const increment = (value as { increment?: number } | null)?.increment;
+          Object.assign(user, { [key]: increment === undefined ? value : (user[key as keyof UserRow] as number) + increment });
+        }
+        return { ...user };
       },
     },
     card: {
