@@ -7,7 +7,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { Text } from "@chakra-ui/react";
 import type { NavItem } from "@team6083/ui";
-import { LuCalendarCheck, LuCalendarRange, LuChartNoAxesCombined, LuLogs, LuNetwork, LuShieldCheck, LuUsers } from "react-icons/lu";
+import { LuCalendarCheck, LuCalendarRange, LuChartNoAxesCombined, LuLogs, LuNetwork, LuShieldCheck, LuTablet, LuUsers } from "react-icons/lu";
 
 import { auth, Role, signIn, signOutAndEndKeycloakSession } from "@/auth";
 import { TablePreferenceProvider } from "@/components/common/TablePreference";
@@ -76,6 +76,7 @@ export default async function RootLayout({
           { href: "/admin/users", label: t("nav.users"), icon: <LuUsers /> },
           { href: "/admin/teams", label: t("nav.teams"), icon: <LuNetwork /> },
           { href: "/admin/stat-ranges", label: t("nav.statRanges"), icon: <LuCalendarRange /> },
+          { href: "/admin/kiosks", label: t("nav.kiosks"), icon: <LuTablet /> },
         ],
       },
     ] : []),
