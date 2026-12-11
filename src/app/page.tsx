@@ -11,10 +11,11 @@ import LastUpdatedText from "@/components/common/LastUpdatedText";
 import RankingBadge from "@/components/ranking/RankingBadge";
 import UserAvatar from "@/components/user/UserAvatar";
 import { getDayBoard, getToday } from "@/lib/data/attendance-dto";
+import { getAllTimeLeaderboard, getAllTimeTotals } from "@/lib/data/leaderboard-dto";
 import { getActiveStatRangesForPicker } from "@/lib/data/statrange-dto";
 import { getTeamsForUser } from "@/lib/data/team-dto";
 import {
-  adminClockOut, adminLockLog, deleteTimeLogs, getAllCurrentlyInTimelogDTOs, getAllUsersTotalTimeSec, getUserLastLogDTO, TimeLogDTO,
+  adminClockOut, adminLockLog, deleteTimeLogs, getAllCurrentlyInTimelogDTOs, getUserLastLogDTO, TimeLogDTO,
 } from "@/lib/data/timelog-dto";
 import { getAllUserAvatars, getAllUserDTOs, getAllUserNames, getUserDTO, UserDTO } from "@/lib/data/user-dto";
 import { formatDuration } from "@/lib/util";
@@ -71,12 +72,9 @@ export default async function Home() {
   const allUserAvatars = await getAllUserAvatars();
   const userAvatarMap = Object.fromEntries(allUserAvatars.map(user => [user.id, user.image]));
 
-  // Get All Users Total Time
-  const allUsersTotalTimeSec = await getAllUsersTotalTimeSec();
+  // Get All Users Total Time, for the all-time leaderboard (without users inactive for too long)
+  const [allUsersTotalTimeSec, rankings] = await Promise.all([getAllTimeTotals(), getAllTimeLeaderboard()]);
   const statRanges = await statRangesPromise;
-  const rankings = Object.entries(allUsersTotalTimeSec)
-    .sort((a, b) => b[1] - a[1])
-    .map(([id, duration]) => ({ id, name: userNameMap[id], duration }));
 
   // Get Current User Info
   let userInfo: UserInfo | undefined = undefined;

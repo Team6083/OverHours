@@ -183,12 +183,14 @@
   },
   "AppNav": {
     "newTables": "新版表格",
+    "myCards": "我的學生證",
     "nav": {
       "logs": "紀錄",
       "reports": "報告",
       "users": "使用者",
       "teams": "團隊",
       "statRanges": "統計範圍",
+      "kiosks": "簽到站",
       "admin": "管理",
       "attendance": "可出席時間",
       "signIn": "登入",
@@ -384,6 +386,104 @@
     "brokenPromises": "說會來沒來",
     "unexpected": "說不能來卻來了",
     "empty": "這段期間沒有填答可以比對"
+  },
+  "CardBind": {
+    "title": "綁定學生證",
+    "signInRequired": "請先登入，再把這張卡綁到你的帳號。",
+    "signIn": "登入",
+    "card": "卡片 {card}",
+    "description": "綁定後，在簽到站刷這張卡就會幫你簽到或簽退。",
+    "bindToMe": "綁到我的帳號",
+    "adminHint": "管理員也可以把卡綁給其他成員：",
+    "chooseMember": "選擇成員",
+    "bindToMember": "綁給這位成員",
+    "done": "卡片 {card} 已綁定",
+    "doneHint": "可以關掉這個頁面，回簽到站刷卡了。",
+    "enterCode": "輸入簽到站上 QR code 下面的代碼。",
+    "code": "代碼",
+    "next": "下一步",
+    "setPin": "再設定一個 PIN 碼",
+    "setPinHint": "在用外接讀卡機的簽到站刷卡時，要再輸入這個 PIN 碼才會簽到。之後也能在右上角選單的「我的學生證」更改。",
+    "errors": {
+      "replaced": "這個代碼已經失效：超過 10 分鐘、這張卡又刷了一次，或已經綁好了。請在簽到站重新刷卡。",
+      "taken": "這張卡已經綁給別人了。",
+      "failed": "綁定失敗，請再試一次。"
+    }
+  },
+  "Kiosk": {
+    "title": "簽到站",
+
+    "pairRequired": "請管理員用手機掃描這個 QR code，授權這台裝置當簽到站。",
+    "pairHint": "QR code 每 10 分鐘會換一個。",
+    "typeCode": "沒辦法掃描？到 {page} 輸入這個代碼",
+    "readerInput": "讀卡機輸入",
+    "prompt": "請刷學生證",
+    "linked": "卡片 {card} 綁定好了，再刷一次就能簽到",
+    "newCard": "新卡片 {card}",
+    "scanToLink": "用手機掃描並登入，就能把這張卡綁到你的帳號",
+    "useDeviceNfc": "使用這台裝置的 NFC",
+    "nfcReading": "NFC 讀卡中",
+    "fullscreen": "全螢幕",
+    "results": {
+      "noWebNfc": "這個瀏覽器不能用 NFC 讀卡，請用 Android 手機的 Chrome 開這個頁面",
+      "clockedIn": "已簽到",
+      "clockedOut": "已簽退",
+      "locked": "超過當天截止時間，這次紀錄已鎖定",
+      "tooShort": "時間太短，這次紀錄沒有保留",
+      "invalid": "讀不到卡號，請再刷一次",
+      "forbidden": "這個帳號不能當簽到站",
+      "failed": "出了點問題，請再刷一次",
+      "pinRequired": "請輸入 PIN 碼",
+      "noPin": "還沒設定 PIN 碼，用手機掃這個 QR code 設定",
+      "wrongPin": "PIN 碼錯誤",
+      "pinLocked": "PIN 碼錯太多次，請 15 分鐘後再試"
+    },
+    "pin": {
+      "prompt": "請輸入你的 PIN 碼",
+      "wrong": "PIN 碼錯誤，請再輸入一次",
+      "ok": "確定",
+      "cancel": "取消",
+      "delete": "刪除一位"
+    }
+  },
+  "KioskApprove": {
+    "title": "授權簽到站",
+    "signInRequired": "請先用管理員帳號登入。",
+    "signIn": "登入",
+    "adminOnly": "只有管理員可以授權簽到站。",
+    "expired": "這個代碼已經失效或用過了，請看裝置上最新的代碼。",
+    "enterCode": "輸入簽到站裝置上 QR code 下面的代碼。",
+    "code": "代碼",
+    "next": "下一步",
+    "cardTitle": "新的簽到站裝置",
+    "description": "授權後，這台裝置可以用刷卡幫成員簽到、簽退 {days} 天，可以在「管理 → 簽到站」續期或撤銷。",
+    "name": "裝置名稱",
+    "namePlaceholder": "例如：工作室門口",
+    "approve": "授權",
+    "done": "「{name}」已授權",
+    "doneHint": "裝置幾秒內就會切到刷卡畫面。"
+  },
+  "MyCards": {
+    "title": "我的學生證",
+    "pin": {
+      "title": "PIN 碼",
+      "isSet": "已設定",
+      "notSet": "未設定",
+      "description": "在用外接讀卡機的簽到站刷卡時，要再輸入這個 PIN 碼。用裝置內建 NFC 刷卡不用輸入。",
+      "set": "設定 PIN 碼",
+      "change": "換一個 PIN 碼",
+      "help": "4 到 8 位數字",
+      "invalid": "請輸入 4 到 8 位數字",
+      "save": "儲存",
+      "saved": "PIN 碼已儲存",
+      "failed": "儲存失敗，請再試一次"
+    },
+    "cards": "綁定的卡片",
+    "cardsHint": "要新增卡片，就在簽到站刷卡，再用手機掃描畫面上的 QR code。",
+    "noCards": "還沒有綁定卡片。",
+    "lastUsed": "上次使用：{time}",
+    "never": "從未",
+    "remove": "移除"
   },
   "AccessDenied": {
     "adminOnly": {

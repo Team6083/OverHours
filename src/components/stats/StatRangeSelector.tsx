@@ -9,7 +9,7 @@ import { StatRangeDTO } from "@/lib/data/statrange-dto";
 /** Picks one of the active stat ranges; the page loads them on the server and passes them in. */
 export default function StatRangeSelector(props: {
   statRanges: StatRangeDTO[];
-  onSelectAction?: (startDate: Date, endDate: Date) => void;
+  onSelectAction?: (startDate: Date, endDate: Date, statRange: StatRangeDTO) => void;
   onClearAction?: () => void;
 }) {
   const { statRanges, onSelectAction, onClearAction } = props;
@@ -33,7 +33,7 @@ export default function StatRangeSelector(props: {
     }
     const selectedRange = statRanges.find(range => range.id === id);
     if (selectedRange && onSelectAction) {
-      onSelectAction(selectedRange.startDate, selectedRange.endDate);
+      onSelectAction(selectedRange.startDate, selectedRange.endDate, selectedRange);
     }
   };
 

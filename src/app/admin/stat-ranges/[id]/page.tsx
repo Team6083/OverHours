@@ -4,6 +4,7 @@ import { Button, Container, HStack, Icon, IconButton } from "@chakra-ui/react";
 import { LuArrowLeft, LuTrash2 } from "react-icons/lu";
 
 import { getStatRangeDTO } from "@/lib/data/statrange-dto";
+import { getAllTeamDTOs } from "@/lib/data/team-dto";
 import DeleteStatRangesDialog from "../DeleteStatRangesDialog";
 import StatRangeForm from "./form";
 
@@ -14,7 +15,10 @@ export default async function SingleStatRangePage(props: {
   const { id } = await params;
 
   const isNew = id === "new";
-  const statRangeDTO = !isNew ? await getStatRangeDTO(id) : null;
+  const [statRangeDTO, teams] = await Promise.all([
+    !isNew ? getStatRangeDTO(id) : Promise.resolve(null),
+    getAllTeamDTOs(),
+  ]);
 
   return (<>
     <HStack mb={4} justifyContent="space-between">
@@ -37,7 +41,7 @@ export default async function SingleStatRangePage(props: {
     </HStack>
 
     <Container>
-      <StatRangeForm isNew={isNew} statRange={statRangeDTO ?? undefined} />
+      <StatRangeForm isNew={isNew} statRange={statRangeDTO ?? undefined} teams={teams.map(team => ({ id: team.id, name: team.name }))} />
     </Container>
   </>);
 }
