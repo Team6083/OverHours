@@ -10,7 +10,7 @@ import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, MonthOverviewButton, NameGroup, TodayButton, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;
@@ -90,7 +90,7 @@ export default function DayAttendanceSection() {
             <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <Text fontWeight="medium" whiteSpace="nowrap" minW="4.7em" textAlign="center">{dayLabel(date)}</Text>
+            <Text fontWeight="medium" {...DATE_LABEL}>{dayLabel(date)}</Text>
             <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
               <LuChevronRight />
             </IconButton>

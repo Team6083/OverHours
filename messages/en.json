@@ -288,7 +288,7 @@
       "loadFailed": "Could not load this day"
     },
     "retry": "Retry",
-    "fill": "Fill in",
+    "fillDay": "Fill in this day",
     "showAll": "View all",
     "searchPlaceholder": "Search name or ID",
     "noMatch": "No matching names",

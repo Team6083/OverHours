@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { IconType } from "react-icons";
 
 import {
-    Badge, Box, Button, Card, Dialog, GridItem, HStack, IconButton, Menu, Portal, SimpleGrid, Stack, Table, Text,
+    Badge, Button, Card, Dialog, GridItem, HStack, IconButton, Menu, Portal, SimpleGrid, Stack, Table, Text,
 } from "@chakra-ui/react";
 import { TitleBar, toaster, useAppOutdated } from "@team6083/ui";
 import { LuCalendarSync, LuCheck, LuCheckCheck, LuChevronLeft, LuChevronRight, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
@@ -16,7 +16,7 @@ import {
 } from "@/lib/attendance";
 import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
-import { boardGroups, MonthOverviewButton, NameGroup, TodayButton, UserListDialog } from "./AttendanceParts";
+import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, UserListDialog } from "./AttendanceParts";
 
 const STATUS_ICONS: Record<AttendanceStatus, IconType> = { WILL_COME: LuCheckCheck, AVAILABLE: LuCheck, UNAVAILABLE: LuX };
 
@@ -164,7 +164,7 @@ export default function AttendanceView(props: {
       if (list) setDetails("day");
       return;
     }
-    const href = `/attendance?day=${date}${list && details === "day" ? "&list=1" : ""}`;
+    const href = `/attendance?day=${date}${list ? "&list=1" : ""}`;
     setDetails(null);
     if (dirty) setLeaveTo(href);
     else router.push(href, { scroll: false });
@@ -251,7 +251,7 @@ export default function AttendanceView(props: {
                     onClick={() => goToDay(addDays(selectedDay.date, -1), false)}>
                     <LuChevronLeft />
                   </IconButton>
-                  <Card.Title whiteSpace="nowrap" minW="4.7em" textAlign="center">{dayLabel(selectedDay.date)}</Card.Title>
+                  <Card.Title {...DATE_LABEL}>{dayLabel(selectedDay.date)}</Card.Title>
                   <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")}
                     onClick={() => goToDay(addDays(selectedDay.date, 1), false)}>
                     <LuChevronRight />
@@ -259,9 +259,12 @@ export default function AttendanceView(props: {
                   <TodayButton isToday={selectedDay.date === today} onClick={() => goToDay(today, false)} />
                   <MonthOverviewButton onClick={() => setDetails("month")} />
                 </HStack>
-                <Button size="xs" variant="ghost" aria-label={t("findPerson")} onClick={() => setDetails("week")}>
-                  {/* Icon only on a phone, where the day's arrows need the room. */}
-                  <LuUsers /><Box as="span" hideBelow="sm">{t("findPerson")}</Box>
+                {/* Icon only on a phone, where the day's arrows need the room; two components, like ClockUserInPopover. */}
+                <IconButton size="xs" variant="ghost" aria-label={t("findPerson")} hideFrom="sm" onClick={() => setDetails("week")}>
+                  <LuUsers />
+                </IconButton>
+                <Button size="xs" variant="ghost" hideBelow="sm" onClick={() => setDetails("week")}>
+                  <LuUsers />{t("findPerson")}
                 </Button>
               </HStack>
             </Card.Header>
@@ -287,7 +290,11 @@ export default function AttendanceView(props: {
           resetKey={details === "week" ? "week" : selectedDay.date}
           month={selectedDay.date.slice(0, 7)}
           today={today}
-          onClose={() => setDetails(null)}
+          onClose={() => {
+            setDetails(null);
+            // Drop the list=1 that brought the dialog over from another week, so a reload or Back doesn't reopen it.
+            if (props.openDay) router.replace(`/attendance?day=${selectedDay.date}`, { scroll: false });
+          }}
           groups={details === "week"
             ? [{ key: "everyone", palette: "blue", users: members }]
             : boardGroups(selectedDay)}
