@@ -1,14 +1,17 @@
 import "server-only";
 import { auth, Role } from "@/auth";
 import { Prisma, Team } from "@/generated/prisma";
+import { SUPPORTED_LOCALES } from "@/i18n/locales";
 import { objectIdSchema } from "../objectid";
 import prisma from "../prisma";
+import { LocalizedNames, parseLocalizedNames } from "../team-names";
 import { parseAutoJoinRoles } from "../team-roles";
 import { getTeamDescendants, wouldCreateCycle } from "../team-tree";
 
 export type TeamDTO = {
   id: string;
   name: string;
+  localizedNames: LocalizedNames;
   parentTeamId?: string;
   // Distinct users in this team or any of its sub-teams, like the member list
   memberCount: number;
@@ -124,6 +127,7 @@ export function prismaTeamToDTO(team: Team, memberCount: number): TeamDTO {
   return {
     id: team.id,
     name: team.name,
+    localizedNames: parseLocalizedNames(team.localizedNames),
     parentTeamId: team.parentTeamId ?? undefined,
     memberCount,
     autoJoinRoles: team.autoJoinRoles,
@@ -179,7 +183,7 @@ export async function getAllTeamDTOs(): Promise<TeamDTO[]> {
 }
 
 /** The teams a user is directly in, by name. */
-export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string }[] | undefined> {
+export async function getTeamsForUser(userId: string): Promise<{ id: string; name: string; localizedNames: LocalizedNames }[] | undefined> {
   const session = await auth();
   if (!session || (session.user.id !== userId && session.user.role !== Role.ADMIN)) {
     return undefined;
@@ -187,10 +191,10 @@ export async function getTeamsForUser(userId: string): Promise<{ id: string; nam
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { teams: { select: { id: true, name: true }, orderBy: { name: "asc" } } },
+    select: { teams: { select: { id: true, name: true, localizedNames: true }, orderBy: { name: "asc" } } },
   });
 
-  return user?.teams;
+  return user?.teams.map(team => ({ ...team, localizedNames: parseLocalizedNames(team.localizedNames) }));
 }
 
 /**
@@ -242,7 +246,13 @@ export async function createTeam(name: string, parentTeamId?: string): Promise<T
 
 export async function updateTeam(
   id: string,
-  data: { name?: string; parentTeamId?: string | null; autoJoinRoles?: string | string[] },
+  data: {
+    name?: string;
+    // The names per locale, replacing the saved ones; an empty name leaves that locale out, so it shows `name`.
+    localizedNames?: Record<string, string>;
+    parentTeamId?: string | null;
+    autoJoinRoles?: string | string[];
+  },
 ): Promise<TeamDTO> {
   await requireAdmin();
   assertValidId(id);
@@ -254,6 +264,10 @@ export async function updateTeam(
     } catch (error) {
       throw new TeamError((error as Error).message);
     }
+  }
+
+  if (data.localizedNames && Object.keys(data.localizedNames).some(locale => !SUPPORTED_LOCALES.includes(locale))) {
+    throw new TeamError("Unsupported language.");
   }
 
   const team = await changeTeamTree(async (tx) => {
@@ -275,6 +289,7 @@ export async function updateTeam(
       where: { id },
       data: {
         name: data.name === undefined ? undefined : normalizeName(data.name),
+        localizedNames: data.localizedNames === undefined ? undefined : parseLocalizedNames(data.localizedNames),
         parentTeamId: data.parentTeamId,
         autoJoinRoles,
       },

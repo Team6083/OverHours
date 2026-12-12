@@ -35,8 +35,9 @@ const team = (id: string, parentTeamId: string | null = null, userIds: string[] 
 });
 
 // Resolves `team.findMany`, `team.count` and `team.update` against these teams
-function teamsAre(teams: ReturnType<typeof team>[]) {
+function teamsAre(teams: (ReturnType<typeof team> & { localizedNames?: object })[]) {
   prismaMock.team.findMany.mockResolvedValue(teams);
+  prismaMock.team.findUnique.mockImplementation(async ({ where }: { where: { id: string } }) => teams.find(t => t.id === where.id) ?? null);
   prismaMock.team.count.mockImplementation(async ({ where }: { where: { id: string } }) =>
     teams.filter(t => t.id === where.id).length);
   prismaMock.team.update.mockImplementation(async ({ where, data }: { where: { id: string }; data: object }) =>
@@ -95,6 +96,20 @@ describe("updateTeam", () => {
     await updateTeam(A, { name: " Renamed " });
 
     expect(prismaMock.team.update).toHaveBeenCalledWith({ where: { id: A }, data: { name: "Renamed", parentTeamId: undefined } });
+  });
+
+  it("saves the names per locale together, trimmed, leaving out empty ones", async () => {
+    teamsAre([{ ...team(A), localizedNames: { "zh-TW": "程式組" } }]);
+
+    await updateTeam(A, { localizedNames: { en: " Programming ", "zh-TW": "  " } });
+    expect(prismaMock.team.update).toHaveBeenLastCalledWith({
+      where: { id: A }, data: expect.objectContaining({ localizedNames: { en: "Programming" } }),
+    });
+  });
+
+  it("refuses a locale the app doesn't support", async () => {
+    teamsAre([team(A)]);
+    await expect(updateTeam(A, { localizedNames: { fr: "Programmation" } })).rejects.toThrow(TeamError);
   });
 
   it("saves the auto-join roles", async () => {

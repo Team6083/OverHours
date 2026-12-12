@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 
 import { Badge, Box, Card, ClientOnly, Grid, GridItem, HStack, Icon, Separator, SimpleGrid, Spinner, Stack, Tag, Text, VStack } from "@chakra-ui/react";
@@ -18,6 +18,7 @@ import {
   adminClockOut, adminLockLog, deleteTimeLogs, getAllCurrentlyInTimelogDTOs, getUserLastLogDTO, TimeLogDTO,
 } from "@/lib/data/timelog-dto";
 import { getAllUserAvatars, getAllUserDTOs, getAllUserNames, getUserDTO, UserDTO } from "@/lib/data/user-dto";
+import { teamDisplayName } from "@/lib/team-names";
 import { formatDuration } from "@/lib/util";
 import ClockInOutButton from "./_components/ClockInOutButton";
 import ClockStatus from "./_components/ClockStatus";
@@ -83,7 +84,7 @@ export default async function Home() {
     const user = await getUserDTO(userId);
 
     if (user) {
-      const userTeams = await getTeamsForUser(userId);
+      const [userTeams, locale] = await Promise.all([getTeamsForUser(userId), getLocale()]);
       const userLastLog = await getUserLastLogDTO(userId);
       const rankingIndex = rankings.findIndex(r => r.id === userId);
 
@@ -91,7 +92,7 @@ export default async function Home() {
         id: user.id,
         name: user.name,
         image: user.image || undefined,
-        teams: userTeams ?? [],
+        teams: (userTeams ?? []).map(team => ({ id: team.id, name: teamDisplayName(team, locale) })),
 
         lastLog: userLastLog || undefined,
         totalTimeSec: allUsersTotalTimeSec[user.id] || 0,
