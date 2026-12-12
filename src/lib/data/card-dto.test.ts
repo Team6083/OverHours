@@ -145,11 +145,11 @@ describe("tapCard", () => {
     db.cards = [card("a")];
 
     await expect(tapCard("04A1B2C3", NOW)).resolves.toEqual({ result: "clockedIn", user: { id: "a", name: "A" } });
-    expect(timelog.clockInUser).toHaveBeenCalledWith("a", { via: "Card", card: "04A1B2C3" });
+    expect(timelog.clockInUser).toHaveBeenCalledWith("a", { via: "Card", card: "B2C3" });
 
     db.currentlyIn.add("a");
     await expect(tapCard("04A1B2C3", later(60_000))).resolves.toMatchObject({ result: "clockedOut" });
-    expect(timelog.clockOutUser).toHaveBeenCalledWith("a", undefined, { via: "Card", card: "04A1B2C3" });
+    expect(timelog.clockOutUser).toHaveBeenCalledWith("a", undefined, { via: "Card", card: "B2C3" });
   });
 
   it("counts a tap right after the last one, and records when the card was used", async () => {
@@ -246,7 +246,7 @@ describe("tapCard with a PIN (keyboard-style readers)", () => {
     expect(timelog.clockInUser).not.toHaveBeenCalled();
 
     await expect(tapCard("04A1B2C3", NOW, "2468")).resolves.toMatchObject({ result: "clockedIn" });
-    expect(timelog.clockInUser).toHaveBeenCalledWith("a", { via: "Card", card: "04A1B2C3" });
+    expect(timelog.clockInUser).toHaveBeenCalledWith("a", { via: "Card", card: "B2C3" });
   });
 
   it("tells a member without a PIN to set one, without clocking", async () => {

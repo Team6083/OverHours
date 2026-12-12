@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({
   session: null as { user: { id: string; role: string } } | null,
   users: [] as string[],
-  logs: [] as { id: string; userId: string; status: string; inTime: Date; outTime?: Date | null; createdAt: Date; updatedAt: Date }[],
+  logs: [] as { id: string; userId: string; status: string; inTime: Date; outTime?: Date | null; createdAt: Date; updatedAt: Date; [key: string]: unknown }[],
   locks: [] as string[],
   conflicts: [] as string[],
   userWrites: 0,
@@ -137,5 +137,29 @@ describe("admin log writes", () => {
 
     db.logs.push({ ...db.logs[0], id: "other", status: "Done", outTime: open.inTime });
     await expect(updateTimeLog("other", { userId: "u1", ...open })).rejects.toBeInstanceOf(AlreadyClockedInError);
+  });
+
+  it("keeps how a log was clocked only for the times and owner an edit leaves alone", async () => {
+    const inTime = new Date("2026-11-16T10:00:00Z");
+    const outTime = new Date("2026-11-16T12:00:00Z");
+    const card = { inVia: "Card", inCard: "B2C3", outVia: "Card", outCard: "B2C3" };
+    const done = { status: "DONE" as const, inTime, outTime, notes: "edited" };
+    const reset = () => { db.logs = [{ id: "c", userId: "u1", status: "Done", inTime, outTime, createdAt: inTime, updatedAt: inTime, ...card }]; };
+
+    reset();
+    await updateTimeLog("c", { userId: "u1", ...done });
+    expect(db.logs[0]).toMatchObject(card);
+
+    reset();
+    await updateTimeLog("c", { userId: "u1", ...done, outTime: new Date("2026-11-16T13:00:00Z") });
+    expect(db.logs[0]).toMatchObject({ inVia: "Card", outVia: null, outCard: null });
+
+    reset();
+    await updateTimeLog("c", { userId: "u1", ...done, inTime: new Date("2026-11-16T09:00:00Z") });
+    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, outVia: "Card" });
+
+    reset();
+    await updateTimeLog("c", { userId: "u2", ...done });
+    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, outVia: null, outCard: null });
   });
 });
