@@ -128,8 +128,21 @@ model TimeLog {
   // Admin who locked the log; null for automatic locks and Admin API (API key) locks.
   lockedById String?            @db.ObjectId
 
+  // How the log was clocked in and out, and the last four digits of the card; null on older logs, automatic locks
+  // and admin edits that change the times or the owner.
+  inVia   ClockVia?
+  inCard  String?
+  outVia  ClockVia?
+  outCard String?
+
   // For "any clock-in since" lookups, like the leaderboard's inactive-user filter
   @@index([inTime])
+}
+
+enum ClockVia {
+  Web
+  Admin
+  Card
 }
 
 enum TimeLogLockReason {
@@ -276,6 +289,8 @@ model KioskDevice {
   expiresAt  DateTime
   revokedAt  DateTime?
   lastSeenAt DateTime?
+  // Set on someone's own phone: it reads cards only while this account, one that may tap cards, is signed in on it.
+  userId     String?   @db.ObjectId
 }
 
 // A device waiting for an admin to scan its QR code. `tokenHash` becomes the device's once approved.
@@ -284,4 +299,5 @@ model KioskPairRequest {
   createdAt DateTime @default(now())
   code      String   @unique
   tokenHash String   @unique
+  userId    String?  @db.ObjectId
 }

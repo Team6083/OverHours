@@ -7,8 +7,8 @@ import { LuCircleCheck, LuTablet } from "react-icons/lu";
 
 import { approveKioskAction } from "./actions";
 
-export default function ApproveKioskForm(props: { code: string; days: number }) {
-  const { code, days } = props;
+export default function ApproveKioskForm(props: { code: string; days: number; owner: string | null }) {
+  const { code, days, owner } = props;
   const t = useTranslations("KioskApprove");
   const [name, setName] = useState("");
   const [result, setResult] = useState<boolean | null>(null);
@@ -29,6 +29,7 @@ export default function ApproveKioskForm(props: { code: string; days: number }) 
       <Card.Header>
         <Card.Title display="flex" alignItems="center" gap={2}><LuTablet />{t("cardTitle")}</Card.Title>
         <Card.Description>{t("description", { days })}</Card.Description>
+        {owner && <Card.Description color="orange.fg">{t("personal", { owner })}</Card.Description>}
       </Card.Header>
       <Card.Body>
         <Stack gap={4}>

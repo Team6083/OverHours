@@ -1,7 +1,7 @@
 import "server-only";
 
 import { auth, Role } from "@/auth";
-import { Prisma, TimeLog } from "@/generated/prisma";
+import { ClockVia, Prisma, TimeLog } from "@/generated/prisma";
 import prisma from "../prisma";
 import { autoLockData, getPassedCutoff } from "./auto-lock";
 import { toApiLockReason } from "./locked-export";
@@ -20,6 +20,13 @@ export type TimeLogDTO = {
   lockedAt?: Date;
   /** Admin who locked the log; absent for automatic and Admin API locks. */
   lockedById?: string;
+
+  /** How the log was clocked in and out; absent on older logs, automatic locks and admin edits. */
+  inVia?: ClockVia;
+  /** The last four digits of the card's UID when clocked in or out with a card (older logs may hold the full UID). */
+  inCard?: string;
+  outVia?: ClockVia;
+  outCard?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -47,6 +54,10 @@ function prismaTimeLogToDTO(timeLog: TimeLog): TimeLogDTO {
     lockReason: toApiLockReason(timeLog.lockReason),
     lockedAt: timeLog.lockedAt ?? undefined,
     lockedById: timeLog.lockedById ?? undefined,
+    inVia: timeLog.inVia ?? undefined,
+    inCard: timeLog.inCard ?? undefined,
+    outVia: timeLog.outVia ?? undefined,
+    outCard: timeLog.outCard ?? undefined,
     createdAt: timeLog.createdAt,
     updatedAt: timeLog.updatedAt,
   };
@@ -288,12 +299,16 @@ export async function clockIn(userId: string): Promise<TimeLogDTO> {
     throw new Error("Unauthorized");
   }
 
-  return clockInUser(userId);
+  return clockInUser(userId, { via: session?.user.id === userId ? "Web" : "Admin" });
 }
 
+export type ClockedBy = { via: ClockVia; card?: string };
+
 /** Clock-in without a session check, for callers that authorized the request another way (a card reader's token). */
-export async function clockInUser(userId: string): Promise<TimeLogDTO> {
-  const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({ data: { userId, status: "CurrentlyIn", inTime: new Date() } }));
+export async function clockInUser(userId: string, by: ClockedBy): Promise<TimeLogDTO> {
+  const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({
+    data: { userId, status: "CurrentlyIn", inTime: new Date(), inVia: by.via, inCard: by.card },
+  }));
   return prismaTimeLogToDTO(newTimeLog);
 }
 
@@ -333,9 +348,9 @@ export class TimeLogTooShortError extends Error {
  */
 async function closeCurrentlyInLog(
   log: TimeLog,
-  opts: { now: Date; notes?: string; minDurationSec?: number },
+  opts: { now: Date; notes?: string; minDurationSec?: number; by?: ClockedBy },
 ): Promise<{ result: "done" | "locked" | "tooShort"; log: TimeLog | null; cutoff?: Date }> {
-  const { now, notes, minDurationSec = 0 } = opts;
+  const { now, notes, minDurationSec = 0, by } = opts;
   const where = { id: log.id, status: "CurrentlyIn" as const };
   const notesValue = notes || log.notes;
 
@@ -353,7 +368,7 @@ async function closeCurrentlyInLog(
   }
 
   const { count } = await prisma.timeLog.updateMany({
-    where, data: { status: "Done", outTime: now, notes: notesValue },
+    where, data: { status: "Done", outTime: now, notes: notesValue, outVia: by?.via ?? null, outCard: by?.card ?? null },
   });
   return { result: "done", log: count > 0 ? await prisma.timeLog.findUnique({ where: { id: log.id } }) : null };
 }
@@ -364,11 +379,11 @@ export async function clockOut(userId: string, notes?: string): Promise<TimeLogD
     throw new Error("Unauthorized");
   }
 
-  return clockOutUser(userId, notes);
+  return clockOutUser(userId, notes, { via: session?.user.id === userId ? "Web" : "Admin" });
 }
 
 /** Clock-out without a session check, for callers that authorized the request another way (a card reader's token). */
-export async function clockOutUser(userId: string, notes?: string): Promise<TimeLogDTO> {
+export async function clockOutUser(userId: string, notes: string | undefined, by: ClockedBy): Promise<TimeLogDTO> {
   // Find the currently in time log
   const existingTimeLog = await prisma.timeLog.findFirst({
     where: {
@@ -392,7 +407,7 @@ export async function clockOutUser(userId: string, notes?: string): Promise<Time
 
   const minDurationSec = await getTimeLogMinDurationSec();
   const { result, log, cutoff } = await closeCurrentlyInLog(existingTimeLog, {
-    now: new Date(), notes, minDurationSec,
+    now: new Date(), notes, minDurationSec, by,
   });
 
   if (!log) {
@@ -436,7 +451,7 @@ export async function adminClockOut(timeLogId: string, notes?: string): Promise<
     throw new Error("Time log is not currently in");
   }
 
-  const { log } = await closeCurrentlyInLog(existingTimeLog, { now: new Date(), notes });
+  const { log } = await closeCurrentlyInLog(existingTimeLog, { now: new Date(), notes, by: { via: "Admin" } });
   if (!log) {
     throw new Error("Time log is not currently in");
   }
@@ -573,7 +588,7 @@ export async function updateTimeLog(timeLogId: string, data: {
     throw new Error("Out time must be after in time");
   }
 
-  const existing = await prisma.timeLog.findUnique({ where: { id: timeLogId }, select: { status: true } });
+  const existing = await prisma.timeLog.findUnique({ where: { id: timeLogId }, select: EDIT_SELECT });
 
   const update = (db: Prisma.TransactionClient) => db.timeLog.update({
     where: { id: timeLogId },
@@ -584,12 +599,31 @@ export async function updateTimeLog(timeLogId: string, data: {
       // A log set back to clocked in has no clock-out time yet.
       outTime: status === "CurrentlyIn" ? null : data.outTime,
       notes: data.notes,
+      ...clockViaAfterEdit(existing, { userId: data.userId, status, inTime: data.inTime, outTime: data.outTime }),
       ...lockFieldsForStatusChange(existing?.status ?? null, status, session.user.id),
     }
   });
   const result = status === "CurrentlyIn" ? await writeOpenLog(data.userId, update, timeLogId) : await update(prisma);
 
   return prismaTimeLogToDTO(result);
+}
+
+const EDIT_SELECT = { status: true, userId: true, inTime: true, outTime: true } as const;
+
+/**
+ * Clears how a log was clocked in or out once an edit means the log no longer came about that way: a new owner or
+ * clock-in time drops the clock-in method; a new clock-out time, owner, or a log that isn't Done (or wasn't) drops the
+ * clock-out method.
+ */
+function clockViaAfterEdit(
+  before: { status: string; userId: string; inTime: Date; outTime: Date | null } | null,
+  after: { status: string; userId: string; inTime: Date; outTime?: Date | null },
+) {
+  const sameUser = before?.userId === after.userId;
+  const keepIn = sameUser && before?.inTime.getTime() === after.inTime.getTime();
+  const keepOut = sameUser && before?.status === "Done" && after.status === "Done"
+    && before.outTime?.getTime() === after.outTime?.getTime();
+  return { ...(keepIn ? {} : { inVia: null, inCard: null }), ...(keepOut ? {} : { outVia: null, outCard: null }) };
 }
 
 export async function deleteTimeLogs(timeLogIds: string[]) {
@@ -718,7 +752,7 @@ export async function adminUpdateTimeLog(timeLogId: string, data: {
     throw new Error("Out time must be after in time");
   }
 
-  const existing = await prisma.timeLog.findUnique({ where: { id: timeLogId }, select: { status: true } });
+  const existing = await prisma.timeLog.findUnique({ where: { id: timeLogId }, select: EDIT_SELECT });
 
   const update = (db: Prisma.TransactionClient) => db.timeLog.update({
     where: { id: timeLogId },
@@ -727,6 +761,7 @@ export async function adminUpdateTimeLog(timeLogId: string, data: {
       status,
       inTime: data.inTime,
       outTime: status === "CurrentlyIn" ? null : data.outTime ?? null,
+      ...clockViaAfterEdit(existing, { userId: data.userId, status, inTime: data.inTime, outTime: data.outTime }),
       notes: data.notes ?? null,
       ...lockFieldsForStatusChange(existing?.status ?? null, status, null),
     },

@@ -8,6 +8,7 @@ import { Tooltip } from "@team6083/ui";
 import { LuArrowDown01, LuArrowDownAZ, LuArrowUp10, LuArrowUpZA, LuClipboardPlus, LuLock, LuPen, LuTimer, LuTrash2 } from "react-icons/lu";
 
 import GenericTable, { Column } from "@/components/common/GenericTable";
+import ClockViaBadge from "@/components/timelog/ClockViaBadge";
 import DeleteTimeLogsDialog from "@/components/timelog/DeleteTimeLogsDialog";
 import UserCombobox from "@/components/user/UserCombobox";
 import { TimeLogDTO } from "@/lib/data/timelog-dto";
@@ -75,6 +76,7 @@ const columns: Column<TableData>[] = [
       return <ClientOnly fallback={<SkeletonText noOfLines={1} />}>
         <HStack gap={2} rowGap={1} flexWrap="wrap">
           <Text as="span" whiteSpace="nowrap">{row.timeRangeStr}</Text>
+          <ClockViaBadge log={row} />
           {!row.outTime && (
             <Badge colorPalette="orange">
               <Icon><LuTimer /></Icon>
@@ -157,7 +159,7 @@ const sortingFn = (a: TableData, b: TableData, sortBy: [string, 1 | -1] | null) 
 }
 
 export default function LogsLegacyTable(props: {
-  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes">[];
+  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "outVia" | "outCard">[];
   userInfo: Record<string, { name: string, avatarUrl?: string }>;
   showAdminActions?: boolean;
 }) {

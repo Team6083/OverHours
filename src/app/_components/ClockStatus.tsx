@@ -8,9 +8,10 @@ import { Tooltip } from "@team6083/ui";
 import { TimeLogDTO } from "@/lib/data/timelog-dto";
 import { ComponentPropsWithoutChildren } from "@/lib/util";
 
-/** The text, colour and time of a user's clock status, e.g. "Clocked-in since 2 weeks ago" in green. */
+/** The text, colour and time of a user's clock status, e.g. "Clocked-in since 2 weeks ago · Card" in green. */
 export function useClockStatus(lastLog?: TimeLogDTO) {
   const t = useTranslations("HomePage.userCard");
+  const tVia = useTranslations("ClockVia");
   const format = useFormatter();
   const now = useNow({ updateInterval: 10000 }); // Update every 10 seconds
   // `now` can lag up to 10s behind; never let a fresh log read as "in N seconds".
@@ -41,6 +42,10 @@ export function useClockStatus(lastLog?: TimeLogDTO) {
     statusColor = "pink";
     statusText = t("status.noLogsYet");
   }
+
+  // How the last clock-in or clock-out happened, e.g. "· Card"; older logs don't say.
+  const via = lastLog?.status === "CURRENTLY_IN" ? lastLog.inVia : lastLog?.status === "DONE" ? lastLog.outVia : undefined;
+  if (via) statusText = `${statusText} · ${tVia(via)}`;
 
   return { statusText, statusColor, time };
 }

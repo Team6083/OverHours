@@ -409,6 +409,16 @@
       "failed": "綁定失敗，請再試一次。"
     }
   },
+  "ClockVia": {
+    "Web": "網頁",
+    "Admin": "管理員",
+    "Card": "刷卡",
+    "card": "刷卡 {card}",
+    "inBadge": "{how}簽到",
+    "outBadge": "{how}簽退",
+    "inLabel": "簽到方式",
+    "outLabel": "簽退方式"
+  },
   "Kiosk": {
     "title": "簽到站",
 
@@ -423,6 +433,15 @@
     "useDeviceNfc": "使用這台裝置的 NFC",
     "nfcReading": "NFC 讀卡中",
     "fullscreen": "全螢幕",
+    "stayed": "這次待了 {hours, plural, =0 {} other {# 小時 }}{minutes} 分鐘",
+    "clockedInNow": "目前在場 {count} 人",
+    "personalPair": "你已登入，這支手機會成為你個人的讀卡機，只有你登入時能用。請另一位管理員掃描，或到網址輸入下面的代碼來授權。",
+    "noNfc": "這台裝置沒辦法用 NFC 讀卡。個人讀卡機要用 Android 手機的 Chrome，iPhone 和電腦都不支援。如果這是門口的平板，請先登出再開這個頁面。",
+    "ownerSignIn": "這支手機是 {owner} 的讀卡機，請用 {owner} 的帳號登入才能刷卡。",
+    "signIn": "登入",
+    "ownerOnly": "這支手機是 {owner} 的讀卡機，目前登入的帳號不能用它刷卡。請從右上角選單登出，再用 {owner} 的帳號登入。",
+    "expiredDevice": "這台裝置的授權已經到期。請管理員到「管理 → 簽到站」按續期，續期後這裡會自動切回刷卡畫面。",
+    "pairAgain": "重新配對",
     "results": {
       "noWebNfc": "這個瀏覽器不能用 NFC 讀卡，請用 Android 手機的 Chrome 開這個頁面",
       "clockedIn": "已簽到",
@@ -456,6 +475,7 @@
     "next": "下一步",
     "cardTitle": "新的簽到站裝置",
     "description": "授權後，這台裝置可以用刷卡幫成員簽到、簽退 {days} 天，可以在「管理 → 簽到站」續期或撤銷。",
+    "personal": "這是 {owner} 的個人讀卡機（手機），只有 {owner} 登入時能刷卡。",
     "name": "裝置名稱",
     "namePlaceholder": "例如：工作室門口",
     "approve": "授權",

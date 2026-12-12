@@ -43,6 +43,13 @@ describe("kioskTap", () => {
     expect(cards.tapCard).toHaveBeenCalledWith("04A1B2C3", expect.any(Date), null);
   });
 
+  it("says how long a clock-out's session was", async () => {
+    const inTime = new Date("2027-01-13T09:00:00Z");
+    const outTime = new Date("2027-01-13T11:05:30Z");
+    cards.tapCard.mockResolvedValue({ result: "clockedOut", user: { id: "a", name: "A" }, inTime, outTime });
+    await expect(kioskTap("04A1B2C3")).resolves.toEqual({ result: "clockedOut", name: "A", at: outTime, seconds: 7530 });
+  });
+
   it("asks for a PIN only for cards from a keyboard-style reader", async () => {
     cards.tapCard.mockResolvedValue({ result: "pinRequired", user: { id: "a", name: "A" } });
     await expect(kioskTap("04A1B2C3", "keyboard")).resolves.toEqual({ result: "pinRequired", name: "A" });
