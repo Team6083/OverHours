@@ -241,6 +241,27 @@ describe("tapCard with a PIN (keyboard-style readers)", () => {
     db.users.a.kioskPinHash = hashPin("2468");
   });
 
+  it("asks for the PIN only in the directions KIOSK_PIN_REQUIRED_FOR covers", async () => {
+    try {
+      process.env.KIOSK_PIN_REQUIRED_FOR = "clock-in";
+      await expect(tapCard("04A1B2C3", NOW, null)).resolves.toMatchObject({ result: "pinRequired" });
+      db.currentlyIn.add("a");
+      await expect(tapCard("04A1B2C3", NOW, null)).resolves.toMatchObject({ result: "clockedOut" });
+
+      process.env.KIOSK_PIN_REQUIRED_FOR = "clock-out";
+      await expect(tapCard("04A1B2C3", NOW, null)).resolves.toMatchObject({ result: "pinRequired" });
+      db.currentlyIn.delete("a");
+      await expect(tapCard("04A1B2C3", NOW, null)).resolves.toMatchObject({ result: "clockedIn" });
+
+      // Nobody is asked, not even a member without a PIN.
+      process.env.KIOSK_PIN_REQUIRED_FOR = "none";
+      db.users.a.kioskPinHash = null;
+      await expect(tapCard("04A1B2C3", NOW, null)).resolves.toMatchObject({ result: "clockedIn" });
+    } finally {
+      delete process.env.KIOSK_PIN_REQUIRED_FOR;
+    }
+  });
+
   it("asks for the PIN first, then clocks in with the right one", async () => {
     await expect(tapCard("04A1B2C3", NOW, null)).resolves.toEqual({ result: "pinRequired", user: { id: "a", name: "A" } });
     expect(timelog.clockInUser).not.toHaveBeenCalled();
