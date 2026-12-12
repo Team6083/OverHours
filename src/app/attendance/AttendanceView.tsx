@@ -9,14 +9,14 @@ import {
     Badge, Button, Card, Dialog, GridItem, HStack, IconButton, Menu, Portal, SimpleGrid, Stack, Table, Text,
 } from "@chakra-ui/react";
 import { TitleBar, toaster, useAppOutdated } from "@team6083/ui";
-import { LuCalendarSync, LuCheck, LuCheckCheck, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCalendarSync, LuCheck, LuCheckCheck, LuChevronLeft, LuChevronRight, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
 
 import {
     addDays, applyPattern, ATTENDANCE_STATUSES, AttendanceStatus, copyFromWeekBefore, DayStatus, shortDate, STATUS_PALETTE, weekdayOf, weekStartOf,
 } from "@/lib/attendance";
-import { BoardDay } from "@/lib/data/attendance-dto";
+import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
-import { boardGroups, MonthOverviewButton, NameGroup, UserListDialog } from "./AttendanceParts";
+import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, UserListDialog } from "./AttendanceParts";
 
 const STATUS_ICONS: Record<AttendanceStatus, IconType> = { WILL_COME: LuCheckCheck, AVAILABLE: LuCheck, UNAVAILABLE: LuX };
 
@@ -63,12 +63,16 @@ export default function AttendanceView(props: {
   weekStart: string;
   today: string;
   board: BoardDay[];
+  /** Everyone, for Find a member. */
+  members: BoardUser[];
   mine: Record<string, AttendanceStatus>;
   pattern: Partial<Record<number, AttendanceStatus>>;
   /** The day to show first, when it is in this week (picked on the month overview). */
   day?: string;
+  /** Open that day's list at once: the dialog moved here from another week. */
+  openDay?: boolean;
 }) {
-  const { weekStart, today, board, mine } = props;
+  const { weekStart, today, board, members, mine } = props;
   const t = useTranslations("Attendance");
   const format = useFormatter();
 
@@ -79,7 +83,7 @@ export default function AttendanceView(props: {
   const saving = useRef(false);
   const router = useRouter();
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
-  const [details, setDetails] = useState<"day" | "week" | "month" | null>(null);
+  const [details, setDetails] = useState<"day" | "week" | "month" | null>(props.openDay ? "day" : null);
   const [pattern, setPattern] = useState(props.pattern);
   const [filling, setFilling] = useState(false);
   const hasAnswers = board.some(({ date }) => entries[date]);
@@ -150,8 +154,22 @@ export default function AttendanceView(props: {
   };
 
   const selectedDay = board.find(day => day.date === selected) ?? board[0];
-  const weekUsers = [...new Map(board.flatMap(day => ATTENDANCE_STATUSES.flatMap(status => day[status])).map(user => [user.id, user])).values()]
-    .sort((a, b) => a.name.localeCompare(b.name));
+  /**
+   * Shows another day, in the dialog too when `list`; a day in another week opens that week's page, asking first if
+   * this week has unsaved answers.
+   */
+  const goToDay = (date: string, list: boolean) => {
+    if (board.some(day => day.date === date)) {
+      setSelected(date);
+      if (list) setDetails("day");
+      return;
+    }
+    const href = `/attendance?day=${date}${list ? "&list=1" : ""}`;
+    setDetails(null);
+    if (dirty) setLeaveTo(href);
+    else router.push(href, { scroll: false });
+  };
+  const pickDay = (date: string) => goToDay(date, true);
   const dirty = board.some(({ date }) => entries[date] !== mine[date]);
   const editableDates = board.map(day => day.date).filter(date => date >= today);
   const statusOf = (date: string): DayStatus => entries[date] ?? "NOT_FILLED";
@@ -229,10 +247,23 @@ export default function AttendanceView(props: {
             <Card.Header>
               <HStack justify="space-between">
                 <HStack gap={1}>
-                  <Card.Title>{dayLabel(selectedDay.date)}</Card.Title>
+                  <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")}
+                    onClick={() => goToDay(addDays(selectedDay.date, -1), false)}>
+                    <LuChevronLeft />
+                  </IconButton>
+                  <Card.Title {...DATE_LABEL}>{dayLabel(selectedDay.date)}</Card.Title>
+                  <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")}
+                    onClick={() => goToDay(addDays(selectedDay.date, 1), false)}>
+                    <LuChevronRight />
+                  </IconButton>
+                  <TodayButton isToday={selectedDay.date === today} onClick={() => goToDay(today, false)} />
                   <MonthOverviewButton onClick={() => setDetails("month")} />
                 </HStack>
-                <Button size="xs" variant="ghost" onClick={() => setDetails("week")}>
+                {/* Icon only on a phone, where the day's arrows need the room; two components, like ClockUserInPopover. */}
+                <IconButton size="xs" variant="ghost" aria-label={t("findPerson")} hideFrom="sm" onClick={() => setDetails("week")}>
+                  <LuUsers />
+                </IconButton>
+                <Button size="xs" variant="ghost" hideBelow="sm" onClick={() => setDetails("week")}>
                   <LuUsers />{t("findPerson")}
                 </Button>
               </HStack>
@@ -259,26 +290,18 @@ export default function AttendanceView(props: {
           resetKey={details === "week" ? "week" : selectedDay.date}
           month={selectedDay.date.slice(0, 7)}
           today={today}
-          onClose={() => setDetails(null)}
-          groups={details === "week"
-            ? [{ key: "everyone", palette: "blue", users: weekUsers }]
-            : boardGroups(selectedDay)}
-          monthPick={details === "week" ? undefined : {
-            date: selectedDay.date,
-            startInMonth: details === "month",
-            pick: date => {
-              if (board.some(day => day.date === date)) {
-                setSelected(date);
-                setDetails("day");
-                return;
-              }
-              // Another week: the page for it, asking first if this week has unsaved answers.
-              const href = `/attendance?day=${date}`;
-              setDetails(null);
-              if (dirty) setLeaveTo(href);
-              else router.push(href, { scroll: false });
-            },
+          onClose={() => {
+            setDetails(null);
+            // Drop the list=1 that brought the dialog over from another week, so a reload or Back doesn't reopen it.
+            if (props.openDay) router.replace(`/attendance?day=${selectedDay.date}`, { scroll: false });
           }}
+          groups={details === "week"
+            ? [{ key: "everyone", palette: "blue", users: members }]
+            : boardGroups(selectedDay)}
+          dayNav={details === "week" ? undefined : {
+            date: selectedDay.date, today, goTo: pickDay, loading: false, failed: false, retry: () => { },
+          }}
+          monthPick={details === "week" ? undefined : { date: selectedDay.date, startInMonth: details === "month", pick: pickDay }}
         />
       </GridItem>
 

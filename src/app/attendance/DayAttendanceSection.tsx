@@ -3,14 +3,14 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { createContext, useContext, useState } from "react";
 
-import { Badge, Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, MonthOverviewButton, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;
@@ -56,7 +56,7 @@ export function DayAttendanceProvider(props: { initialDay: BoardDay; today: stri
         today={today}
         onClose={() => setOpen(false)}
         groups={day ? boardGroups(day) : []}
-        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry }}
+        dayNav={{ date, today, goTo: setDate, loading: !day, failed, retry, fillHref: `/attendance?day=${date}` }}
         monthPick={{ date, startInMonth, pick: setDate }}
       />
     </DayAttendanceContext.Provider>
@@ -87,20 +87,15 @@ export default function DayAttendanceSection() {
         title={<Link href="/attendance">{t("title")}</Link>}
         end={
           <HStack gap={1}>
-            {date !== today && (
-              <Button size="xs" variant="ghost" onClick={() => goTo(today)}>{t("today")}</Button>
-            )}
-            <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => goTo(addDays(date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <HStack gap={2} minW={28} justify="center">
-              <Text fontWeight="medium">{dayLabel(date)}</Text>
-              <MonthOverviewButton onClick={() => openDialog("month")} />
-              {date === today && <Badge colorPalette="brand">{t("today")}</Badge>}
-            </HStack>
-            <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
+            <Text fontWeight="medium" {...DATE_LABEL}>{dayLabel(date)}</Text>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => goTo(addDays(date, 1))}>
               <LuChevronRight />
             </IconButton>
+            <TodayButton isToday={date === today} onClick={() => goTo(today)} />
+            <MonthOverviewButton onClick={() => openDialog("month")} />
           </HStack>
         }
       />

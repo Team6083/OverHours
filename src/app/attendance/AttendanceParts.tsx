@@ -1,11 +1,12 @@
 "use client";
+import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 
 import {
-    Avatar, AvatarGroup, Badge, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
+    Avatar, AvatarGroup, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
 } from "@chakra-ui/react";
-import { LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuCalendarCheck, LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 import { useRankOf } from "@/components/ranking/TopRanks";
 import UserAvatar from "@/components/user/UserAvatar";
@@ -421,6 +422,22 @@ export function MonthOverviewButton(props: { onClick: () => void }) {
   );
 }
 
+/** A day's date between its arrows: a width that fits the longest label in both languages, with even digits. */
+export const DATE_LABEL = { whiteSpace: "nowrap", w: "4.6em", flexShrink: 0, textAlign: "center", fontVariantNumeric: "tabular-nums" } as const;
+
+/** Today in the same place either way: highlighted on today, a button back to today on any other day. */
+export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
+  const t = useTranslations("Attendance");
+
+  // A button in both states, so it keeps its place and size; on today it is highlighted and does nothing.
+  return (
+    <Button size="xs" variant={props.isToday ? "subtle" : "ghost"} colorPalette={props.isToday ? "brand" : undefined}
+      aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
+      {t("today")}
+    </Button>
+  );
+}
+
 /** Lets a day's dialog move to other days itself: arrows around the date, and Today on the right. */
 export type DayNav = {
   date: string;
@@ -430,6 +447,8 @@ export type DayNav = {
   loading: boolean;
   failed: boolean;
   retry: () => void;
+  /** Where to fill in your own answer for the day. */
+  fillHref?: string;
 };
 
 /** Opens the month overview from a day's dialog (from the icon in its header, or straight away with `startInMonth`). */
@@ -479,20 +498,16 @@ function DialogContent(props: {
       <Dialog.Header pe={12}>
         {navigating ? (
           <HStack gap={1} w="full">
-            <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
               <LuChevronLeft />
             </IconButton>
-            <Dialog.Title>{title}</Dialog.Title>
-            <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
-            <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
+            {/* A fixed width that fits the longest date in either language, so the arrows stay put from day to day. */}
+            <Dialog.Title {...DATE_LABEL}>{title}</Dialog.Title>
+            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
             </IconButton>
-            {dayNav.date === today && <Badge colorPalette="blue">{t("today")}</Badge>}
-            {/* Kept in place on today, only hidden, so clicking it doesn't remove what has focus. */}
-            <Button size="xs" variant="ghost" ms="auto" visibility={dayNav.date === today ? "hidden" : undefined}
-              onClick={() => dayNav.goTo(today)}>
-              {t("today")}
-            </Button>
+            <TodayButton isToday={dayNav.date === today} onClick={() => dayNav.goTo(today)} />
+            <MonthOverviewButton onClick={() => push({ type: "month", month: dayNav.date.slice(0, 7) })} />
           </HStack>
         ) : (
           <HStack gap={1}>
@@ -550,6 +565,14 @@ function DialogContent(props: {
           />
         )}
       </Dialog.Body>
+      {/* Only days that can still be answered: past days open a read-only form. */}
+      {navigating && dayNav.fillHref && dayNav.date >= today && (
+        <Dialog.Footer>
+          <Button asChild size="sm" variant="outline" w="full">
+            <Link href={dayNav.fillHref}><LuCalendarCheck />{t("fillDay")}</Link>
+          </Button>
+        </Dialog.Footer>
+      )}
     </>
   );
 }
