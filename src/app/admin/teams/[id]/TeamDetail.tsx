@@ -132,33 +132,34 @@ function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
       <DataList.Item>
         <DataList.ItemLabel>Name</DataList.ItemLabel>
         <DataList.ItemValue>
-          <Editable.Root
-            size="sm"
-            value={name}
-            disabled={pending || outdated}
-            onValueChange={(e) => setName(e.value)}
-            onValueCommit={(e) => run(
-              () => renameTeamAction(team.id, e.value),
-              // The server trims the name
-              () => setName(e.value.trim()),
-              () => setName(team.name),
-            )}
-          >
-            <Editable.Preview />
-            <Editable.Input />
-            <Editable.Control>
-              <Editable.EditTrigger asChild>
-                <IconButton variant="ghost" size="xs" aria-label="Rename team"><LuPencilLine /></IconButton>
-              </Editable.EditTrigger>
-              <Editable.CancelTrigger asChild>
-                <IconButton variant="outline" size="xs" aria-label="Cancel"><LuX /></IconButton>
-              </Editable.CancelTrigger>
-              <Editable.SubmitTrigger asChild>
-                <IconButton variant="outline" size="xs" aria-label="Save"><LuCheck /></IconButton>
-              </Editable.SubmitTrigger>
-            </Editable.Control>
-          </Editable.Root>
+          {/* Translations go under the name, not beside it, so a narrow screen doesn't squeeze the name. */}
           <Stack gap={1} align="start">
+            <Editable.Root
+              size="sm"
+              value={name}
+              disabled={pending || outdated}
+              onValueChange={(e) => setName(e.value)}
+              onValueCommit={(e) => run(
+                () => renameTeamAction(team.id, e.value),
+                // The server trims the name
+                () => setName(e.value.trim()),
+                () => setName(team.name),
+              )}
+            >
+              <Editable.Preview />
+              <Editable.Input />
+              <Editable.Control>
+                <Editable.EditTrigger asChild>
+                  <IconButton variant="ghost" size="xs" aria-label="Rename team"><LuPencilLine /></IconButton>
+                </Editable.EditTrigger>
+                <Editable.CancelTrigger asChild>
+                  <IconButton variant="outline" size="xs" aria-label="Cancel"><LuX /></IconButton>
+                </Editable.CancelTrigger>
+                <Editable.SubmitTrigger asChild>
+                  <IconButton variant="outline" size="xs" aria-label="Save"><LuCheck /></IconButton>
+                </Editable.SubmitTrigger>
+              </Editable.Control>
+            </Editable.Root>
             {LANGUAGES.filter(language => team.localizedNames[language.value]).map(language => (
               <Text key={language.value} fontSize="sm" color="fg.muted">{language.label}: {team.localizedNames[language.value]}</Text>
             ))}
