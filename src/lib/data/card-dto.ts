@@ -2,6 +2,7 @@ import "server-only";
 import { auth, Role } from "@/auth";
 import { Prisma } from "@/generated/prisma";
 import { BIND_MS } from "@/lib/cards";
+import { kioskPinRequired } from "../config";
 import { hashPin, PIN_LOCK_MS, PIN_MAX_FAILURES, PIN_PATTERN, verifyPin } from "../kiosk-pin";
 import prisma from "../prisma";
 import { shortCode } from "../short-code";
@@ -18,7 +19,8 @@ const bindCutoff = (now: Date) => new Date(now.getTime() - BIND_MS);
 /**
  * What a card reader does when a card is tapped: a bound card clocks its user in, or out if they are clocked in;
  * an unbound card gets a bind code for `BIND_MS`, replacing that card's earlier one only. The caller must have checked the reader's `cards:tap` permission.
- * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet); for readers anyone could type into.
+ * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet) for the directions
+ * `KIOSK_PIN_REQUIRED_FOR` covers; for readers anyone could type into.
  */
 export async function tapCard(uid: string, now = new Date(), pin?: string | null): Promise<TapResult> {
   const card = await prisma.card.findUnique({
@@ -38,7 +40,10 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
 
   const { kioskPinHash, kioskPinLockedUntil } = card.user;
   const user = { id: card.user.id, name: card.user.name };
-  if (pin !== undefined) {
+
+  // Whether this tap clocks in or out decides whether it needs the PIN (KIOSK_PIN_REQUIRED_FOR).
+  const clockedIn = await prisma.timeLog.findFirst({ where: { userId: user.id, status: "CurrentlyIn" }, select: { id: true } });
+  if (pin !== undefined && kioskPinRequired(clockedIn ? "clock-out" : "clock-in")) {
     if (!kioskPinHash) return { result: "noPin", user };
     if (kioskPinLockedUntil && kioskPinLockedUntil > now) return { result: "pinLocked", user };
     if (pin === null) return { result: "pinRequired", user };
@@ -67,7 +72,6 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   // Every tap counts; a session that ends too soon is handled like any clock-out (OVERHOURS_TIMELOG_MIN_DURATION_SEC).
   await prisma.card.update({ where: { id: card.id }, data: { lastUsedAt: now } });
 
-  const clockedIn = await prisma.timeLog.findFirst({ where: { userId: user.id, status: "CurrentlyIn" }, select: { id: true } });
   if (!clockedIn) {
     try {
       await clockInUser(user.id);

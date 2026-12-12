@@ -55,6 +55,7 @@ Variables are read at runtime unless noted otherwise.
 | `ORG_NAME` | No | Name of the organisation running this instance. Shown in the header, footer and page description. When unset, no organisation text is shown. |
 | `OVERHOURS_TIMELOG_MIN_DURATION_SEC` | No | Minimum duration in seconds for a clocked-in session; clocking out sooner deletes the log. Default: `0`. |
 | `AUTO_LOCK_TIME` | No | Daily cut-off as `HH:mm` in `TZ`. Sessions still clocked in at the cut-off are locked as abnormal clock-outs; see [Auto-lock](#auto-lock). Unset: no automatic locking. A malformed value stops the server from starting. |
+| `KIOSK_PIN_REQUIRED_FOR` | No | When a card read by a keyboard-style reader on `/kiosk` needs the member's PIN: `both` (default), `clock-in`, `clock-out` or `none`. A device's own NFC never asks. Any other value stops the server from starting. |
 | `LEADERBOARD_INACTIVE_DAYS` | No | Whole number of days. The all-time leaderboard (the one without a stat range) hides users with no clock-in in the last this-many days, and they get no rank there. Unset: nobody is hidden. A stat range's leaderboard is not affected. A malformed value stops the server from starting. |
 | `REMINDER_LOCALE` | No | Language of the team reminders sent to Slack: `en` (default) or `zh-TW`. See [Team reminders](#team-reminders). |
 | `REMINDER_MENTION` | No | `on` tags members in team reminders by email (needs overlooking-bot to resolve emails); `off` (default) lists names and sends no email. See [Team reminders](#team-reminders). |
