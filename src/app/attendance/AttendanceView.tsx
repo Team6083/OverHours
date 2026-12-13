@@ -247,12 +247,12 @@ export default function AttendanceView(props: {
             <Card.Header>
               <HStack justify="space-between">
                 <HStack gap={1}>
-                  <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")}
+                  <IconButton size="xs" variant="ghost" aria-label={t("day.previous")}
                     onClick={() => goToDay(addDays(selectedDay.date, -1), false)}>
                     <LuChevronLeft />
                   </IconButton>
                   <Card.Title {...DATE_LABEL}>{dayLabel(selectedDay.date)}</Card.Title>
-                  <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")}
+                  <IconButton size="xs" variant="ghost" aria-label={t("day.next")}
                     onClick={() => goToDay(addDays(selectedDay.date, 1), false)}>
                     <LuChevronRight />
                   </IconButton>

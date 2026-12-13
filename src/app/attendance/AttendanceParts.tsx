@@ -429,10 +429,10 @@ export const DATE_LABEL = { whiteSpace: "nowrap", w: "4.6em", flexShrink: 0, tex
 export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
   const t = useTranslations("Attendance");
 
-  // A button in both states, so it keeps its place and size; on today it is highlighted and does nothing.
+  // A button in both states, so it keeps its place and size; on today it is highlighted and disabled.
   return (
     <Button size="xs" variant={props.isToday ? "subtle" : "ghost"} colorPalette={props.isToday ? "brand" : undefined}
-      aria-current={props.isToday ? "date" : undefined} onClick={() => { if (!props.isToday) props.onClick(); }}>
+      aria-current={props.isToday ? "date" : undefined} disabled={props.isToday} onClick={props.onClick}>
       {t("today")}
     </Button>
   );
@@ -498,12 +498,12 @@ function DialogContent(props: {
       <Dialog.Header pe={12}>
         {navigating ? (
           <HStack gap={1} w="full">
-            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
+            <IconButton size="xs" variant="ghost" aria-label={t("day.previous")} onClick={() => dayNav.goTo(addDays(dayNav.date, -1))}>
               <LuChevronLeft />
             </IconButton>
             {/* A fixed width that fits the longest date in either language, so the arrows stay put from day to day. */}
             <Dialog.Title {...DATE_LABEL}>{title}</Dialog.Title>
-            <IconButton size="xs" minW="6" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
+            <IconButton size="xs" variant="ghost" aria-label={t("day.next")} onClick={() => dayNav.goTo(addDays(dayNav.date, 1))}>
               <LuChevronRight />
             </IconButton>
             <TodayButton isToday={dayNav.date === today} onClick={() => dayNav.goTo(today)} />
@@ -568,7 +568,7 @@ function DialogContent(props: {
       {/* Only days that can still be answered: past days open a read-only form. */}
       {navigating && dayNav.fillHref && dayNav.date >= today && (
         <Dialog.Footer>
-          <Button asChild size="sm" variant="outline" w="full">
+          <Button asChild size="sm" variant="outline">
             <Link href={dayNav.fillHref}><LuCalendarCheck />{t("fillDay")}</Link>
           </Button>
         </Dialog.Footer>
