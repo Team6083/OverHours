@@ -143,6 +143,9 @@ model Team {
   updatedAt DateTime @updatedAt
 
   name String
+  // The name per locale, e.g. `{ "en": "Programming" }`, keyed by SUPPORTED_LOCALES. A locale without one
+  // shows `name`.
+  localizedNames Json?
 
   // Teams form a tree. Deleting a team that still has sub-teams is refused in code.
   parentTeam   Team?   @relation("TeamToSubTeams", fields: [parentTeamId], references: [id], onUpdate: NoAction, onDelete: NoAction)
