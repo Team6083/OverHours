@@ -619,10 +619,11 @@ function clockViaAfterEdit(
   before: { status: string; userId: string; inTime: Date; outTime: Date | null } | null,
   after: { status: string; userId: string; inTime: Date; outTime?: Date | null },
 ) {
+  const sec = (t?: Date | null) => t && Math.floor(t.getTime() / 1000);
   const sameUser = before?.userId === after.userId;
-  const keepIn = sameUser && before?.inTime.getTime() === after.inTime.getTime();
+  const keepIn = sameUser && sec(before?.inTime) === sec(after.inTime);
   const keepOut = sameUser && before?.status === "Done" && after.status === "Done"
-    && before.outTime?.getTime() === after.outTime?.getTime();
+    && sec(before.outTime) === sec(after.outTime);
   return { ...(keepIn ? {} : { inVia: null, inCard: null }), ...(keepOut ? {} : { outVia: null, outCard: null }) };
 }
 

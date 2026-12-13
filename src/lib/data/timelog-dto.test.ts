@@ -144,7 +144,9 @@ describe("admin log writes", () => {
     const outTime = new Date("2026-11-16T12:00:00Z");
     const card = { inVia: "Card", inCard: "B2C3", outVia: "Card", outCard: "B2C3" };
     const done = { status: "DONE" as const, inTime, outTime, notes: "edited" };
-    const reset = () => { db.logs = [{ id: "c", userId: "u1", status: "Done", inTime, outTime, createdAt: inTime, updatedAt: inTime, ...card }]; };
+    // Stored times carry milliseconds; the edit form only sends whole seconds.
+    const stored = { inTime: new Date("2026-11-16T10:00:00.456Z"), outTime: new Date("2026-11-16T12:00:00.789Z") };
+    const reset = () => { db.logs = [{ id: "c", userId: "u1", status: "Done", ...stored, createdAt: inTime, updatedAt: inTime, ...card }]; };
 
     reset();
     await updateTimeLog("c", { userId: "u1", ...done });
