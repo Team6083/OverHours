@@ -5,6 +5,7 @@ import { LuTrash2 } from "react-icons/lu";
 
 import { auth } from "@/auth";
 import { maskUid } from "@/lib/cards";
+import { getKioskPinRequiredFor, kioskPinWhen } from "@/lib/config";
 import { getUserCards, hasKioskPin } from "@/lib/data/card-dto";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { removeMyCard } from "./actions";
@@ -24,14 +25,14 @@ export default async function MyCardsPage() {
       <Stack gap={6}>
         <Heading as="h2" size="xl">{t("title")}</Heading>
 
-        <Stack gap={3}>
+        {getKioskPinRequiredFor() !== "none" && <Stack gap={3}>
           <HStack gap={2}>
             <Heading as="h3" size="md">{t("pin.title")}</Heading>
             <Badge colorPalette={hasPin ? "green" : "orange"}>{hasPin ? t("pin.isSet") : t("pin.notSet")}</Badge>
           </HStack>
-          <Text fontSize="sm" color="fg.muted">{t("pin.description")}</Text>
+          <Text fontSize="sm" color="fg.muted">{t("pin.description", { when: kioskPinWhen() })}</Text>
           <PinForm hasPin={hasPin} />
-        </Stack>
+        </Stack>}
 
         <Stack gap={3}>
           <Heading as="h3" size="md">{t("cards")}</Heading>
