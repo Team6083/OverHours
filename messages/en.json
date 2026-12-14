@@ -403,7 +403,7 @@
     "code": "Code",
     "next": "Next",
     "setPin": "Now set a PIN",
-    "setPinHint": "Kiosks with a USB card reader ask for this PIN after you tap your card. You can change it later under My cards in the account menu.",
+    "setPinHint": "{when, select, clockIn {Kiosks with a USB card reader ask for this PIN when you tap your card to clock in.} clockOut {Kiosks with a USB card reader ask for this PIN when you tap your card to clock out.} other {Kiosks with a USB card reader ask for this PIN after you tap your card.}} You can change it later under My cards in the account menu.",
     "errors": {
       "replaced": "This code no longer works: it is over 10 minutes old, the card was tapped again, or it is already linked. Tap the card on the reader again.",
       "taken": "This card is already linked to someone else.",
@@ -469,7 +469,7 @@
       "title": "PIN",
       "isSet": "Set",
       "notSet": "Not set",
-      "description": "Kiosks with a USB card reader ask for this PIN after you tap your card. Kiosks using the device's own NFC don't.",
+      "description": "{when, select, clockIn {Kiosks with a USB card reader ask for this PIN when you tap your card to clock in.} clockOut {Kiosks with a USB card reader ask for this PIN when you tap your card to clock out.} other {Kiosks with a USB card reader ask for this PIN after you tap your card.}} Kiosks using the device's own NFC don't.",
       "set": "Set a PIN",
       "change": "Change your PIN",
       "help": "4 to 8 digits",

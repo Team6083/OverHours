@@ -13,10 +13,10 @@ export default function BindCardForm(props: {
   card: string;
   /** Everyone an admin can bind the card to; absent for other members. */
   users?: { id: string; name: string }[];
-  /** Whether the signed-in member has a kiosk PIN; without one, binding to themselves asks them to set it. */
-  hasPin: boolean;
+  /** Set when binding to themselves should ask the member to set a PIN: they have none and kiosks ask for one. */
+  pinWhen?: "clockIn" | "clockOut" | "other";
 }) {
-  const { code, card, users, hasPin } = props;
+  const { code, card, users, pinWhen } = props;
   const t = useTranslations("CardBind");
   const [result, setResult] = useState<BindResult | null>(null);
   const [target, setTarget] = useState("");
@@ -38,10 +38,10 @@ export default function BindCardForm(props: {
         <LuCircleCheck size={40} color="var(--chakra-colors-green-fg)" />
         <Text fontWeight="semibold">{t("done", { card: result.card })}</Text>
         <Text fontSize="sm" color="fg.muted">{t("doneHint")}</Text>
-        {boundToMe && !hasPin && (
+        {boundToMe && pinWhen && (
           <Stack gap={2} mt={4} pt={4} borderTopWidth="1px" textAlign="start" w="full">
             <Text fontWeight="semibold">{t("setPin")}</Text>
-            <Text fontSize="sm" color="fg.muted">{t("setPinHint")}</Text>
+            <Text fontSize="sm" color="fg.muted">{t("setPinHint", { when: pinWhen })}</Text>
             <PinForm hasPin={false} />
           </Stack>
         )}

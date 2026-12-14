@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { getAutoLockConfig, getLeaderboardInactiveDays, validateConfig } from "./config";
+import { getAutoLockConfig, getKioskPinRequiredFor, getLeaderboardInactiveDays, kioskPinRequired, validateConfig } from "./config";
 
 const originalEnv = { TZ: process.env.TZ, AUTO_LOCK_TIME: process.env.AUTO_LOCK_TIME };
 
@@ -85,5 +85,26 @@ describe("LEADERBOARD_INACTIVE_DAYS", () => {
 
   it.each(["0", "-5", "1.5", "abc", "30d"])("rejects %s", (value) => {
     expect(validateConfig({ LEADERBOARD_INACTIVE_DAYS: value }).errors).toHaveLength(1);
+  });
+});
+
+describe("KIOSK_PIN_REQUIRED_FOR", () => {
+  it("defaults to both directions", () => {
+    expect(getKioskPinRequiredFor({})).toBe("both");
+    expect(kioskPinRequired("clock-in", {})).toBe(true);
+    expect(kioskPinRequired("clock-out", {})).toBe(true);
+    expect(validateConfig({}).summary).toContain("KIOSK_PIN_REQUIRED_FOR=both");
+  });
+
+  it("covers only the chosen direction", () => {
+    expect(kioskPinRequired("clock-in", { KIOSK_PIN_REQUIRED_FOR: "clock-in" })).toBe(true);
+    expect(kioskPinRequired("clock-out", { KIOSK_PIN_REQUIRED_FOR: "clock-in" })).toBe(false);
+    expect(kioskPinRequired("clock-out", { KIOSK_PIN_REQUIRED_FOR: " Clock-Out " })).toBe(true);
+    expect(kioskPinRequired("clock-in", { KIOSK_PIN_REQUIRED_FOR: "none" })).toBe(false);
+    expect(validateConfig({ KIOSK_PIN_REQUIRED_FOR: "none" }).errors).toEqual([]);
+  });
+
+  it.each(["clockout", "out", "yes", "all"])("stops startup on %s", (value) => {
+    expect(validateConfig({ KIOSK_PIN_REQUIRED_FOR: value }).errors).toHaveLength(1);
   });
 });
