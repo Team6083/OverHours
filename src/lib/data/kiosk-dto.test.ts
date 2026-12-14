@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type Device = { id: string; name: string; approvedBy: string; tokenHash: string; expiresAt: Date; revokedAt: Date | null; lastSeenAt: Date | null; createdAt: Date };
-type PairRequest = { id: string; code: string; tokenHash: string; createdAt: Date };
+type Device = { id: string; name: string; approvedBy: string; tokenHash: string; userId?: string | null; expiresAt: Date; revokedAt: Date | null; lastSeenAt: Date | null; createdAt: Date };
+type PairRequest = { id: string; code: string; tokenHash: string; userId?: string; createdAt: Date };
 
 const db = vi.hoisted(() => ({
   session: null as { user: { id?: string; name?: string; role?: string; canTapCards?: boolean } } | null,
@@ -20,6 +20,7 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+vi.mock("./leaderboard-dto", () => ({ getLeaderboard: async () => [{ id: "x", name: "X", duration: 100 }, { id: "a", name: "A", duration: 50 }] }));
 vi.mock("../prisma", () => {
   const match = <T extends object>(row: T, where: Partial<T>) =>
     Object.entries(where).every(([key, value]) => row[key as keyof T] === value);
@@ -52,13 +53,19 @@ vi.mock("../prisma", () => {
         db.requests = db.requests.filter(r => r.id !== where.id);
       },
     },
+    user: {
+      findUnique: async ({ where }: { where: { id: string } }) => ({ name: where.id.toUpperCase() }),
+    },
+    timeLog: {
+      findMany: async () => [{ inTime: db.now, user: { id: "a", name: "A", image: null } }],
+    },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
   };
   return { default: prisma };
 });
 
 import {
-  approvePairing, getKioskDevices, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, blockedPersonalDevice, getKioskClockedIn, getKioskDevices, isDeviceExpired, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -115,9 +122,71 @@ describe("pairing", () => {
     expect(db.devices).toHaveLength(0);
   });
 
-  it("still lets accounts that may tap cards be a kiosk without pairing", async () => {
+  it("doesn't let an account that may tap cards skip approval", async () => {
     db.session = { user: { id: "k", canTapCards: true } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+  });
+
+  it("makes a phone paired while signed in a reader for that account only", async () => {
+    const owner = { user: { id: "k", canTapCards: true } };
+    db.session = owner;
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+
+    db.session = admin;
+    db.cookie = undefined;
+    await expect(approvePairing(code, "K's phone", NOW)).resolves.toBe(true);
+    expect(db.devices[0]).toMatchObject({ userId: "k" });
+
+    db.cookie = phoneCookie;
+    db.session = owner;
     await expect(isKioskRequest(NOW)).resolves.toBe(true);
+    db.session = null;
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+    db.session = { user: { id: "someone", canTapCards: true } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+    db.session = { user: { id: "k", canTapCards: false } };
+    await expect(isKioskRequest(NOW)).resolves.toBe(false);
+  });
+
+  it("approves someone's own phone for a day at a time", async () => {
+    const owner = { user: { id: "k", canTapCards: true } };
+    db.session = owner;
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+    db.session = admin;
+    db.cookie = undefined;
+    await approvePairing(code, "K's phone", NOW);
+    expect(db.devices[0].expiresAt).toEqual(new Date(NOW.getTime() + DAY));
+
+    const nextDay = new Date(NOW.getTime() + DAY + 1);
+    db.cookie = phoneCookie;
+    db.session = owner;
+    await expect(isKioskRequest(nextDay)).resolves.toBe(false);
+
+    db.session = admin;
+    await renewKioskDevice("d1", nextDay);
+    expect(db.devices[0].expiresAt).toEqual(new Date(nextDay.getTime() + DAY));
+    db.session = owner;
+    await expect(isKioskRequest(nextDay)).resolves.toBe(true);
+  });
+
+  it("asks the owner to sign in again rather than pairing their phone afresh", async () => {
+    db.session = { user: { id: "k", canTapCards: true } };
+    const code = await startPairing(NOW);
+    const phoneCookie = db.cookie;
+    db.session = admin;
+    db.cookie = undefined;
+    await approvePairing(code, "K's phone", NOW);
+
+    db.cookie = phoneCookie;
+    db.session = null;
+    await expect(blockedPersonalDevice(NOW)).resolves.toEqual({ owner: "K", signedIn: false });
+    await expect(pairingState(NOW)).resolves.toBe("approved");
+    db.session = { user: { id: "b", canTapCards: true } };
+    await expect(blockedPersonalDevice(NOW)).resolves.toEqual({ owner: "K", signedIn: true });
+    db.session = { user: { id: "k", canTapCards: true } };
+    await expect(blockedPersonalDevice(NOW)).resolves.toBeNull();
   });
 });
 
@@ -136,6 +205,8 @@ describe("managing devices", () => {
     await pairDevice();
     const afterExpiry = new Date(NOW.getTime() + (KIOSK_DEVICE_DAYS + 1) * DAY);
     await expect(isKioskRequest(afterExpiry)).resolves.toBe(false);
+    await expect(isDeviceExpired(afterExpiry)).resolves.toBe(true);
+    await expect(isDeviceExpired(NOW)).resolves.toBe(false);
 
     db.session = admin;
     await renewKioskDevice("d1", afterExpiry);
@@ -149,5 +220,13 @@ describe("managing devices", () => {
     await expect(getKioskDevices()).rejects.toThrow("Forbidden");
     await expect(revokeKioskDevice("d1")).rejects.toThrow("Forbidden");
     await expect(renewKioskDevice("d1")).rejects.toThrow("Forbidden");
+  });
+});
+
+describe("getKioskClockedIn", () => {
+  it("lists who is in, for kiosks only", async () => {
+    await expect(getKioskClockedIn(NOW)).rejects.toThrow("Unauthorized");
+    await pairDevice();
+    await expect(getKioskClockedIn(NOW)).resolves.toEqual([{ name: "A", image: null, inTime: NOW, rank: 2 }]);
   });
 });

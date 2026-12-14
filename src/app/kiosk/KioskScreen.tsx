@@ -8,14 +8,18 @@ import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
 import { BIND_MS } from "@/lib/cards";
-import { kioskBindCodeActive, KioskTap, kioskTap } from "./actions";
+import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
+import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
+import ClockedInRing from "./ClockedInRing";
 import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
+import { useHasWebNfc } from "./useHasWebNfc";
 
 const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
+const CLOCKED_IN_POLL_MS = 30_000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
 type Pending = { card: string; code: string; url: string; since: number };
@@ -43,10 +47,10 @@ let audio: AudioContext | undefined;
 
 /** Each result its own tune, so someone not looking at the screen can tell them apart. Anything else: two low beeps. */
 const TONES: Partial<Record<KioskTap["result"], number[]>> = {
-  clockedIn: [880],
-  clockedOut: [880, 660],
+  clockedIn: [660, 990],
+  clockedOut: [990, 660],
   unbound: [660, 880, 1100],
-  pinRequired: [660],
+  pinRequired: [880],
 };
 
 /**
@@ -79,10 +83,6 @@ type NdefReader = {
   onreading: ((event: { serialNumber: string }) => void) | null;
 };
 
-const noSubscribe = () => () => { };
-/** Web NFC is only in Android Chrome; false while rendering on the server. */
-const useHasWebNfc = () => useSyncExternalStore(noSubscribe, () => "NDEFReader" in window, () => false);
-
 const onFullscreenChange = (callback: () => void) => {
   document.addEventListener("fullscreenchange", callback);
   return () => document.removeEventListener("fullscreenchange", callback);
@@ -107,6 +107,8 @@ export default function KioskScreen() {
   const [linked, setLinked] = useState<string | null>(null);
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
+  const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
+  const loadClockedIn = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
   const hasWebNfc = useHasWebNfc();
@@ -131,6 +133,7 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
+      if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadClockedIn.current();
       beep(tap.result);
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
         setAskPin(current => ({
@@ -164,6 +167,22 @@ export default function KioskScreen() {
   };
 
   const cancelPin = useCallback(() => setAskPin(null), []);
+
+  // Who is in, for the idle screen; also refreshed right after each tap that changes it. A failed load keeps the last
+  // list, and an answer older than one already shown is dropped.
+  useEffect(() => {
+    let latest = 0;
+    loadClockedIn.current = () => {
+      const request = ++latest;
+      kioskClockedIn().then(list => { if (list && request === latest) setClockedIn(list); }).catch(() => { });
+    };
+    loadClockedIn.current();
+    const timer = setInterval(() => loadClockedIn.current(), CLOCKED_IN_POLL_MS);
+    return () => {
+      latest++;
+      clearInterval(timer);
+    };
+  }, []);
 
   // The page under the full-screen kiosk would still scroll and show a scrollbar at the side.
   useEffect(() => {
@@ -261,7 +280,7 @@ export default function KioskScreen() {
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
         {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
-        <Center flex="1" p={8} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
+        <Center flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
             {askPin ? (
               <PinPad
@@ -279,22 +298,41 @@ export default function KioskScreen() {
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
                 {t(`results.${shown.result}`)}
               </Text>
+              {(shown.result === "clockedIn" || shown.result === "clockedOut") && shown.at && (
+                <Text fontSize={{ base: "lg", md: "2xl" }} color="fg.muted">
+                  {format.dateTime(shown.at, { hour: "2-digit", minute: "2-digit" })}
+                  {shown.result === "clockedOut" && shown.seconds !== undefined && <>{" · "}{t("stayed", {
+                    hours: Math.floor(shown.seconds / 3600),
+                    minutes: Math.floor(shown.seconds % 3600 / 60),
+                  })}</>}
+                </Text>
+              )}
               {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
-            </>) : (<>
-              <Box color="fg.muted"><LuNfc size={96} /></Box>
-              <Heading size={{ base: "3xl", md: "5xl" }}>{t("prompt")}</Heading>
-              <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
-                {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-              </Text>
-              {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
-            </>)}
+            </>) : (() => {
+              const idle = <>
+                <Box color="fg.muted"><LuNfc size={clockedIn.length ? 72 : 96} /></Box>
+                <Heading size={{ base: "3xl", md: clockedIn.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
+                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
+                  {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                </Text>
+                {clockedIn.length > 0 && <Text fontWeight="semibold" color="fg.muted">{t("clockedInNow", { count: clockedIn.length })}</Text>}
+                {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
+              </>;
+              // On a narrow screen a new card's QR code needs the room.
+              if (!clockedIn.length || pending.length) return idle;
+              // The circle needs a tablet's room; a phone shows the count only.
+              return <>
+                <Box display={{ base: "contents", md: "none" }}>{idle}</Box>
+                <Box display={{ base: "none", md: "block" }}><ClockedInRing people={clockedIn}>{idle}</ClockedInRing></Box>
+              </>;
+            })()}
           </Stack>
         </Center>
 
         {pending.length > 0 && (
           <Stack
             w={{ base: "full", lg: "sm" }}
-            maxH={{ base: "60%", lg: "none" }}
+            maxH={{ base: "60%", lg: "full" }}
             flexShrink={0}
             p={4}
             pb={16}
