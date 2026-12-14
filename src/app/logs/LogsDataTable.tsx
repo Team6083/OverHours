@@ -8,6 +8,7 @@ import { Badge, Button, ClientOnly, HStack, Icon, SkeletonText, Switch, Text } f
 import { type DataColumn, type DataSort, DataTable, FilterBar, SelectionBar, Tooltip } from "@team6083/ui";
 import { LuClipboardPlus, LuLock, LuPen, LuTimer, LuTrash2 } from "react-icons/lu";
 
+import ClockViaBadge from "@/components/timelog/ClockViaBadge";
 import DeleteTimeLogsDialog from "@/components/timelog/DeleteTimeLogsDialog";
 import UserCombobox from "@/components/user/UserCombobox";
 import { TimeLogDTO } from "@/lib/data/timelog-dto";
@@ -45,7 +46,7 @@ function formatLogDuration(inTime: Date, outTime: Date): string {
 }
 
 export default function LogsDataTable(props: {
-  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes">[];
+  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "outVia" | "outCard">[];
   userInfo: Record<string, { name: string, avatarUrl?: string }>;
   showAdminActions?: boolean;
 }) {
@@ -86,6 +87,7 @@ export default function LogsDataTable(props: {
       cell: (row) => <ClientOnly fallback={<SkeletonText noOfLines={1} />}>
         <HStack gap={2} rowGap={1} flexWrap="wrap">
           <Text as="span" whiteSpace="nowrap">{row.timeRangeStr}</Text>
+          <ClockViaBadge log={row} />
           {!row.outTime && (
             <Badge colorPalette="orange">
               <Icon><LuTimer /></Icon>

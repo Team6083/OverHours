@@ -6,6 +6,7 @@ import { Button, Combobox, DataList, Field, Fieldset, GridItem, HStack, Input, P
 import { useAppOutdated } from "@team6083/ui";
 import { LuCircleCheckBig, LuLock, LuTimer } from "react-icons/lu";
 
+import { maskUid } from "@/lib/cards";
 import { TimeLogDTO } from "@/lib/data/timelog-dto";
 import { formSubmit } from "./actions";
 
@@ -32,6 +33,9 @@ export default function LogForm(props: {
   const { isNew, timeLog, userOptions } = props;
   const t = useTranslations("LogEditPage.form");
   const tLock = useTranslations("LogEditPage.form.lock");
+  const tVia = useTranslations("ClockVia");
+  const via = (how?: TimeLogDTO["inVia"], card?: string) =>
+    !how ? "-" : how === "Card" && card ? tVia("card", { card: maskUid(card) }) : tVia(how);
 
   const tzOffset = new Date().getTimezoneOffset();
 
@@ -204,6 +208,16 @@ export default function LogForm(props: {
             <DataList.ItemLabel>{t("labels.lastUpdatedAt")}</DataList.ItemLabel>
             <DataList.ItemValue>{timeLog.updatedAt.toLocaleString()}</DataList.ItemValue>
           </DataList.Item>
+          <DataList.Item>
+            <DataList.ItemLabel>{tVia("inLabel")}</DataList.ItemLabel>
+            <DataList.ItemValue>{via(timeLog.inVia, timeLog.inCard)}</DataList.ItemValue>
+          </DataList.Item>
+          {timeLog.status === "DONE" && (
+            <DataList.Item>
+              <DataList.ItemLabel>{tVia("outLabel")}</DataList.ItemLabel>
+              <DataList.ItemValue>{via(timeLog.outVia, timeLog.outCard)}</DataList.ItemValue>
+            </DataList.Item>
+          )}
           {wasLocked && <>
             <DataList.Item>
               <DataList.ItemLabel>{tLock("reason")}</DataList.ItemLabel>

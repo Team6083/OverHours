@@ -1,7 +1,7 @@
 import { Badge, Button, Card, Heading, HStack, Icon, Stack, Text } from "@chakra-ui/react";
 import { LuBan, LuRefreshCw, LuTrash2 } from "react-icons/lu";
 
-import { getKioskDevices, KIOSK_DEVICE_DAYS, KioskDeviceDTO } from "@/lib/data/kiosk-dto";
+import { getKioskDevices, KIOSK_DEVICE_DAYS, KioskDeviceDTO, PERSONAL_DEVICE_DAYS } from "@/lib/data/kiosk-dto";
 import { handleDeleteKiosk, handleRenewKiosk, handleRevokeKiosk } from "./actions";
 
 function status(device: KioskDeviceDTO, now: Date) {
@@ -20,7 +20,9 @@ export default async function KiosksPage() {
     <Text color="fg.muted" textStyle="sm">
       To add one, open /kiosk on the device and scan its QR code while signed in as an admin. A device works for
       {` ${KIOSK_DEVICE_DAYS} `}days; Renew gives it another {KIOSK_DEVICE_DAYS} days from now. Revoke stops it at once and it
-      shows a new QR code.
+      shows a new QR code. Opened while signed in with an account that may tap cards, the device becomes that
+      person&apos;s own reader (an Android phone with NFC): it reads cards only while they are signed in on it, for
+      {` ${PERSONAL_DEVICE_DAYS} `}day at a time, and Renew gives it another day.
     </Text>
 
     {devices.length === 0 && <Text textStyle="sm">No kiosks.</Text>}
@@ -35,6 +37,7 @@ export default async function KiosksPage() {
                 <HStack gap={2}>
                   <Text fontWeight="semibold">{device.name}</Text>
                   <Badge colorPalette={palette}>{label}</Badge>
+                  {device.owner && <Badge>Phone of {device.owner}</Badge>}
                 </HStack>
                 <Text textStyle="xs" color="fg.muted">
                   Approved by {device.approvedBy || "unknown"} {device.createdAt.toLocaleString()}
