@@ -6,6 +6,7 @@ import { LuCreditCard, LuQrCode } from "react-icons/lu";
 import CodeEntryForm from "@/app/_components/CodeEntryForm";
 import { auth, Role, signIn } from "@/auth";
 import { maskUid } from "@/lib/cards";
+import { getKioskPinRequiredFor, kioskPinWhen } from "@/lib/config";
 import { getBindRequest, hasKioskPin } from "@/lib/data/card-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { normalizeCode } from "@/lib/short-code";
@@ -54,7 +55,8 @@ export default async function BindCardPage(props: { searchParams: Promise<{ code
     <Container maxW="sm" px={0}>
       <Stack gap={4}>
         <Heading as="h2" size="xl">{t("title")}</Heading>
-        <BindCardForm code={code} card={maskUid(request.uid)} users={users} hasPin={await hasKioskPin()} />
+        <BindCardForm code={code} card={maskUid(request.uid)} users={users} 
+          pinWhen={getKioskPinRequiredFor() === "none" || await hasKioskPin() ? undefined : kioskPinWhen()} />
       </Stack>
     </Container>
   );

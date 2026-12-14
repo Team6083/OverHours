@@ -51,6 +51,12 @@ export function getKioskPinRequiredFor(env: Record<string, string | undefined> =
   return (KIOSK_PIN_SETTINGS as readonly string[]).includes(value) ? value as KioskPinSetting : "both";
 }
 
+/** Which taps the PIN copy should name: `clockIn` or `clockOut` when only one direction asks, `other` for both. */
+export function kioskPinWhen(env: Record<string, string | undefined> = process.env): "clockIn" | "clockOut" | "other" {
+  const setting = getKioskPinRequiredFor(env);
+  return setting === "clock-in" ? "clockIn" : setting === "clock-out" ? "clockOut" : "other";
+}
+
 /** Whether a keyboard-style reader's tap in this direction needs the member's PIN. */
 export function kioskPinRequired(direction: "clock-in" | "clock-out", env: Record<string, string | undefined> = process.env): boolean {
   const setting = getKioskPinRequiredFor(env);
