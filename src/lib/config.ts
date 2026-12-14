@@ -38,6 +38,25 @@ export function getLeaderboardInactiveDays(env: Record<string, string | undefine
   return POSITIVE_INTEGER_PATTERN.test(value) ? parseInt(value, 10) : null;
 }
 
+const KIOSK_PIN_SETTINGS = ["both", "clock-in", "clock-out", "none"] as const;
+export type KioskPinSetting = (typeof KIOSK_PIN_SETTINGS)[number];
+
+/**
+ * When a card from a keyboard-style kiosk reader needs its member's PIN (`KIOSK_PIN_REQUIRED_FOR`): `both` (default),
+ * `clock-in`, `clock-out` or `none`. A device's own NFC never asks. A malformed value is rejected at startup by
+ * `validateConfig`.
+ */
+export function getKioskPinRequiredFor(env: Record<string, string | undefined> = process.env): KioskPinSetting {
+  const value = env.KIOSK_PIN_REQUIRED_FOR?.trim().toLowerCase() || "both";
+  return (KIOSK_PIN_SETTINGS as readonly string[]).includes(value) ? value as KioskPinSetting : "both";
+}
+
+/** Whether a keyboard-style reader's tap in this direction needs the member's PIN. */
+export function kioskPinRequired(direction: "clock-in" | "clock-out", env: Record<string, string | undefined> = process.env): boolean {
+  const setting = getKioskPinRequiredFor(env);
+  return setting === "both" || setting === direction;
+}
+
 export type AutoLockConfig = {
   hour: number;
   minute: number;
@@ -82,6 +101,12 @@ export function validateConfig(env: Record<string, string | undefined> = process
     errors.push(`LEADERBOARD_INACTIVE_DAYS "${inactiveDays}" is not a whole number of days (expected e.g. 90)`);
   }
 
+  // A typo must not silently drop the PIN check, so anything but the four values stops startup.
+  const kioskPin = env.KIOSK_PIN_REQUIRED_FOR?.trim();
+  if (kioskPin && !(KIOSK_PIN_SETTINGS as readonly string[]).includes(kioskPin.toLowerCase())) {
+    errors.push(`KIOSK_PIN_REQUIRED_FOR "${kioskPin}" is not one of ${KIOSK_PIN_SETTINGS.join(", ")}`);
+  }
+
   // CRON_SECRET exists so the scheduler holds nothing that can change data; the same value as
   // ADMIN_API_KEY would hand it the full Admin API again.
   const cronSecret = env.CRON_SECRET;
@@ -98,7 +123,7 @@ export function validateConfig(env: Record<string, string | undefined> = process
   }
 
   const timeZone = tz || getTimeZone();
-  const summary = `config: TZ=${timeZone}${tz ? "" : " (unset)"} AUTO_LOCK_TIME=${autoLockTime || "off"} LEADERBOARD_INACTIVE_DAYS=${inactiveDays || "off"}`;
+  const summary = `config: TZ=${timeZone}${tz ? "" : " (unset)"} AUTO_LOCK_TIME=${autoLockTime || "off"} LEADERBOARD_INACTIVE_DAYS=${inactiveDays || "off"} KIOSK_PIN_REQUIRED_FOR=${getKioskPinRequiredFor(env)}`;
 
   return { errors, warnings, summary };
 }
