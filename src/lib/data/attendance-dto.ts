@@ -71,6 +71,13 @@ async function boardFor(dates: string[]): Promise<BoardDay[]> {
   }));
 }
 
+/** Every member, for finding anyone's month, whether or not they answered this week. */
+export async function getMembers(): Promise<BoardUser[]> {
+  await requireUserId();
+  const users = await prisma.user.findMany({ select: { id: true, name: true, image: true }, orderBy: { name: "asc" } });
+  return users.map(user => ({ ...user, image: user.image ?? null }));
+}
+
 export const getWeekBoard = (weekStart: string): Promise<BoardDay[]> => boardFor(weekDates(weekStart));
 
 export async function getDayBoard(date: string): Promise<BoardDay> {
