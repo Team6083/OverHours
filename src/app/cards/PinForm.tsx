@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
@@ -8,8 +9,10 @@ import { setKioskPinAction } from "./actions";
 
 const PIN = /^\d{4,8}$/;
 
-export default function PinForm(props: { hasPin: boolean }) {
+/** `stay`: don't reload the page after saving, for pages that can't be shown again (a used bind code). */
+export default function PinForm(props: { hasPin: boolean; stay?: boolean }) {
   const t = useTranslations("MyCards");
+  const router = useRouter();
   const [pin, setPin] = useState("");
   const [saved, setSaved] = useState<boolean | null>(null);
   const [pending, startTransition] = useTransition();
@@ -21,7 +24,9 @@ export default function PinForm(props: { hasPin: boolean }) {
       startTransition(async () => {
         const ok = await setKioskPinAction(pin).catch(() => false);
         setSaved(ok);
-        if (ok) setPin("");
+        if (!ok) return;
+        setPin("");
+        if (!props.stay) router.refresh();
       });
     }}>
       <Field.Root invalid={pin.length > 0 && !valid}>

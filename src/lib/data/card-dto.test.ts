@@ -78,7 +78,8 @@ vi.mock("../prisma", () => {
       create: async ({ data }: { data: Omit<RequestRow, "id" | "createdAt"> }) => {
         db.requests.push({ id: `r${db.requests.length + 1}`, createdAt: db.now, ...data });
       },
-      findUnique: async ({ where }: { where: { code: string } }) => db.requests.find(r => r.code === where.code) ?? null,
+      findUnique: async ({ where }: { where: { code: string } | { uid: string } }) =>
+        db.requests.find(r => ("code" in where ? r.code === where.code : r.uid === where.uid)) ?? null,
       count: async ({ where }: { where: { code: string; createdAt: { gte: Date } } }) =>
         db.requests.filter(r => r.code === where.code && r.createdAt >= where.createdAt.gte).length,
       delete: async ({ where }: { where: { id: string } }) => {
@@ -115,15 +116,19 @@ beforeEach(() => {
 });
 
 describe("tapCard", () => {
-  it("gives each unknown card its own short code, replacing only that card's earlier one", async () => {
+  it("gives each unknown card its own short code, the same one when tapped again until it expires", async () => {
     const first = await tapCard("04A1B2C3", NOW);
-    expect(first).toMatchObject({ result: "unbound", code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{6}$/) });
+    expect(first).toMatchObject({ result: "unbound", code: expect.stringMatching(/^[A-HJ-NP-Z2-9]{6}$/), expiresAt: later(10 * 60_000) });
     await tapCard("0A0B0C0D", NOW);
     expect(db.requests.map(r => r.uid)).toEqual(["04A1B2C3", "0A0B0C0D"]);
 
-    const again = await tapCard("04A1B2C3", NOW);
-    expect(db.requests.map(r => r.uid)).toEqual(["0A0B0C0D", "04A1B2C3"]);
-    expect(again).not.toEqual(first);
+    await expect(tapCard("04A1B2C3", later(9 * 60_000))).resolves.toEqual(first);
+    expect(db.requests.map(r => r.uid)).toEqual(["04A1B2C3", "0A0B0C0D"]);
+
+    db.now = later(11 * 60_000);
+    const fresh = await tapCard("04A1B2C3", db.now);
+    expect(fresh).not.toEqual(first);
+    expect(db.requests.map(r => r.uid)).toEqual(["04A1B2C3"]);
   });
 
   it("stops a bind code working after 10 minutes", async () => {
@@ -195,7 +200,8 @@ describe("binding", () => {
     await expect(bindCard("code", "b", NOW)).resolves.toEqual({ uid: "04A1B2C3", userId: "b" });
   });
 
-  it("refuses a code that the same card's later tap replaced, and a card that is already bound", async () => {
+  it("refuses a code that was used or expired, and a card that is already bound", async () => {
+    db.requests = [{ id: "r1", uid: "04A1B2C3", code: "code", createdAt: later(-11 * 60_000) }];
     await tapCard("04A1B2C3", NOW);
     await expect(getBindRequest("code", NOW)).resolves.toBeNull();
     await expect(bindCard("code", undefined, NOW)).rejects.toMatchObject({ reason: "replaced" });

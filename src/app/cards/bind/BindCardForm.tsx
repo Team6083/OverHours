@@ -42,7 +42,7 @@ export default function BindCardForm(props: {
           <Stack gap={2} mt={4} pt={4} borderTopWidth="1px" textAlign="start" w="full">
             <Text fontWeight="semibold">{t("setPin")}</Text>
             <Text fontSize="sm" color="fg.muted">{t("setPinHint", { when: pinWhen })}</Text>
-            <PinForm hasPin={false} />
+            <PinForm hasPin={false} stay />
           </Stack>
         )}
       </Stack>

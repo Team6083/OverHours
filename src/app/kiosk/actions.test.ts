@@ -61,9 +61,9 @@ describe("kioskTap", () => {
   });
 
   it("builds the bind link for an unbound card from AUTH_URL, or the request host", async () => {
-    cards.tapCard.mockResolvedValue({ result: "unbound", code: "abc" });
+    cards.tapCard.mockImplementation(async (_uid: string, now: Date) => ({ result: "unbound", code: "abc", expiresAt: new Date(now.getTime() + 360_000) }));
     await expect(kioskTap("04A1B2C3")).resolves.toEqual({
-      result: "unbound", card: "••••B2C3", code: "abc", bindUrl: "https://kiosk.example.test/cards/bind?code=abc",
+      result: "unbound", card: "••••B2C3", code: "abc", bindUrl: "https://kiosk.example.test/cards/bind?code=abc", msLeft: 360_000,
     });
 
     vi.stubEnv("AUTH_URL", "https://overhours.example.test/");

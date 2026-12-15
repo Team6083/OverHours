@@ -7,7 +7,6 @@ import { IconType } from "react-icons";
 import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
-import { BIND_MS } from "@/lib/cards";
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
 import ClockedInRing from "./ClockedInRing";
@@ -22,7 +21,7 @@ const POLL_MS = 4000;
 const CLOCKED_IN_POLL_MS = 30_000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
-type Pending = { card: string; code: string; url: string; since: number };
+type Pending = { card: string; code: string; url: string; until: number };
 const MAX_PENDING = 3;
 type Source = "nfc" | "keyboard";
 /** A card from a keyboard-style reader whose user still has to enter their PIN. */
@@ -111,6 +110,8 @@ export default function KioskScreen() {
   const loadClockedIn = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
+  const reading = useRef<string | null>(null);
+  const queue = useRef<{ raw: string; source: Source }[]>([]);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
@@ -125,17 +126,29 @@ export default function KioskScreen() {
   };
 
   const submit = async (raw: string, source: Source, pin: string | null = null) => {
-    if (!raw.trim() || busyRef.current) return;
+    if (!raw.trim()) return;
+    if (busyRef.current) {
+      // Another card while one is being read goes next; the same card again is the reader seeing it twice.
+      if (pin === null && raw !== reading.current && !queue.current.some(q => q.raw === raw)) queue.current.push({ raw, source });
+      return;
+    }
     busyRef.current = true;
+    reading.current = raw;
     setBusy(true);
+    let askedPin = false;
+    const started = Date.now();
     try {
       const tap = await kioskTap(raw, source, pin);
       // This device was revoked or expired: show the pairing screen again.
-      if (tap.result === "forbidden") router.refresh();
+      if (tap.result === "forbidden") {
+        queue.current = [];
+        router.refresh();
+      }
 
       if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadClockedIn.current();
       beep(tap.result);
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
+        askedPin = true;
         setAskPin(current => ({
           raw,
           name: tap.name,
@@ -145,8 +158,8 @@ export default function KioskScreen() {
         setShown(null);
       } else if (tap.result === "unbound") {
         setAskPin(null);
-        // Newest first; the same card tapped again replaces its own code, just as the server did.
-        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, since: Date.now() };
+        // Newest first; the same card tapped again keeps one entry, with the code the server gave it.
+        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, until: started + tap.msLeft };
         setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
         setLinked(null);
         setShown(null);
@@ -159,12 +172,23 @@ export default function KioskScreen() {
       }
     } catch {
       beep();
+      setAskPin(null);
       show({ result: "failed" });
     } finally {
       busyRef.current = false;
+      reading.current = null;
       setBusy(false);
+      // A card waiting behind someone asked for their PIN is read once they are done.
+      if (!askedPin) readNext.current();
     }
   };
+
+  const readNext = useRef(() => {
+    if (busyRef.current) return;
+    const next = queue.current.shift();
+    if (next) void submitRef.current(next.raw, next.source);
+  });
+  useEffect(() => { if (!askPin) readNext.current(); }, [askPin]);
 
   const cancelPin = useCallback(() => setAskPin(null), []);
 
@@ -205,7 +229,7 @@ export default function KioskScreen() {
     if (!pending.length) return;
     const timer = setInterval(async () => {
       const gone = await Promise.all(pending.map(async p =>
-        Date.now() - p.since > BIND_MS ? "expired" : (await kioskBindCodeActive(p.code)) ? null : "linked"));
+        Date.now() > p.until ? "expired" : (await kioskBindCodeActive(p.code)) ? null : "linked"));
       if (!gone.some(Boolean)) return;
       const linkedNow = pending.find((_, i) => gone[i] === "linked");
       if (linkedNow) setLinked(linkedNow.card);
