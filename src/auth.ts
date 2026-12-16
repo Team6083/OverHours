@@ -6,6 +6,8 @@ import NextAuth, { DefaultSession, Profile } from "next-auth";
 import { DefaultJWT, getToken } from "next-auth/jwt";
 import Keycloak from "next-auth/providers/keycloak";
 
+import { memberDisplayName } from "@team6083/ui";
+
 import { rolesForScope, rolesGrantScope } from "./lib/api-scopes";
 import { describeError, describeErrorDescription, INVALID_TOKEN_ERROR_CODES, isVerifyGraceExpired, parseVerifyGraceSec } from "./lib/auth-errors";
 import { evaluateAccess, extractRoles, parseAdminRoles, parseCommaList, parseTokenAlgorithms } from "./lib/auth-roles";
@@ -149,20 +151,24 @@ async function syncRoleTeams(userId: string, roles: string[] | undefined) {
 }
 
 function getNameFromProfile(profile: Profile): string | undefined {
-  const familyName = profile?.family_name;
-  const givenName = profile?.given_name;
+  const namePreference = profile.name_preference === "nickname" ? "nickname" : (
+    profile.name_preference === "full_name" ? "full_name" : undefined
+  );
 
-  if (familyName && givenName) {
-    // Check if family name contains Chinese characters
-    const chineseRegex = /[\u4e00-\u9fff]/;
-    if (chineseRegex.test(familyName)) {
-      return `${familyName}${givenName}`;
-    } else {
-      return `${givenName} ${familyName}`;
-    }
-  }
+  const nameOrderPreference = profile.name_order_preference === "family_given" ? "family_given" : (
+    profile.name_order_preference === "given_family" ? "given_family" : undefined
+  );
 
-  return profile.name || undefined;
+  return memberDisplayName({
+    ...profile,
+    name: profile.name ?? undefined,
+    given_name: profile.given_name ?? undefined,
+    family_name: profile.family_name ?? undefined,
+    middle_name: profile.middle_name ?? undefined,
+    nickname: profile.nickname ?? undefined,
+    name_preference: namePreference,
+    name_order_preference: nameOrderPreference,
+  });
 }
 
 /** Seconds until the (Keycloak, JWT-shaped) refresh token expires, or "unknown" if it has no readable `exp`. */
@@ -223,7 +229,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         subject: account.providerAccountId,
         issuer: profile.iss,
         email: user.email,
-        name: getNameFromProfile(profile) || user.name || user.email,
+        name: getNameFromProfile(profile) || 'Unknown User',
         image: profile.picture || user.image || null,
       });
       if (!linked.ok) {
