@@ -3,7 +3,7 @@ import memoize from "memoize";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import NextAuth, { DefaultSession, Profile } from "next-auth";
-import { DefaultJWT, getToken } from "next-auth/jwt";
+import { DefaultJWT, getToken, JWT } from "next-auth/jwt";
 import Keycloak from "next-auth/providers/keycloak";
 
 import { memberDisplayName } from "@team6083/ui";
@@ -13,6 +13,7 @@ import { describeError, describeErrorDescription, INVALID_TOKEN_ERROR_CODES, isV
 import { evaluateAccess, extractRoles, parseAdminRoles, parseCommaList, parseTokenAlgorithms } from "./lib/auth-roles";
 import { syncUserRoleTeams } from "./lib/data/team-role-sync";
 import { linkProviderAccount } from "./lib/data/user-account";
+import prisma from "./lib/prisma";
 
 export enum Role {
   ADMIN = "admin",
@@ -171,6 +172,27 @@ function getNameFromProfile(profile: Profile): string | undefined {
   });
 }
 
+/**
+ * Copies the user's profile as stored in the DB into the token, so the session shows the same name, email
+ * and image as the rest of the app instead of the provider's claims. Runs at sign-in and on every access
+ * token refresh, so admin edits show up within one refresh. A failure keeps the previous values.
+ */
+async function syncTokenProfile(token: JWT) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: token.userId },
+      select: { name: true, email: true, image: true },
+    });
+    if (!user) return;
+
+    token.name = user.name;
+    token.email = user.email;
+    token.picture = user.image;
+  } catch (error) {
+    console.error(`Could not load profile for user ${token.userId}`, describeError(error));
+  }
+}
+
 /** Seconds until the (Keycloak, JWT-shaped) refresh token expires, or "unknown" if it has no readable `exp`. */
 function refreshTokenRemaining(refreshToken: string): string {
   try {
@@ -309,6 +331,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Roles only change with the access token, so verify and re-derive them only when it is new
       // (sign-in, refresh) or the session predates verified roles.
       if (accessTokenChanged) {
+        await syncTokenProfile(token);
+
         let access = await resolveAccess(token.accessToken);
         if (!access) {
           const nowSec = Math.floor(Date.now() / 1000);
