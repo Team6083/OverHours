@@ -46,35 +46,44 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
     void turn.ready.then(() => {
       if (!current) return;
       element!.getAnimations({ subtree: true }).forEach(animation => {
-        if (animation !== turn) animation.startTime = turn.startTime;
+        if (animation === turn) return;
+        // While someone holds the circle it is paused, with no start time.
+        if (turn.startTime === null) {
+          animation.pause();
+          animation.currentTime = turn.currentTime;
+        } else animation.startTime = turn.startTime;
       });
     });
     return () => { current = false; };
   }, [people]);
 
   // Drag the circle to turn it by hand: every turn (the circle's and the names' counter-turns) moves together.
-  const grab = useRef<number | null>(null);
+  const grab = useRef<{ id: number; angle: number } | null>(null);
   const angleOf = (e: PointerEvent) => {
     const box = e.currentTarget.getBoundingClientRect();
     return Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2);
   };
-  const turns = () => ring.current?.getAnimations({ subtree: true }) ?? [];
+  const turns = () => (ring.current?.getAnimations({ subtree: true }) ?? [])
+    .filter(turn => turn instanceof CSSAnimation && turn.animationName === "spin");
+  // One finger at a time.
   const onPointerDown = (e: PointerEvent) => {
+    if (grab.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    grab.current = angleOf(e);
+    grab.current = { id: e.pointerId, angle: angleOf(e) };
     turns().forEach(turn => turn.pause());
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (grab.current === null) return;
+    if (grab.current?.id !== e.pointerId) return;
     const angle = angleOf(e);
-    const step = Math.atan2(Math.sin(angle - grab.current), Math.cos(angle - grab.current));
-    grab.current = angle;
+    const step = Math.atan2(Math.sin(angle - grab.current.angle), Math.cos(angle - grab.current.angle));
+    grab.current.angle = angle;
     turns().forEach(turn => {
       const ms = Number(turn.currentTime ?? 0) + (step / (2 * Math.PI)) * TURN_MS;
       turn.currentTime = ((ms % TURN_MS) + TURN_MS) % TURN_MS;
     });
   };
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent) => {
+    if (grab.current?.id !== e.pointerId) return;
     grab.current = null;
     turns().forEach(turn => turn.play());
   };
@@ -91,6 +100,7 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={onPointerUp}
     >
       <Box ref={ring} position="absolute" inset={0} animation={TURN} _motionReduce={{ animation: "none" }}>
         {people.map((person, i) => {
