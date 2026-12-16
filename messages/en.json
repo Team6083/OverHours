@@ -428,6 +428,8 @@
     "typeCode": "Can't scan? Enter this code at {page}",
     "readerInput": "Card reader input",
     "prompt": "Tap your card",
+    "reading": "Reading…",
+    "wait": "Wait for the last card, then tap again",
     "linked": "Card {card} is linked. Tap it again to clock in.",
     "newCard": "New card {card}",
     "scanToLink": "Scan with your phone and sign in to link this card to your account",

@@ -4,7 +4,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
-import { Badge, Box, Button, Center, Flex, Heading, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Center, Flex, Heading, HStack, Spinner, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
@@ -19,6 +19,7 @@ const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 const CLOCKED_IN_POLL_MS = 30_000;
+const WAIT_MS = 2000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
 type Pending = { card: string; code: string; url: string; until: number };
@@ -45,18 +46,19 @@ const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }>
 let audio: AudioContext | undefined;
 
 /** Each result its own tune, so someone not looking at the screen can tell them apart. Anything else: two low beeps. */
-const TONES: Partial<Record<KioskTap["result"], number[]>> = {
+const TONES: Partial<Record<KioskTap["result"] | "wait", number[]>> = {
   clockedIn: [660, 990],
   clockedOut: [990, 660],
   unbound: [660, 880, 1100],
   pinRequired: [880],
+  wait: [220],
 };
 
 /**
  * Plays the result's tune. Reuses one AudioContext: each new one opens another audio output on Android, which can
  * blank the screen for a moment, and Chrome caps how many may exist.
  */
-function beep(result?: KioskTap["result"]) {
+function beep(result?: KioskTap["result"] | "wait") {
   try {
     audio ??= new AudioContext();
     const context = audio;
@@ -106,12 +108,13 @@ export default function KioskScreen() {
   const [linked, setLinked] = useState<string | null>(null);
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(false);
   const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
   const loadClockedIn = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
   const reading = useRef<string | null>(null);
-  const queue = useRef<{ raw: string; source: Source }[]>([]);
+  const waitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hasWebNfc = useHasWebNfc();
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
@@ -128,27 +131,29 @@ export default function KioskScreen() {
   const submit = async (raw: string, source: Source, pin: string | null = null) => {
     if (!raw.trim()) return;
     if (busyRef.current) {
-      // Another card while one is being read goes next; the same card again is the reader seeing it twice.
-      if (pin === null && raw !== reading.current && !queue.current.some(q => q.raw === raw)) queue.current.push({ raw, source });
+      // Another card while one is being read is turned away, with a sound and a hint, so its owner taps again once the
+      // result shows. The same card again is the reader seeing it twice.
+      if (raw === reading.current) return;
+      beep("wait");
+      setWait(true);
+      clearTimeout(waitTimer.current);
+      waitTimer.current = setTimeout(() => setWait(false), WAIT_MS);
       return;
     }
     busyRef.current = true;
     reading.current = raw;
+    clearTimeout(waitTimer.current);
+    setWait(false);
     setBusy(true);
-    let askedPin = false;
     const started = Date.now();
     try {
       const tap = await kioskTap(raw, source, pin);
       // This device was revoked or expired: show the pairing screen again.
-      if (tap.result === "forbidden") {
-        queue.current = [];
-        router.refresh();
-      }
+      if (tap.result === "forbidden") router.refresh();
 
       if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadClockedIn.current();
       beep(tap.result);
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
-        askedPin = true;
         setAskPin(current => ({
           raw,
           name: tap.name,
@@ -178,17 +183,8 @@ export default function KioskScreen() {
       busyRef.current = false;
       reading.current = null;
       setBusy(false);
-      // A card waiting behind someone asked for their PIN is read once they are done.
-      if (!askedPin) readNext.current();
     }
   };
-
-  const readNext = useRef(() => {
-    if (busyRef.current) return;
-    const next = queue.current.shift();
-    if (next) void submitRef.current(next.raw, next.source);
-  });
-  useEffect(() => { if (!askPin) readNext.current(); }, [askPin]);
 
   const cancelPin = useCallback(() => setAskPin(null), []);
 
@@ -350,6 +346,11 @@ export default function KioskScreen() {
                 <Box display={{ base: "none", md: "block" }}><ClockedInRing people={clockedIn}>{idle}</ClockedInRing></Box>
               </>;
             })()}
+            {wait ? (
+              <Text fontSize={{ base: "lg", md: "2xl" }} fontWeight="semibold" color="orange.fg">{t("wait")}</Text>
+            ) : busy && !askPin && (
+              <HStack color="fg.muted"><Spinner size="sm" /><Text fontSize={{ base: "lg", md: "2xl" }}>{t("reading")}</Text></HStack>
+            )}
           </Stack>
         </Center>
 

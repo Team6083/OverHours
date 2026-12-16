@@ -428,6 +428,8 @@
     "typeCode": "沒辦法掃描？到 {page} 輸入這個代碼",
     "readerInput": "讀卡機輸入",
     "prompt": "請刷學生證",
+    "reading": "讀取中…",
+    "wait": "請等上一張卡讀完，再刷一次",
     "linked": "卡片 {card} 綁定好了，再刷一次就能簽到",
     "newCard": "新卡片 {card}",
     "scanToLink": "用手機掃描並登入，就能把這張卡綁到你的帳號",

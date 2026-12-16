@@ -51,7 +51,7 @@ export default function PinPad(props: {
         const fromReader = raw.length > MAX_DIGITS || /\D/.test(raw) || fastKeys.current >= 3;
         typed.current = "";
         fastKeys.current = 0;
-        // While a PIN is being checked only a card still counts; the kiosk reads it next.
+        // While a PIN is being checked only a card still counts; the kiosk tells it to wait.
         if (fromReader) onCard(raw);
         else if (pin.length >= 4 && !busy) onSubmit(pin);
       } else if (event.key === "Escape" && !busy) {
