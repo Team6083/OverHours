@@ -13,13 +13,13 @@ export type TapResult =
   | { result: "clockedIn" | "clockedOut"; user: { id: string; name: string }; inTime?: Date; outTime?: Date }
   | { result: "locked" | "tooShort"; user: { id: string; name: string } }
   | { result: "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; user: { id: string; name: string } }
-  | { result: "unbound"; code: string };
+  | { result: "unbound"; code: string; expiresAt: Date };
 
 const bindCutoff = (now: Date) => new Date(now.getTime() - BIND_MS);
 
 /**
  * What a card reader does when a card is tapped: a bound card clocks its user in, or out if they are clocked in;
- * an unbound card gets a bind code for `BIND_MS`, replacing that card's earlier one only. The caller must have checked the reader's `cards:tap` permission.
+ * an unbound card gets a bind code for `BIND_MS`, the same one until it expires. The caller must have checked the reader's `cards:tap` permission.
  * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet) for the directions
  * `KIOSK_PIN_REQUIRED_FOR` covers; for readers anyone could type into.
  */
@@ -30,13 +30,19 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   });
 
   if (!card) {
-    // Several people can bind new cards at once; each card's newest code is the one that works.
+    // Tapped again (or read twice) while its code still works: keep it, so a phone that already scanned it can still bind.
+    const open = await prisma.cardBindRequest.findUnique({ where: { uid }, select: { code: true, createdAt: true } });
+    if (open && open.createdAt >= bindCutoff(now)) {
+      return { result: "unbound", code: open.code, expiresAt: new Date(open.createdAt.getTime() + BIND_MS) };
+    }
+
+    // Several people can bind new cards at once, each with their own code.
     const code = shortCode();
     await prisma.$transaction([
       prisma.cardBindRequest.deleteMany({ where: { OR: [{ uid }, { createdAt: { lt: bindCutoff(now) } }] } }),
       prisma.cardBindRequest.create({ data: { uid, code } }),
     ]);
-    return { result: "unbound", code };
+    return { result: "unbound", code, expiresAt: new Date(now.getTime() + BIND_MS) };
   }
 
   const { kioskPinHash, kioskPinLockedUntil } = card.user;
