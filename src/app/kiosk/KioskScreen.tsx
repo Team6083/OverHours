@@ -144,6 +144,9 @@ export default function KioskScreen() {
     reading.current = raw;
     clearTimeout(waitTimer.current);
     setWait(false);
+    // Clear the last member's result, so the new one never reads as theirs while the server answers.
+    clearTimeout(resultTimer.current);
+    setShown(null);
     setBusy(true);
     const started = Date.now();
     try {
@@ -346,11 +349,12 @@ export default function KioskScreen() {
                 <Box display={{ base: "none", md: "block" }}><ClockedInRing people={clockedIn}>{idle}</ClockedInRing></Box>
               </>;
             })()}
-            {wait ? (
-              <Text fontSize={{ base: "lg", md: "2xl" }} fontWeight="semibold" color="orange.fg">{t("wait")}</Text>
-            ) : busy && !askPin && (
-              <HStack color="fg.muted"><Spinner size="sm" /><Text fontSize={{ base: "lg", md: "2xl" }}>{t("reading")}</Text></HStack>
-            )}
+            {/* Always takes its room, so the screen doesn't jump when it shows. */}
+            <HStack fontSize={{ base: "lg", md: "2xl" }} visibility={wait || (busy && !askPin) ? "visible" : "hidden"}>
+              {wait
+                ? <Text fontWeight="semibold" color="orange.fg">{t("wait")}</Text>
+                : <><Spinner size="sm" color="fg.muted" /><Text color="fg.muted">{t("reading")}</Text></>}
+            </HStack>
           </Stack>
         </Center>
 
