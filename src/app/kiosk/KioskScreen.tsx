@@ -353,7 +353,7 @@ export default function KioskScreen() {
             <HStack fontSize={{ base: "lg", md: "2xl" }} visibility={wait || (busy && !askPin) ? "visible" : "hidden"}>
               {wait
                 ? <Text fontWeight="semibold" color="orange.fg">{t("wait")}</Text>
-                : <><Spinner size="sm" color="fg.muted" /><Text color="fg.muted">{t("reading")}</Text></>}
+                : <>{busy && <Spinner size="sm" color="fg.muted" />}<Text color="fg.muted">{t("reading")}</Text></>}
             </HStack>
           </Stack>
         </Center>
