@@ -3,14 +3,17 @@ import memoize from "memoize";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import NextAuth, { DefaultSession, Profile } from "next-auth";
-import { DefaultJWT, getToken } from "next-auth/jwt";
+import { DefaultJWT, getToken, JWT } from "next-auth/jwt";
 import Keycloak from "next-auth/providers/keycloak";
+
+import { memberDisplayName } from "@team6083/ui";
 
 import { rolesForScope, rolesGrantScope } from "./lib/api-scopes";
 import { describeError, describeErrorDescription, INVALID_TOKEN_ERROR_CODES, isVerifyGraceExpired, parseVerifyGraceSec } from "./lib/auth-errors";
 import { evaluateAccess, extractRoles, parseAdminRoles, parseCommaList, parseTokenAlgorithms } from "./lib/auth-roles";
 import { syncUserRoleTeams } from "./lib/data/team-role-sync";
 import { linkProviderAccount } from "./lib/data/user-account";
+import prisma from "./lib/prisma";
 
 export enum Role {
   ADMIN = "admin",
@@ -149,20 +152,45 @@ async function syncRoleTeams(userId: string, roles: string[] | undefined) {
 }
 
 function getNameFromProfile(profile: Profile): string | undefined {
-  const familyName = profile?.family_name;
-  const givenName = profile?.given_name;
+  const namePreference = profile.name_preference === "nickname" ? "nickname" : (
+    profile.name_preference === "full_name" ? "full_name" : undefined
+  );
 
-  if (familyName && givenName) {
-    // Check if family name contains Chinese characters
-    const chineseRegex = /[\u4e00-\u9fff]/;
-    if (chineseRegex.test(familyName)) {
-      return `${familyName}${givenName}`;
-    } else {
-      return `${givenName} ${familyName}`;
-    }
+  const nameOrderPreference = profile.name_order_preference === "family_given" ? "family_given" : (
+    profile.name_order_preference === "given_family" ? "given_family" : undefined
+  );
+
+  return memberDisplayName({
+    ...profile,
+    name: profile.name ?? undefined,
+    given_name: profile.given_name ?? undefined,
+    family_name: profile.family_name ?? undefined,
+    middle_name: profile.middle_name ?? undefined,
+    nickname: profile.nickname ?? undefined,
+    name_preference: namePreference,
+    name_order_preference: nameOrderPreference,
+  });
+}
+
+/**
+ * Copies the user's profile as stored in the DB into the token, so the session shows the same name, email
+ * and image as the rest of the app instead of the provider's claims. Runs at sign-in and on every access
+ * token refresh, so admin edits show up within one refresh. A failure keeps the previous values.
+ */
+async function syncTokenProfile(token: JWT) {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: token.userId },
+      select: { name: true, email: true, image: true },
+    });
+    if (!user) return;
+
+    token.name = user.name;
+    token.email = user.email;
+    token.picture = user.image;
+  } catch (error) {
+    console.error(`Could not load profile for user ${token.userId}`, describeError(error));
   }
-
-  return profile.name || undefined;
 }
 
 /** Seconds until the (Keycloak, JWT-shaped) refresh token expires, or "unknown" if it has no readable `exp`. */
@@ -223,7 +251,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         subject: account.providerAccountId,
         issuer: profile.iss,
         email: user.email,
-        name: getNameFromProfile(profile) || user.name || user.email,
+        name: getNameFromProfile(profile) || 'Unknown User',
         image: profile.picture || user.image || null,
       });
       if (!linked.ok) {
@@ -303,6 +331,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       // Roles only change with the access token, so verify and re-derive them only when it is new
       // (sign-in, refresh) or the session predates verified roles.
       if (accessTokenChanged) {
+        await syncTokenProfile(token);
+
         let access = await resolveAccess(token.accessToken);
         if (!access) {
           const nowSec = Math.floor(Date.now() / 1000);
