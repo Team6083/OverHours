@@ -1,12 +1,13 @@
 "use client";
-import { ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { PointerEvent, ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 import { Box, Center, Text } from "@chakra-ui/react";
 
 import UserAvatar from "@/components/user/UserAvatar";
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 
-const TURN = "spin 90s linear infinite";
+const TURN_MS = 90_000;
+const TURN = `spin ${TURN_MS}ms linear infinite`;
 // The avatar is drawn at its own `2xl` size, 4rem, with its rank halo and medal, and scaled to fit.
 const AVATAR_REM = 4;
 
@@ -45,14 +46,62 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
     void turn.ready.then(() => {
       if (!current) return;
       element!.getAnimations({ subtree: true }).forEach(animation => {
-        if (animation !== turn) animation.startTime = turn.startTime;
+        if (animation === turn) return;
+        // While someone holds the circle it is paused, with no start time.
+        if (turn.startTime === null) {
+          animation.pause();
+          animation.currentTime = turn.currentTime;
+        } else animation.startTime = turn.startTime;
       });
     });
     return () => { current = false; };
   }, [people]);
 
+  // Drag the circle to turn it by hand: every turn (the circle's and the names' counter-turns) moves together.
+  const grab = useRef<{ id: number; angle: number } | null>(null);
+  const angleOf = (e: PointerEvent) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2);
+  };
+  const turns = () => (ring.current?.getAnimations({ subtree: true }) ?? [])
+    .filter(turn => turn instanceof CSSAnimation && turn.animationName === "spin");
+  // One finger at a time.
+  const onPointerDown = (e: PointerEvent) => {
+    if (grab.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grab.current = { id: e.pointerId, angle: angleOf(e) };
+    turns().forEach(turn => turn.pause());
+  };
+  const onPointerMove = (e: PointerEvent) => {
+    if (grab.current?.id !== e.pointerId) return;
+    const angle = angleOf(e);
+    const step = Math.atan2(Math.sin(angle - grab.current.angle), Math.cos(angle - grab.current.angle));
+    grab.current.angle = angle;
+    turns().forEach(turn => {
+      const ms = Number(turn.currentTime ?? 0) + (step / (2 * Math.PI)) * TURN_MS;
+      turn.currentTime = ((ms % TURN_MS) + TURN_MS) % TURN_MS;
+    });
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    if (grab.current?.id !== e.pointerId) return;
+    grab.current = null;
+    turns().forEach(turn => turn.play());
+  };
+
   return (
-    <Box position="relative" flexShrink={0} w="min(640px, 86vw, 84vh)" aspectRatio={1}>
+    <Box
+      position="relative"
+      flexShrink={0}
+      w="min(640px, 86vw, 84vh)"
+      aspectRatio={1}
+      touchAction="none"
+      cursor="grab"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      onLostPointerCapture={onPointerUp}
+    >
       <Box ref={ring} position="absolute" inset={0} animation={TURN} _motionReduce={{ animation: "none" }}>
         {people.map((person, i) => {
           const angle = (2 * Math.PI * i) / count;
