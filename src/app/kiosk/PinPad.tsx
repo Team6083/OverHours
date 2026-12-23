@@ -37,14 +37,13 @@ export default function PinPad(props: {
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       event.preventDefault();
       event.stopPropagation();
-      if (busy) return;
 
       if (/^[\da-z]$/i.test(event.key)) {
         if (typed.current && event.timeStamp - lastKey.current < READER_KEY_MS) fastKeys.current++;
         lastKey.current = event.timeStamp;
         typed.current += event.key;
-        if (/\d/.test(event.key)) setPin(current => (current.length < MAX_DIGITS ? current + event.key : current));
-      } else if (event.key === "Backspace") {
+        if (/\d/.test(event.key) && !busy) setPin(current => (current.length < MAX_DIGITS ? current + event.key : current));
+      } else if (event.key === "Backspace" && !busy) {
         typed.current = typed.current.slice(0, -1);
         setPin(current => current.slice(0, -1));
       } else if (event.key === "Enter") {
@@ -52,9 +51,10 @@ export default function PinPad(props: {
         const fromReader = raw.length > MAX_DIGITS || /\D/.test(raw) || fastKeys.current >= 3;
         typed.current = "";
         fastKeys.current = 0;
+        // While a PIN is being checked only a card still counts; the kiosk tells it to wait.
         if (fromReader) onCard(raw);
-        else if (pin.length >= 4) onSubmit(pin);
-      } else if (event.key === "Escape") {
+        else if (pin.length >= 4 && !busy) onSubmit(pin);
+      } else if (event.key === "Escape" && !busy) {
         onCancel();
       }
     };
@@ -63,9 +63,10 @@ export default function PinPad(props: {
   }, [busy, pin, onSubmit, onCard, onCancel]);
 
   useEffect(() => {
+    if (busy) return;
     const timer = setTimeout(onCancel, IDLE_MS);
     return () => clearTimeout(timer);
-  }, [pin, error, onCancel]);
+  }, [busy, pin, error, onCancel]);
 
   const press = (digit: string) => setPin(current => (current.length < MAX_DIGITS ? current + digit : current));
   const ready = pin.length >= 4;
@@ -89,12 +90,12 @@ export default function PinPad(props: {
         <Button {...key} onClick={() => press("0")}>0</Button>
         {/* Looks like the other keys until a PIN is long enough, then becomes the pad's one solid button. */}
         <Button {...key} {...(ready ? { colorPalette: "brand", variant: "solid" } : {})}
-          onClick={() => { if (ready) onSubmit(pin); }}>
+          onClick={() => { if (!ready) return; typed.current = ""; fastKeys.current = 0; onSubmit(pin); }}>
           {t("ok")}
         </Button>
       </SimpleGrid>
 
-      <Button variant="outline" size="lg" rounded="xl" w="full" onClick={onCancel}>{t("cancel")}</Button>
+      <Button variant="outline" size="lg" rounded="xl" w="full" disabled={busy} onClick={onCancel}>{t("cancel")}</Button>
     </Stack>
   );
 }

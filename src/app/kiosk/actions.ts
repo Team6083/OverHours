@@ -9,7 +9,7 @@ export type KioskTap =
   | { result: "clockedIn"; name: string; at?: Date }
   | { result: "clockedOut"; name: string; at?: Date; seconds?: number }
   | { result: "locked" | "tooShort" | "pinRequired" | "noPin" | "wrongPin" | "pinLocked"; name: string }
-  | { result: "unbound"; card: string; code: string; bindUrl: string }
+  | { result: "unbound"; card: string; code: string; bindUrl: string; msLeft: number }
   | { result: "invalid" | "forbidden" | "failed" };
 
 async function publicOrigin(): Promise<string> {
@@ -31,9 +31,11 @@ export async function kioskTap(raw: string, source: "nfc" | "keyboard" = "keyboa
   if (!uid) return { result: "invalid" };
 
   try {
-    const tap = await tapCard(uid, new Date(), source === "keyboard" ? pin : undefined);
+    const now = new Date();
+    const tap = await tapCard(uid, now, source === "keyboard" ? pin : undefined);
     if (tap.result === "unbound") {
-      return { result: "unbound", card: maskUid(uid), code: tap.code, bindUrl: `${await publicOrigin()}/cards/bind?code=${tap.code}` };
+      const bindUrl = `${await publicOrigin()}/cards/bind?code=${tap.code}`;
+      return { result: "unbound", card: maskUid(uid), code: tap.code, bindUrl, msLeft: tap.expiresAt.getTime() - now.getTime() };
     }
     if (tap.result === "clockedIn") return { result: tap.result, name: tap.user.name, at: tap.inTime };
     if (tap.result === "clockedOut") {

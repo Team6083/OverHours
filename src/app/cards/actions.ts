@@ -8,7 +8,6 @@ export async function setKioskPinAction(pin: string): Promise<boolean> {
   if (!PIN_PATTERN.test(pin)) return false;
   try {
     await setKioskPin(pin);
-    revalidatePath("/cards");
     return true;
   } catch (error) {
     console.error("Failed to set a kiosk PIN", error);
