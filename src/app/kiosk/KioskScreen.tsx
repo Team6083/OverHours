@@ -207,12 +207,14 @@ export default function KioskScreen() {
     };
   }, []);
 
-  // The page under the full-screen kiosk would still scroll and show a scrollbar at the side.
+  // The page under the full-screen kiosk would still scroll and show a scrollbar at the side, and a swipe on a tablet
+  // would pull the whole screen down to refresh.
   useEffect(() => {
-    const root = document.documentElement;
-    const before = root.style.overflow;
-    root.style.overflow = "hidden";
-    return () => { root.style.overflow = before; };
+    const root = document.documentElement.style;
+    const before = [root.overflow, root.overscrollBehavior];
+    root.overflow = "hidden";
+    root.overscrollBehavior = "none";
+    return () => { [root.overflow, root.overscrollBehavior] = before; };
   }, []);
 
   // Keep the hidden input focused so a keyboard-style reader always types into it.
