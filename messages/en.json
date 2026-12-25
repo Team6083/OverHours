@@ -279,7 +279,7 @@
     "status": "Planned status",
     "note": "Note (optional)",
     "hint": "e.g. After school",
-    "conflict": "A date is already scheduled. Edit that day or choose different dates.",
+    "conflict": "Schedule conflict. Check for overlapping dates of the same type or refresh and try again.",
     "description": "These are plans. Actual opening may vary.",
     "month": "Monthly lab schedule",
     "week": "Week",
@@ -289,7 +289,15 @@
     "opens": "Opens",
     "closes": "Closes",
     "dismiss": "Cancel",
-    "saved": "Schedule saved"
+    "saved": "Schedule saved",
+    "regular": "Regular schedule",
+    "period": "Special period",
+    "single": "Day override",
+    "regularHint": "Set the usual weekly opening days. Special periods and day overrides take priority.",
+    "periodHint": "Use for build season or breaks. Only selected dates change. Regular hours resume afterwards. Day overrides still take priority.",
+    "source": "Current plan: {layer}.",
+    "singleHint": "Saving overrides only this day.",
+    "restore": "Restore {layer}"
   },
   "Attendance": {
     "reliability": {

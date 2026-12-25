@@ -3,10 +3,10 @@
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
-import { editSchema, seriesSchema, sessionId } from "@/lib/lab-hours";
+import { editSchema, layerSchema, resolveDay, seriesSchema, sessionId } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
-async function retryWriteConflict(write: () => Promise<boolean>) {
+async function retryWriteConflict<T>(write: () => Promise<T>) {
   for (let attempt = 1; ; attempt++) {
     try {
       return await write();
@@ -16,39 +16,75 @@ async function retryWriteConflict(write: () => Promise<boolean>) {
   }
 }
 
+async function createPlan(form: FormData) {
+  const layer = layerSchema.safeParse(form.get("layer") ?? "regular");
+  const result = seriesSchema.safeParse({ ...Object.fromEntries(form), weekdays: form.getAll("weekdays") });
+  if (!layer.success || !result.success) return "invalid";
+  const kind = layer.data;
+  const dates = result.data.map(row => row.date);
+  if (kind === "single" && dates.length !== 1) return "invalid";
+  const { status, opens, closes, note } = result.data[0];
+  const plan = { status, opens, closes, note, seriesId: crypto.randomUUID() };
+
+  return prisma.$transaction(async tx => {
+    const rows = await tx.labSession.findMany({ where: { date: { in: dates } } });
+    if (rows.some(row => kind === "single" || row[kind])) return "conflict";
+
+    // Keep the same ID and all other layers, including any single-day overrides.
+    const data = kind === "regular" ? { regular: plan } : kind === "period" ? { period: plan } : plan;
+    if (rows.length) {
+      await tx.labSession.updateMany({ where: { id: { in: rows.map(row => row.id) } }, data });
+    }
+    const existing = new Set(rows.map(row => row.date));
+    const missing = dates.filter(date => !existing.has(date));
+    if (missing.length) await tx.labSession.createMany({ data: missing.map(date => ({ date, ...data })) });
+    return dates[0];
+  });
+}
+
+async function changeDay(id: string, form: FormData) {
+  if (!sessionId.safeParse(id).success) return "invalid";
+  return prisma.$transaction(async tx => {
+    const row = await tx.labSession.findUnique({ where: { id } });
+    if (!row) return "conflict";
+    const { layer, fallback } = resolveDay(row);
+    if (form.has("restore")) {
+      if (!fallback || form.get("restore") !== layer) return "conflict";
+      const data = layer === "single"
+        ? { status: null, opens: null, closes: null, note: "", seriesId: null }
+        : { period: null };
+      await tx.labSession.update({ where: { id }, data });
+      return row.date;
+    }
+
+    const result = editSchema.safeParse(Object.fromEntries(form));
+    if (!result.success) return "invalid";
+    const moved = row.date !== result.data.date;
+    await tx.labSession.update({
+      where: { id },
+      data: { ...result.data, ...(moved && { regular: null, period: null }) },
+    });
+    // When moving an exception, leave the underlying plan on its original date.
+    if (moved && fallback) {
+      await tx.labSession.create({
+        data: { date: row.date, regular: row.regular, period: layer === "single" ? row.period : null },
+      });
+    }
+    return result.data.date;
+  });
+}
+
 export async function saveHours(id: string | null, form: FormData): Promise<string> {
   const session = await auth();
   if (session?.user.role !== Role.ADMIN) throw new Error("Forbidden");
 
-  const fields = Object.fromEntries(form);
-  let date: string;
   try {
-    if (id === null) {
-      const result = seriesSchema.safeParse({ ...fields, weekdays: form.getAll("weekdays") });
-      if (!result.success) return "invalid";
-      const seriesId = crypto.randomUUID();
-      const created = await retryWriteConflict(() => prisma.$transaction(async tx => {
-        const existing = await tx.labSession.findFirst({
-          where: { date: { in: result.data.map(row => row.date) } },
-          select: { date: true },
-        });
-        if (existing) return false;
-        await tx.labSession.createMany({ data: result.data.map(row => ({ ...row, seriesId })) });
-        return true;
-      }));
-      if (!created) return "conflict";
-      date = result.data[0].date;
-    } else {
-      const result = editSchema.safeParse(fields);
-      if (!sessionId.safeParse(id).success || !result.success) return "invalid";
-      await prisma.labSession.update({ where: { id }, data: result.data });
-      date = result.data.date;
-    }
+    const saved = await retryWriteConflict(() => id === null ? createPlan(form) : changeDay(id, form));
+    if (saved !== "conflict" && saved !== "invalid") revalidatePath("/lab-hours");
+    return saved;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "P2002") return "conflict";
     console.error("Failed to save lab hours", error);
     return "failed";
   }
-  revalidatePath("/lab-hours");
-  return date;
 }

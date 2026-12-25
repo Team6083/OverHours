@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { Alert, Box, Button, Checkbox, Flex, Input, SegmentGroup, Slider, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
-import { LabDay, statuses } from "@/lib/lab-hours";
+import { LabDay, layers, statuses } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 function minutes(value: string) {
@@ -28,6 +28,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   const message = useApiErrorMessage();
   const [pending, transition] = useTransition();
   const [error, setError] = useState("");
+  const [layer, setLayer] = useState<typeof layers[number]>("regular");
   const [state, setState] = useState<LabDay["status"]>(row?.status ?? "OPEN");
   const [timed, setTimed] = useState(!!row?.opens);
   const [range, setRange] = useState([minutes(row?.opens ?? "09:00"), minutes(row?.closes ?? "21:00")]);
@@ -37,7 +38,8 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   return <form onSubmit={event => {
     event.preventDefault();
     if (pending || outdated) return;
-    const data = new FormData(event.currentTarget);
+    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    data.set("layer", series ? layer : "single");
     data.set("status", state);
     if (state === "OPEN" && timed) {
       data.set("opens", time(range[0]));
@@ -66,6 +68,16 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   }}>
     <Stack gap="4">
       {series && <>
+        <SegmentGroup.Root value={layer} onValueChange={e => {
+          const next = layers.find(value => value === e.value);
+          if (next) setLayer(next);
+        }}>
+          <SegmentGroup.Indicator />
+          {layers.map(value => <SegmentGroup.Item key={value} value={value} flex="1" justifyContent="center">
+            <SegmentGroup.ItemText>{t(value)}</SegmentGroup.ItemText><SegmentGroup.ItemHiddenInput />
+          </SegmentGroup.Item>)}
+        </SegmentGroup.Root>
+        <Text fontSize="sm" color="fg.muted">{layer === "regular" ? t("regularHint") : t("periodHint")}</Text>
         <Flex gap="3" wrap="wrap">
           <label>{t("from")}<Input required name="start" type="date" defaultValue={start} /></label>
           <label>{t("to")}<Input required name="end" type="date" defaultValue={start} /></label>
@@ -80,6 +92,9 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
           </Flex>
         </fieldset>
       </>}
+      {!series && <Text fontSize="sm" color="fg.muted">
+        {row && t("source", { layer: t(row.layer) })} {t("singleHint")}
+      </Text>}
       {row && <label>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></label>}
       <Stack gap="2">
         <Text>{t("status")}</Text>
@@ -113,6 +128,10 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
         <Button variant="outline" type="button" disabled={pending} onClick={() => onDone(start)}>{t("dismiss")}</Button>
         <Button type="submit" disabled={outdated} loading={pending}>{row ? t("save") : t("add")}</Button>
       </Flex>
+      {row?.fallback && <Button variant="outline" type="submit" name="restore" value={row.layer}
+        formNoValidate disabled={outdated} loading={pending}>
+        {t("restore", { layer: t(row.fallback) })}
+      </Button>}
     </Stack>
   </form>;
 }

@@ -8,16 +8,26 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
-// Materialize a bounded series once. Moving a session never changes its ID.
+// One stable identity per date. Existing flat records are explicit day plans.
 model LabSession {
-  id        String        @id @default(auto()) @map("_id") @db.ObjectId
-  seriesId  String
-  date      String        @unique
-  status    LabPlanStatus
+  id        String         @id @default(auto()) @map("_id") @db.ObjectId
+  seriesId  String?
+  date      String         @unique
+  regular   LabPatternDay?
+  period    LabPatternDay?
+  status    LabPlanStatus?
   opens     String?
   closes    String?
-  note      String        @default("")
-  updatedAt DateTime      @updatedAt
+  note      String         @default("")
+  updatedAt DateTime       @updatedAt
+}
+
+type LabPatternDay {
+  seriesId String
+  status   LabPlanStatus
+  opens    String?
+  closes   String?
+  note     String
 }
 
 enum LabPlanStatus {

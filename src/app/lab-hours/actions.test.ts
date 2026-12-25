@@ -1,15 +1,15 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { resolveDay } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 const db = vi.hoisted(() => ({
-  findFirst: vi.fn(), createMany: vi.fn(), update: vi.fn(), role: "admin",
+  findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), createMany: vi.fn(), update: vi.fn(), role: "admin",
 }));
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { role: db.role } }), Role: { ADMIN: "admin" } }));
 vi.mock("@/lib/prisma", () => ({
   default: {
-    labSession: { update: db.update },
     $transaction: (run: (tx: { labSession: typeof db }) => Promise<boolean>) => run({ labSession: db }),
   },
 }));
@@ -30,18 +30,21 @@ const second = "000000000000000000000002";
 beforeEach(() => {
   vi.clearAllMocks();
   db.role = "admin";
+  db.findMany.mockResolvedValue([]);
+  db.findUnique.mockResolvedValue({ ...hours, id: first, date: range.start });
 });
 
 it("delays Monday and cancels Wednesday without replacing IDs or touching the next week", async () => {
   expect(await saveHours(null, form(range, ["0", "2"]))).toBe(range.start);
   const rows = db.createMany.mock.calls[0][0].data;
   expect(rows).toEqual(["04", "06", "11", "13"].map(day => ({
-    ...hours, opens: null, closes: null, date: "2027-01-" + day, seriesId: rows[0].seriesId,
+    date: "2027-01-" + day, regular: { ...hours, opens: null, closes: null, seriesId: rows[0].regular.seriesId },
   })));
 
   const delayed = { ...hours, date: range.start, opens: "11:30", closes: "21:00" };
   const wednesday = { status: "CLOSED", note: "", date: "2027-01-06" };
   await saveHours(first, form(delayed));
+  db.findUnique.mockResolvedValueOnce({ ...hours, id: second, date: wednesday.date });
   await saveHours(second, form(wednesday));
   expect(db.update.mock.calls).toEqual([
     [{ where: { id: first }, data: { ...delayed } }],
@@ -53,7 +56,7 @@ it("delays Monday and cancels Wednesday without replacing IDs or touching the ne
 it("moves and restores a single session with its original ID", async () => {
   const moved = { ...hours, date: "2027-01-19", opens: "10:00", closes: "22:00" };
   expect(await saveHours(second, form(moved))).toBe(moved.date);
-  expect(db.update).toHaveBeenCalledWith({ where: { id: second }, data: { ...moved } });
+  expect(db.update).toHaveBeenCalledWith({ where: { id: second }, data: { ...moved, regular: null, period: null } });
 });
 
 it("supports a single holiday and rejects invalid or empty schedules", async () => {
@@ -85,7 +88,7 @@ it("allows a pending day without hours and clears any previous time", async () =
 });
 
 it("does not overwrite a scheduled day when creating a series", async () => {
-  db.findFirst.mockResolvedValueOnce({ date: range.start });
+  db.findMany.mockResolvedValueOnce([{ date: range.start, regular: hours }]);
   expect(await saveHours(null, form(range, ["0"]))).toBe("conflict");
   expect(db.createMany).not.toHaveBeenCalled();
 });
@@ -97,9 +100,64 @@ it("reports a conflict when a concurrent insert wins after the date check", asyn
 });
 
 it("checks dates again after a transaction write conflict", async () => {
-  db.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ date: range.start });
+  db.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ date: range.start, regular: hours }]);
   db.createMany.mockRejectedValueOnce(Object.assign(new Error("Write conflict"), { code: "P2034" }));
   expect(await saveHours(null, form(range, ["0", "2"]))).toBe("conflict");
-  expect(db.findFirst).toHaveBeenCalledTimes(2);
+  expect(db.findMany).toHaveBeenCalledTimes(2);
   expect(db.createMany).toHaveBeenCalledOnce();
+});
+
+const regular = { ...hours, status: "OPEN" as const, opens: null, closes: null, seriesId: "term" };
+const period = { ...regular, seriesId: "season", opens: "09:00", closes: "21:00", note: "Build season" };
+const layered = {
+  id: first, date: range.start, regular, period,
+  status: null, opens: null, closes: null, note: "",
+};
+
+it("keeps the original ID and uses regular hours after a special period", async () => {
+  db.findMany.mockResolvedValueOnce([{ ...layered, period: null }]);
+  const schedule = { ...range, end: "2027-01-10", layer: "period", opens: "09:00", closes: "21:00" };
+  expect(await saveHours(null, form(schedule, ["0", "2"]))).toBe(range.start);
+  const data = db.updateMany.mock.calls[0][0].data;
+  expect(db.updateMany).toHaveBeenCalledWith({ where: { id: { in: [first] } }, data: {
+    period: { ...hours, opens: "09:00", closes: "21:00", seriesId: expect.any(String) },
+  } });
+  expect(db.createMany).toHaveBeenCalledWith({ data: [{ date: "2027-01-06", ...data }] });
+  expect(resolveDay(layered)).toMatchObject({ id: first, layer: "period", note: "Build season", fallback: "regular" });
+  expect(resolveDay({ ...layered, period: null, date: "2027-01-11" })).toMatchObject({
+    layer: "regular", note: "After school", opens: null, fallback: null,
+  });
+});
+
+it("preserves a day exception even if the regular series is added last", async () => {
+  const closure = { ...layered, status: "CLOSED" as const, note: "Holiday" };
+  db.findMany.mockResolvedValueOnce([{ ...closure, regular: null }]);
+  await saveHours(null, form(range, ["0"]));
+  expect(Object.keys(db.updateMany.mock.calls[0][0].data)).toEqual(["regular"]);
+  expect(resolveDay(closure)).toMatchObject({ status: "CLOSED", note: "Holiday", layer: "single", fallback: "period" });
+  db.findUnique.mockResolvedValueOnce(closure).mockResolvedValueOnce(layered);
+  expect(await saveHours(first, form({ restore: "single" }))).toBe(range.start);
+  expect(await saveHours(first, form({ restore: "period" }))).toBe(range.start);
+  expect(db.update.mock.calls.map(([arg]) => arg.data)).toEqual([
+    { status: null, opens: null, closes: null, note: "", seriesId: null }, { period: null },
+  ]);
+});
+
+it("rejects stale restores, invalid layers, and overlapping periods without partially writing", async () => {
+  db.findUnique.mockResolvedValueOnce(layered);
+  expect(await saveHours(first, form({ restore: "single" }))).toBe("conflict");
+  for (const layer of ["single", "unknown"]) {
+    expect(await saveHours(null, form({ ...range, layer }, ["0"]))).toBe("invalid");
+  }
+  db.findMany.mockResolvedValueOnce([layered]);
+  expect(await saveHours(null, form({ ...range, layer: "period" }, ["0"]))).toBe("conflict");
+  expect(db.updateMany).not.toHaveBeenCalled();
+  expect(db.createMany).not.toHaveBeenCalled();
+  expect(db.update).not.toHaveBeenCalled();
+});
+
+it("leaves both lower layers behind when a single override moves", async () => {
+  db.findUnique.mockResolvedValueOnce({ ...layered, status: "PENDING" });
+  expect(await saveHours(first, form({ ...hours, date: "2027-02-02" }))).toBe("2027-02-02");
+  expect(db.create).toHaveBeenCalledWith({ data: { date: range.start, regular, period } });
 });

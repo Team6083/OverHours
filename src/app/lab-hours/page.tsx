@@ -2,6 +2,7 @@ import { auth, Role } from "@/auth";
 import { isCalendarDate, isMonth, monthDates, weekDates } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
+import { resolveDay } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import Schedule from "./Schedule";
@@ -21,9 +22,8 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
   const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
   const rows = await prisma.labSession.findMany({
     where: { date: { in: requested } },
-    select: { id: true, date: true, status: true, opens: true, closes: true, note: true },
   });
 
-  return <Schedule key={anchor} {...{ dates, anchor, today, calendar, rows }}
+  return <Schedule key={anchor} {...{ dates, anchor, today, calendar }} rows={rows.map(resolveDay)}
     zone={getTimeZone()} admin={session.user.role === Role.ADMIN} />;
 }

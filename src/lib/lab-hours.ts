@@ -13,7 +13,28 @@ const plan = {
 };
 
 type Plan = { status: typeof statuses[number]; opens: string | null; closes: string | null };
-export type LabDay = Plan & { id: string; date: string; note: string };
+export const layers = ["regular", "period"] as const;
+export const layerSchema = z.enum([...layers, "single"]);
+type Layer = z.infer<typeof layerSchema>;
+type Details = Plan & { note: string };
+type StoredDay = {
+  id: string; date: string; status: Plan["status"] | null;
+  opens: string | null; closes: string | null; note: string;
+  regular: Details | null; period: Details | null;
+};
+export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null };
+
+// Resolve on the server so lower-priority notes stay out of the member view.
+export function resolveDay(row: StoredDay): LabDay {
+  const layer = row.status ? "single" : row.period ? "period" : "regular";
+  const source = row.status ? row : row.period ?? row.regular;
+  if (!source?.status) throw new Error("Lab session has no plan");
+  return {
+    id: row.id, date: row.date, layer,
+    fallback: layer === "single" && row.period ? "period" : layer !== "regular" && row.regular ? "regular" : null,
+    status: source.status, opens: source.opens, closes: source.closes, note: source.note,
+  };
+}
 
 function validTimes({ status, opens, closes }: Plan) {
   if (!opens && !closes) return true;
