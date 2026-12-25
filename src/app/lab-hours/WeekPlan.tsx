@@ -17,11 +17,12 @@ const choices = [
   { value: "CLOSED", palette: "red", Icon: LuX },
 ] as const;
 type Status = LabDay["status"];
+export type WeekDraft = Record<string, { expected: Pick<LabDay, "id" | "status"> | null; status: Status }>;
 
 export default function WeekPlan({ days, today, selected, setSelected, label, series, draft, setDraft }: {
   days: { date: string; row?: LabDay }[]; today: string; selected: string;
   setSelected: (date: string) => void; label: (date: string) => string; series: () => void;
-  draft: Record<string, Status>; setDraft: (draft: Record<string, Status>) => void;
+  draft: WeekDraft; setDraft: (draft: WeekDraft) => void;
 }) {
   const t = useTranslations("Attendance");
   const hours = useTranslations("LabHours");
@@ -36,15 +37,16 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
   function buttons(dates: typeof days, name: string) {
     return <HStack gap={2} justify="flex-end">
       {choices.map(({ value, palette, Icon }) => {
-        const active = dates.length > 0 && dates.every(({ date, row }) => (draft[date] ?? row?.status) === value);
+        const active = dates.length > 0 && dates.every(({ date, row }) => (draft[date]?.status ?? row?.status) === value);
         return <WeekOption key={value} active={active} palette={palette}
           disabled={pending || !dates.length || dates[0].date < today} aria-pressed={active}
           aria-label={name + " " + hours(value)} title={hours(value)} w={{ base: "2.5rem", md: "5.25rem" }}
           onClick={() => {
             const next = { ...draft };
             for (const { date, row } of dates) {
-              if (active || row?.status === value) delete next[date];
-              else next[date] = value;
+              const expected = next[date] ? next[date].expected : row ? { id: row.id, status: row.status } : null;
+              if (active || expected?.status === value) delete next[date];
+              else next[date] = { expected, status: value };
             }
             setDraft(next);
           }}>
@@ -59,8 +61,8 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
     setError("");
     transition(async () => {
       try {
-        const result = await saveLabWeek(editable.filter(({ date }) => draft[date]).map(({ date, row }) => ({
-          date, expected: row ? { id: row.id, status: row.status } : null, status: draft[date],
+        const result = await saveLabWeek(editable.filter(({ date }) => draft[date]).map(({ date }) => ({
+          date, ...draft[date],
         })));
         if (result === "saved" || result === "conflict") setDraft({});
         if (result === "saved") toaster.create({ type: "success", title: hours("saved") });

@@ -12,7 +12,7 @@ import { addDays, shortDate } from "@/lib/attendance";
 import { type Duties, type DutyContext, dutyKeys } from "@/lib/lab-duties";
 import type { LabDay } from "@/lib/lab-hours";
 import DutiesPanel from "./DutiesPanel";
-import WeekPlan from "./WeekPlan";
+import WeekPlan, { type WeekDraft } from "./WeekPlan";
 
 type Day = LabDay & { duties: Duties };
 type Props = {
@@ -27,7 +27,7 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
   const attendance = useTranslations("Attendance");
   const format = useFormatter();
   const [selected, setSelected] = useState(anchor);
-  const [draft, setDraft] = useState<Record<string, LabDay["status"]>>({});
+  const [draft, setDraft] = useState<WeekDraft>({});
   const navigate = (date: string) => {
     if (!Object.keys(draft).length || window.confirm(attendance("week.unsavedBody"))) go(date);
   };

@@ -14,9 +14,10 @@ import { changeDuty } from "./duty-actions";
 type Props = { compact?: boolean; day: LabDay & { duties: Duties }; context: DutyContext };
 
 function Settings({ current, context, open, save, cancel, busy, saving }: {
-  current: Duty; context: DutyContext; open: boolean; save: (next: Duty) => void; cancel: () => void; busy: boolean; saving: boolean;
+  current: Duty; context: DutyContext; open: boolean; save: (next: Duty, expected: Duty) => void; cancel: () => void; busy: boolean; saving: boolean;
 }) {
   const t = useTranslations("LabDuties");
+  const [expected] = useState(current);
   const [policy, setPolicy] = useState(current.policy);
   const [team, setTeam] = useState(context.teams.some(item => item.id === current.teamId) ? current.teamId : null);
   const [userId, setUser] = useState(current.userId);
@@ -44,7 +45,7 @@ function Settings({ current, context, open, save, cancel, busy, saving }: {
       {userId && <Button variant="ghost" size="xs" me="auto" onClick={() => setUser(null)}>{t("clear")}</Button>}
       <Button variant="ghost" size="xs" disabled={busy} onClick={cancel}>{t("cancel")}</Button>
       <Button variant="outline" size="xs" loading={saving} disabled={busy || (policy === "TEAM" && !teamId)}
-        onClick={() => save({ policy, teamId, userId })}>{t("save")}</Button>
+        onClick={() => save({ policy, teamId, userId }, expected)}>{t("save")}</Button>
     </Flex>
   </Stack>;
 }
@@ -62,13 +63,13 @@ export default function DutiesPanel({ day, context, compact }: Props) {
   const busy = pending || outdated;
   const past = day.date < context.today;
 
-  function submit(key: DutyKey, action: DutyChange["action"]) {
+  function submit(key: DutyKey, action: DutyChange["action"], expected: Duty = day.duties[key]) {
     if (busy) return;
     setSaving(key);
     setError("");
     transition(async () => {
       try {
-        const result = await changeDuty({ id: day.id, date: day.date, key, expected: day.duties[key], action });
+        const result = await changeDuty({ id: day.id, date: day.date, key, expected, action });
         if (result === "changed" || result === "saved") setEdit(null);
         if (result === "saved") toaster.create({ type: "success", title: t("saved") });
         else setError(t(result));
@@ -97,7 +98,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
             onClick={() => setEdit(key)}><LuSettings2 />{t("manage")}</Button>}
         </Flex>
         {edit === key ? <Settings current={duty} context={context} open={open} busy={busy} saving={saving === key}
-          cancel={() => setEdit(null)} save={next => submit(key, { type: "manage", next })} /> :
+          cancel={() => setEdit(null)} save={(next, expected) => submit(key, { type: "manage", next }, expected)} /> :
           <Text truncate fontSize="sm" color="fg.muted">{duty.policy === "TEAM"
             ? t("group", { team: duty.teamName ?? t("unknown") }) : t(duty.policy)}</Text>}
       </Stack>;
