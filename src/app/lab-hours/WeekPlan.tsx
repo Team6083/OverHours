@@ -45,7 +45,8 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
             const next = { ...draft };
             for (const { date, row } of dates) {
               const expected = next[date] ? next[date].expected : row ? { id: row.id, status: row.status } : null;
-              if (active || expected?.status === value) delete next[date];
+              const unchanged = expected?.status === value && row?.status === value && row.id === expected.id;
+              if (active || unchanged) delete next[date];
               else next[date] = { expected, status: value };
             }
             setDraft(next);
