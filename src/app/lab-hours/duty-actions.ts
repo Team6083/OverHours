@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
+import { getToday } from "@/lib/data/attendance-dto";
 import { getTeamTree } from "@/lib/data/team-dto";
 import { changeSchema, type DutyChange, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
@@ -24,6 +25,7 @@ export async function changeDuty(input: DutyChange) {
     const result = await prisma.$transaction(async tx => {
       const row = await tx.labSession.findUnique({ where: { id } });
       if (!row || row.date !== date) return "changed";
+      if (action.type !== "manage" && date < getToday()) return "changed";
       const current = row[key] ?? vacant;
       if (current.userId !== expected.userId || current.policy !== expected.policy ||
           current.teamId !== expected.teamId) return "changed";

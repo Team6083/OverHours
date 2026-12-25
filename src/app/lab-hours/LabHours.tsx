@@ -20,7 +20,8 @@ export default async function LabHours({ searchParams, manage = false }: { searc
   const today = getToday();
   const { start, view, month, session: target } = await searchParams;
   const viewer = session.user.id;
-  const admin = manage && session.user.role === Role.ADMIN;
+  const isAdmin = session.user.role === Role.ADMIN;
+  const admin = manage && isAdmin;
   if (manage && !admin) return null;
   let linked: string | undefined;
   if (target !== undefined) {
@@ -29,7 +30,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     if (!day) notFound();
     linked = day.date;
   }
-  const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start < "9999-12-01" ? start : today);
+  const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start >= "0001-01-08" && start < "9999-12-01" ? start : today);
   const calendar = !linked && view === "month"
     ? (typeof month === "string" && isMonth(month) && month < "9999-12" ? month : anchor.slice(0, 7))
     : null;
@@ -58,12 +59,12 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     return {
       ...value, name: members.find(m => m.id === value.userId)?.name ?? null,
       teamName: teams.find(team => team.id === value.teamId)?.name ?? null,
-      eligible: admin || eligibleFor(value, user?.teamIds ?? [], teams),
+      eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
   const days = rows.map(row => ({
     ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
-  return <Schedule key={target ?? anchor} {...{ dates, anchor, today, calendar, linked }} rows={days}
-    zone={getTimeZone()} context={{ viewer, admin, members: admin ? members : [], teams: admin ? teams : [] }} />;
+  return <Schedule key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+    zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

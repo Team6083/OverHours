@@ -18,7 +18,7 @@ export type DutyKey = typeof dutyKeys[number];
 export type Named = { id: string; name: string };
 export type DutyView = Duty & { name: string | null; eligible: boolean; teamName: string | null };
 export type Duties = Record<DutyKey, DutyView>;
-export type DutyContext = { viewer: string; admin: boolean; members: Named[]; teams: Named[] };
+export type DutyContext = { viewer: string; admin: boolean; today: string; members: Named[]; teams: Named[] };
 export const vacant: Duty = { policy: "ADMIN", teamId: null, userId: null };
 
 export const changeSchema = z.object({

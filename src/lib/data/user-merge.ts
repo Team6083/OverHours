@@ -4,6 +4,7 @@ import { rowsToReassign } from "../attendance";
 import { objectIdSchema } from "../objectid";
 import prisma from "../prisma";
 import { planMergedTeams } from "../team-roles";
+import { reassignLabDuties } from "./lab-duty-users";
 import { removeUsersFromAllTeams } from "./team-dto";
 
 export type MergeUserSummary = {
@@ -270,6 +271,7 @@ export async function mergeUsers(targetId: string, userIds: string[], dropTeamId
       },
     });
     await removeUsersFromAllTeams(tx, sourceIds);
+    await reassignLabDuties(tx, sourceIds, targetId);
 
     await tx.user.deleteMany({
       where: { id: { in: sourceIds } },

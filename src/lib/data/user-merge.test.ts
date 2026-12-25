@@ -13,6 +13,7 @@ const prismaMock = vi.hoisted(() => {
     attendanceEntry: { findMany: vi.fn(), updateMany: vi.fn() },
     account: { updateMany: vi.fn() },
     card: { updateMany: vi.fn() },
+    labSession: { updateMany: vi.fn() },
     $transaction: vi.fn(),
   };
   mock.$transaction.mockImplementation((fn: (tx: typeof mock) => unknown) => fn(mock));
@@ -61,6 +62,16 @@ describe("mergeUsers teams", () => {
   it("moves the merged user's cards to the kept user", async () => {
     await mergeUsers(KEPT, [KEPT, MERGED], []);
     expect(prismaMock.card.updateMany).toHaveBeenCalledWith({ where: { userId: { in: [MERGED] } }, data: { userId: KEPT } });
+  });
+
+  it("moves the merged user's lab duties to the kept user", async () => {
+    await mergeUsers(KEPT, [KEPT, MERGED], []);
+    for (const key of ["opener", "closer"]) {
+      expect(prismaMock.labSession.updateMany).toHaveBeenCalledWith({
+        where: { [key]: { is: { userId: { in: [MERGED] } } } },
+        data: { [key]: { upsert: { set: null, update: { userId: KEPT } } } },
+      });
+    }
   });
 
   it("keeps a team the users joined after the page loaded", async () => {

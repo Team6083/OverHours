@@ -18,7 +18,7 @@ function Settings({ current, context, open, save, cancel, busy, saving }: {
 }) {
   const t = useTranslations("LabDuties");
   const [policy, setPolicy] = useState(current.policy);
-  const [team, setTeam] = useState(current.teamId);
+  const [team, setTeam] = useState(context.teams.some(item => item.id === current.teamId) ? current.teamId : null);
   const [userId, setUser] = useState(current.userId);
   const teamId = policy === "TEAM" ? team : null;
   return <Stack gap="3">
@@ -60,6 +60,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
   const [link, setLink] = useState("");
   const open = day.status === "OPEN";
   const busy = pending || outdated;
+  const past = day.date < context.today;
 
   function submit(key: DutyKey, action: DutyChange["action"]) {
     if (busy) return;
@@ -90,7 +91,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
         <Flex align="center" gap="2" minH="8">
           <Text w="3.6rem" flexShrink={0} fontWeight="medium">{t(key)}</Text>
           <Text flex="1" minW="0" truncate title={duty.name ?? undefined}>{duty.name ?? t(duty.userId ? "unknown" : open ? "vacant" : "unassigned")}</Text>
-          {!context.admin && !edit && (mine || canClaim) && <Button size="xs" w="5.25rem" variant="outline" loading={saving === key} disabled={busy}
+          {!context.admin && !past && (mine || canClaim) && <Button size="xs" w="5.25rem" variant="outline" loading={saving === key} disabled={busy}
             onClick={() => submit(key, { type: mine ? "release" : "claim" })}>{t(mine ? "release" : "claim")}</Button>}
           {context.admin && !edit && <Button variant="outline" size="xs" w="5.25rem" disabled={busy}
             onClick={() => setEdit(key)}><LuSettings2 />{t("manage")}</Button>}

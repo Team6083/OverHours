@@ -11,6 +11,7 @@ const db = vi.hoisted(() => ({
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { id: db.viewer, role: db.role } }), Role: { ADMIN: "admin" } }));
 vi.mock("@/lib/prisma", () => ({ default: { $transaction: (run: (tx: typeof db) => Promise<string>) => run(db) } }));
 vi.mock("@/lib/data/team-dto", () => ({ getTeamTree: db.tree }));
+vi.mock("@/lib/data/attendance-dto", () => ({ getToday: () => "2027-01-04" }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const id = "2".repeat(24);
@@ -97,6 +98,15 @@ it("rejects stale dates, changed policies and attempts to take occupied duties",
   expect(await changeDuty(claim)).toBe("changed");
   expect(await changeDuty({ ...claim, expected })).toBe("changed");
   expect(db.labSession.update).not.toHaveBeenCalled();
+});
+
+it("keeps members from changing past duties but still lets admins fix them", async () => {
+  const past = "2027-01-03";
+  db.labSession.findUnique.mockResolvedValue({ ...row, date: past });
+  expect(await changeDuty({ ...claim, date: past })).toBe("changed");
+  expect(db.labSession.update).not.toHaveBeenCalled();
+  db.role = "admin";
+  expect(await changeDuty({ ...claim, date: past, action: { type: "manage", next: { ...all, userId: other } } })).toBe("saved");
 });
 
 it("does not replay a conflicting write over a simultaneous claim", async () => {
