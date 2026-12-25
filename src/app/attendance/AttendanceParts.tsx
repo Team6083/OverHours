@@ -8,6 +8,7 @@ import {
 } from "@chakra-ui/react";
 import { LuCalendarCheck, LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
+import MonthGrid from "@/components/common/MonthGrid";
 import { useRankOf } from "@/components/ranking/TopRanks";
 import UserAvatar from "@/components/user/UserAvatar";
 import { addDays, addMonths, ATTENDANCE_STATUSES, AttendanceStatus, DayStatus, monthDates, shortDate, STATUS_PALETTE, weekDates } from "@/lib/attendance";
@@ -123,84 +124,38 @@ function MonthOverview(props: {
 }) {
   const { month, selected, today, onMonthChange, onSelectDate } = props;
   const t = useTranslations("Attendance");
-  const format = useFormatter();
-
   const { data: counts, failed, retry } = useKeyedLoad(month, async key => {
     const result = await getBoardMonth(key);
     return result.ok ? result.counts : null;
   });
 
-  const dates = monthDates(month);
-  const offset = (new Date(`${dates[0]}T00:00:00Z`).getUTCDay() + 6) % 7;
-  const weekdays = weekDates("2024-01-01").map(date =>
-    format.dateTime(new Date(`${date}T00:00:00Z`), { timeZone: "UTC", weekday: "narrow" }));
-  const monthLabel = format.dateTime(new Date(`${month}-01T00:00:00Z`), { timeZone: "UTC", year: "numeric", month: "long" });
-
   return (
-    <Stack gap={3}>
-      <HStack justify="space-between">
-        <IconButton size="xs" variant="ghost" aria-label={t("calendar.previousMonth")} onClick={() => onMonthChange(addMonths(month, -1))}>
-          <LuChevronLeft />
-        </IconButton>
-        <Text fontWeight="medium">{monthLabel}</Text>
-        <IconButton size="xs" variant="ghost" aria-label={t("calendar.nextMonth")} onClick={() => onMonthChange(addMonths(month, 1))}>
-          <LuChevronRight />
-        </IconButton>
-      </HStack>
-
+    <MonthGrid month={month} selected={selected} today={today} onMonthChange={onMonthChange}
+      onSelectDate={onSelectDate} loading={counts === undefined}
+      dayContent={date => {
+        const day = counts?.[date];
+        const label = [
+          date,
+          day && t("calendar.counts", { willCome: day.WILL_COME, available: day.AVAILABLE, unavailable: day.UNAVAILABLE }),
+        ].filter(Boolean).join(" ");
+        return { label, content: (
+          <HStack gap={0} fontSize="xs" lineHeight="1rem" h="1rem" fontWeight="medium" fontVariantNumeric="tabular-nums">
+            {day && ATTENDANCE_STATUSES.map((status, index) => (
+              <Text key={status} as="span" color={`${STATUS_PALETTE[status]}.fg`}>
+                {index > 0 && <Text as="span" color="fg.muted">-</Text>}
+                {day[status]}
+              </Text>
+            ))}
+          </HStack>
+        ) };
+      }}>
       {failed && (
         <HStack gap={2}>
           <Text fontSize="sm" color="red.fg">{t("calendar.loadFailed")}</Text>
           <Button size="xs" variant="outline" onClick={retry}>{t("retry")}</Button>
         </HStack>
       )}
-
-      <SimpleGrid columns={7} gap={1} opacity={counts === undefined ? 0.5 : 1}>
-        {weekdays.map((weekday, index) => (
-          <Text key={index} fontSize="xs" color="fg.muted" textAlign="center">{weekday}</Text>
-        ))}
-        {Array.from({ length: offset }, (_, index) => <Box key={`blank-${index}`} />)}
-        {dates.map(date => {
-          const day = counts?.[date];
-          const label = [
-            date,
-            day && t("calendar.counts", { willCome: day.WILL_COME, available: day.AVAILABLE, unavailable: day.UNAVAILABLE }),
-          ].filter(Boolean).join(" ");
-
-          return (
-            <Button
-              key={date}
-              variant="plain"
-              h="auto"
-              minW={0}
-              px={0.5}
-              py={1}
-              rounded="md"
-              borderWidth={date === selected ? "2px" : "1px"}
-              borderColor={date === selected ? "brand.solid" : "border.muted"}
-              title={label}
-              aria-label={label}
-              onClick={() => onSelectDate(date)}
-              _hover={{ borderColor: "brand.solid" }}
-            >
-              <Stack gap={0} align="center" w="full" minW={0}>
-                <Text fontSize="sm" lineHeight="1.25rem" fontWeight={date === today ? "bold" : "normal"} color={date === today ? "brand.fg" : undefined}>
-                  {Number(date.slice(8))}
-                </Text>
-                <HStack gap={0} fontSize="xs" lineHeight="1rem" h="1rem" fontWeight="medium" fontVariantNumeric="tabular-nums">
-                  {day && ATTENDANCE_STATUSES.map((status, index) => (
-                    <Text key={status} as="span" color={`${STATUS_PALETTE[status]}.fg`}>
-                      {index > 0 && <Text as="span" color="fg.muted">-</Text>}
-                      {day[status]}
-                    </Text>
-                  ))}
-                </HStack>
-              </Stack>
-            </Button>
-          );
-        })}
-      </SimpleGrid>
-    </Stack>
+    </MonthGrid>
   );
 }
 

@@ -66,6 +66,7 @@ export default async function RootLayout({
   const isAdmin = role === Role.ADMIN;
   const nav: NavItem[] = !role ? [] : [
     { href: "/logs", label: t("nav.logs"), icon: <LuLogs /> },
+    { href: "/lab-hours", label: t("nav.labHours"), icon: <LuCalendarRange /> },
     { href: "/attendance", label: t("nav.attendance"), icon: <LuCalendarCheck /> },
     ...(isAdmin ? [
       { href: "/report", label: t("nav.reports"), icon: <LuChartNoAxesCombined /> },
