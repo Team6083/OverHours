@@ -53,7 +53,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
     return <Badge colorPalette={colors[value]} size="sm" px="1" minW="3.6rem" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   };
 
-  const form = selected && admin && <HoursForm key={selected} row={current} series={selected === "series"}
+  const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
     onDone={date => {
       select(null);

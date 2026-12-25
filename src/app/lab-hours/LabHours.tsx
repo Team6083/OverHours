@@ -27,8 +27,9 @@ export default async function LabHours({ searchParams, manage = false }: { searc
   if (target !== undefined) {
     if (!sessionId.safeParse(target).success) notFound();
     const day = await prisma.labSession.findUnique({ where: { id: target }, select: { date: true } });
-    if (!day) notFound();
-    linked = day.date;
+    // An admin may have just deleted this day from its own link.
+    if (!day && !manage) notFound();
+    linked = day?.date;
   }
   const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start >= "0001-01-08" && start < "9999-12-01" ? start : today);
   const calendar = !linked && view === "month"

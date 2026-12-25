@@ -4,7 +4,8 @@ import { resolveDay } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 const db = vi.hoisted(() => ({
-  findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), createMany: vi.fn(), update: vi.fn(), role: "admin",
+  findMany: vi.fn(), findUnique: vi.fn(), create: vi.fn(), updateMany: vi.fn(), createMany: vi.fn(), update: vi.fn(),
+  deleteMany: vi.fn(), role: "admin",
 }));
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { role: db.role } }), Role: { ADMIN: "admin" } }));
@@ -161,3 +162,35 @@ it("leaves both lower layers behind when a single override moves", async () => {
   expect(await saveHours(first, form({ ...hours, date: "2027-02-02" }))).toBe("2027-02-02");
   expect(db.create).toHaveBeenCalledWith({ data: { date: range.start, regular, period } });
 });
+
+const term = { status: "OPEN", opens: null, closes: null, note: "Term", seriesId: "term" };
+const camp = { ...term, note: "Camp", seriesId: "camp" };
+const day = (id: string, rest = {}) => ({ id, date: range.start, status: null, regular: term, period: null, ...rest });
+
+it("edits a repeat from the chosen day on without touching other layers", async () => {
+  db.findUnique.mockResolvedValue(day(first));
+  db.findMany.mockResolvedValueOnce([day(first), day(second, { period: camp })]);
+  expect(await saveHours(first, form({ status: "PENDING", note: "Exams", following: "regular" }))).toBe(range.start);
+  expect(db.findMany).toHaveBeenCalledWith({ where: { date: { gte: range.start }, regular: { is: { seriesId: "term" } } } });
+  expect(db.updateMany).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: [first, second] } }, data: {
+    regular: { status: "PENDING", opens: null, closes: null, note: "Exams", seriesId: "term" },
+  } });
+  expect(db.deleteMany).not.toHaveBeenCalled();
+});
+
+it("removes a repeat but keeps days that still have another plan", async () => {
+  const third = "000000000000000000000003";
+  db.findUnique.mockResolvedValue(day(first));
+  db.findMany.mockResolvedValueOnce([day(first), day(second, { period: camp }), day(third, { status: "CLOSED" })]);
+  expect(await saveHours(first, form({ following: "regular", remove: "1" }))).toBe(range.start);
+  expect(db.updateMany).toHaveBeenCalledWith({ where: { id: { in: [first, second, third] } }, data: { regular: null } });
+  expect(db.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [first] } } });
+});
+
+it.each([{ period: camp }, { status: "CLOSED" }, { regular: { ...term, seriesId: null } }])(
+  "refuses a bulk change when the day no longer uses that repeat: %j", async rest => {
+    db.findUnique.mockResolvedValue(day(first, rest));
+    expect(await saveHours(first, form({ following: "regular", remove: "1" }))).toBe("conflict");
+    expect(db.updateMany).not.toHaveBeenCalled();
+    expect(db.deleteMany).not.toHaveBeenCalled();
+  });

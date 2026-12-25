@@ -32,6 +32,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   const [state, setState] = useState<LabDay["status"]>(row?.status ?? "OPEN");
   const [timed, setTimed] = useState(!!row?.opens);
   const [range, setRange] = useState([minutes(row?.opens ?? "09:00"), minutes(row?.closes ?? "21:00")]);
+  const [following, setFollowing] = useState(false);
   const sliderLabels = { "aria-label": [t("opens"), t("closes")] };
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
 
@@ -39,6 +40,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
     event.preventDefault();
     if (pending || outdated) return;
     const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    if (data.has("remove") && !window.confirm(t("removeConfirm"))) return;
     data.set("layer", series ? layer : "single");
     data.set("status", state);
     if (state === "OPEN" && timed) {
@@ -93,9 +95,13 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
         </fieldset>
       </>}
       {!series && <Text fontSize="sm" color="fg.muted">
-        {row && t("source", { layer: t(row.layer) })} {t("singleHint")}
+        {row && t("source", { layer: t(row.layer) })} {t(following ? "followingHint" : "singleHint")}
       </Text>}
-      {row && <label>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></label>}
+      {row && row.layer !== "single" && <Checkbox.Root name="following" value={row.layer} checked={following}
+        onCheckedChange={e => setFollowing(e.checked === true)}>
+        <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label>{t("applyLater")}</Checkbox.Label>
+      </Checkbox.Root>}
+      {row && !following && <label>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></label>}
       <Stack gap="2">
         <Text>{t("status")}</Text>
         <SegmentGroup.Root value={state} onValueChange={e => {
@@ -128,7 +134,11 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
         <Button variant="outline" type="button" disabled={pending} onClick={() => onDone(start)}>{t("dismiss")}</Button>
         <Button type="submit" disabled={outdated} loading={pending}>{row ? t("save") : t("add")}</Button>
       </Flex>
-      {row?.fallback && <Button variant="outline" type="submit" name="restore" value={row.layer}
+      {following && <Button variant="outline" colorPalette="red" type="submit" name="remove" value="1"
+        formNoValidate disabled={outdated} loading={pending}>
+        {t("remove")}
+      </Button>}
+      {row?.fallback && !following && <Button variant="outline" type="submit" name="restore" value={row.layer}
         formNoValidate disabled={outdated} loading={pending}>
         {t("restore", { layer: t(row.fallback) })}
       </Button>}

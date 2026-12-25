@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
+import type { LabSession, Prisma } from "@/generated/prisma";
 import { editSchema, layerSchema, resolveDay, seriesSchema, sessionId } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
@@ -42,11 +43,37 @@ async function createPlan(form: FormData) {
   });
 }
 
+/** Edits or removes a repeated schedule from this day on. Other layers and day overrides stay. */
+async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form: FormData) {
+  const { layer } = resolveDay(row);
+  if (layer === "single" || form.get("following") !== layer) return "conflict";
+  const seriesId = row[layer]?.seriesId;
+  if (!seriesId) return "conflict";
+  const rows = await tx.labSession.findMany({ where: { date: { gte: row.date }, [layer]: { is: { seriesId } } } });
+  const where = { id: { in: rows.map(item => item.id) } };
+
+  if (form.has("remove")) {
+    // A day without any plan left cannot be shown, so its session goes too.
+    const other = layer === "regular" ? "period" : "regular";
+    const empty = rows.filter(item => !item.status && !item[other]).map(item => item.id);
+    await tx.labSession.updateMany({ where, data: { [layer]: null } });
+    await tx.labSession.deleteMany({ where: { id: { in: empty } } });
+    return row.date;
+  }
+
+  const result = editSchema.safeParse({ ...Object.fromEntries(form), date: row.date });
+  if (!result.success) return "invalid";
+  const { status, opens, closes, note } = result.data;
+  await tx.labSession.updateMany({ where, data: { [layer]: { status, opens, closes, note, seriesId } } });
+  return row.date;
+}
+
 async function changeDay(id: string, form: FormData) {
   if (!sessionId.safeParse(id).success) return "invalid";
   return prisma.$transaction(async tx => {
     const row = await tx.labSession.findUnique({ where: { id } });
     if (!row) return "conflict";
+    if (form.has("following")) return changeSeries(tx, row, form);
     const { layer, fallback } = resolveDay(row);
     if (form.has("restore")) {
       if (!fallback || form.get("restore") !== layer) return "conflict";
