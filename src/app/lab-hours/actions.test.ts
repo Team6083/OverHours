@@ -7,7 +7,12 @@ const db = vi.hoisted(() => ({
 }));
 
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { role: db.role } }), Role: { ADMIN: "admin" } }));
-vi.mock("@/lib/prisma", () => ({ default: { labSession: db } }));
+vi.mock("@/lib/prisma", () => ({
+  default: {
+    labSession: { update: db.update },
+    $transaction: (run: (tx: { labSession: typeof db }) => Promise<boolean>) => run({ labSession: db }),
+  },
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 function form(fields: Record<string, string | undefined>, weekdays: string[] = []) {
@@ -83,4 +88,10 @@ it("does not overwrite a scheduled day when creating a series", async () => {
   db.findFirst.mockResolvedValueOnce({ date: range.start });
   expect(await saveHours(null, form(range, ["0"]))).toBe("conflict");
   expect(db.createMany).not.toHaveBeenCalled();
+});
+
+it("reports a conflict when a concurrent insert wins after the date check", async () => {
+  db.createMany.mockRejectedValueOnce(Object.assign(new Error("Duplicate date"), { code: "P2002" }));
+  expect(await saveHours(null, form(range, ["0", "2"]))).toBe("conflict");
+  expect(db.createMany).toHaveBeenCalledOnce();
 });

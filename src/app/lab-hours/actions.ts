@@ -16,13 +16,17 @@ export async function saveHours(id: string | null, form: FormData): Promise<stri
     if (id === null) {
       const result = seriesSchema.safeParse({ ...fields, weekdays: form.getAll("weekdays") });
       if (!result.success) return "invalid";
-      const existing = await prisma.labSession.findFirst({
-        where: { date: { in: result.data.map(row => row.date) } },
-        select: { date: true },
-      });
-      if (existing) return "conflict";
       const seriesId = crypto.randomUUID();
-      await prisma.labSession.createMany({ data: result.data.map(row => ({ ...row, seriesId })) });
+      const created = await prisma.$transaction(async tx => {
+        const existing = await tx.labSession.findFirst({
+          where: { date: { in: result.data.map(row => row.date) } },
+          select: { date: true },
+        });
+        if (existing) return false;
+        await tx.labSession.createMany({ data: result.data.map(row => ({ ...row, seriesId })) });
+        return true;
+      });
+      if (!created) return "conflict";
       date = result.data[0].date;
     } else {
       const result = editSchema.safeParse(fields);
