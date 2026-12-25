@@ -95,3 +95,11 @@ it("reports a conflict when a concurrent insert wins after the date check", asyn
   expect(await saveHours(null, form(range, ["0", "2"]))).toBe("conflict");
   expect(db.createMany).toHaveBeenCalledOnce();
 });
+
+it("checks dates again after a transaction write conflict", async () => {
+  db.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ date: range.start });
+  db.createMany.mockRejectedValueOnce(Object.assign(new Error("Write conflict"), { code: "P2034" }));
+  expect(await saveHours(null, form(range, ["0", "2"]))).toBe("conflict");
+  expect(db.findFirst).toHaveBeenCalledTimes(2);
+  expect(db.createMany).toHaveBeenCalledOnce();
+});

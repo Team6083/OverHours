@@ -6,6 +6,16 @@ import { auth, Role } from "@/auth";
 import { editSchema, seriesSchema, sessionId } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
+async function retryWriteConflict(write: () => Promise<boolean>) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write();
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "P2034") || attempt >= 3) throw error;
+    }
+  }
+}
+
 export async function saveHours(id: string | null, form: FormData): Promise<string> {
   const session = await auth();
   if (session?.user.role !== Role.ADMIN) throw new Error("Forbidden");
@@ -17,7 +27,7 @@ export async function saveHours(id: string | null, form: FormData): Promise<stri
       const result = seriesSchema.safeParse({ ...fields, weekdays: form.getAll("weekdays") });
       if (!result.success) return "invalid";
       const seriesId = crypto.randomUUID();
-      const created = await prisma.$transaction(async tx => {
+      const created = await retryWriteConflict(() => prisma.$transaction(async tx => {
         const existing = await tx.labSession.findFirst({
           where: { date: { in: result.data.map(row => row.date) } },
           select: { date: true },
@@ -25,7 +35,7 @@ export async function saveHours(id: string | null, form: FormData): Promise<stri
         if (existing) return false;
         await tx.labSession.createMany({ data: result.data.map(row => ({ ...row, seriesId })) });
         return true;
-      });
+      }));
       if (!created) return "conflict";
       date = result.data[0].date;
     } else {
