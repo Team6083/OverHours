@@ -1,0 +1,69 @@
+import { notFound } from "next/navigation";
+import { getLocale } from "next-intl/server";
+
+import { auth, Role } from "@/auth";
+import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
+import { getTimeZone } from "@/lib/config";
+import { getToday } from "@/lib/data/attendance-dto";
+import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
+import { resolveDay, sessionId } from "@/lib/lab-hours";
+import prisma from "@/lib/prisma";
+import { redirectToSignIn } from "@/lib/require-sign-in";
+import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
+import Schedule from "./Schedule";
+
+export type Params = { start?: string; view?: string; month?: string; session?: string };
+
+export default async function LabHours({ searchParams, manage = false }: { searchParams: Promise<Params>; manage?: boolean }) {
+  const session = await auth();
+  if (!session?.user.id) return redirectToSignIn();
+  const today = getToday();
+  const { start, view, month, session: target } = await searchParams;
+  const viewer = session.user.id;
+  const admin = manage && session.user.role === Role.ADMIN;
+  if (manage && !admin) return null;
+  let linked: string | undefined;
+  if (target !== undefined) {
+    if (!sessionId.safeParse(target).success) notFound();
+    const day = await prisma.labSession.findUnique({ where: { id: target }, select: { date: true } });
+    if (!day) notFound();
+    linked = day.date;
+  }
+  const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start < "9999-12-01" ? start : today);
+  const calendar = !linked && view === "month"
+    ? (typeof month === "string" && isMonth(month) && month < "9999-12" ? month : anchor.slice(0, 7))
+    : null;
+  const dates = weekDates(weekStartOf(anchor));
+  const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
+  const rows = await prisma.labSession.findMany({
+    where: { date: { in: requested } },
+  });
+
+  const ids = rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? []));
+  const [members, groups, user, locale] = await Promise.all([
+    prisma.user.findMany({
+      where: admin ? {} : { id: { in: ids } },
+      select: { id: true, name: true }, orderBy: { name: "asc" },
+    }),
+    prisma.team.findMany({ select: { id: true, name: true, parentTeamId: true, localizedNames: true }, orderBy: { name: "asc" } }),
+    prisma.user.findUnique({ where: { id: viewer }, select: { teamIds: true } }),
+    getLocale(),
+  ]);
+  const teams = groups.map(group => ({
+    id: group.id, parentTeamId: group.parentTeamId ?? undefined,
+    name: teamDisplayName({ name: group.name, localizedNames: parseLocalizedNames(group.localizedNames) }, locale),
+  }));
+  function dutyView(duty: Duty | null) {
+    const value = duty ?? vacant;
+    return {
+      ...value, name: members.find(m => m.id === value.userId)?.name ?? null,
+      teamName: teams.find(team => team.id === value.teamId)?.name ?? null,
+      eligible: admin || eligibleFor(value, user?.teamIds ?? [], teams),
+    };
+  }
+  const days = rows.map(row => ({
+    ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+  }));
+  return <Schedule key={target ?? anchor} {...{ dates, anchor, today, calendar, linked }} rows={days}
+    zone={getTimeZone()} context={{ viewer, admin, members: admin ? members : [], teams: admin ? teams : [] }} />;
+}

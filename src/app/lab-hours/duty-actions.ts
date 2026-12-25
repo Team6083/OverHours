@@ -1,0 +1,63 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { auth, Role } from "@/auth";
+import { getTeamTree } from "@/lib/data/team-dto";
+import { changeSchema, type DutyChange, eligibleFor, vacant } from "@/lib/lab-duties";
+import { resolveDay } from "@/lib/lab-hours";
+import prisma from "@/lib/prisma";
+
+export async function changeDuty(input: DutyChange) {
+  const session = await auth();
+  if (!session?.user.id) throw new Error("Unauthorized");
+  const parsed = changeSchema.safeParse(input);
+  if (!parsed.success) return "invalid";
+  const { id, date, key, expected, action } = parsed.data;
+  const viewer = session.user.id;
+  const admin = session.user.role === Role.ADMIN;
+  if (action.type === "manage" && !admin) return "forbidden";
+
+  // A competing update of the same MongoDB document aborts this transaction.
+  // Refresh the losing client's view instead of retrying over the winner.
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const row = await tx.labSession.findUnique({ where: { id } });
+      if (!row || row.date !== date) return "changed";
+      const current = row[key] ?? vacant;
+      if (current.userId !== expected.userId || current.policy !== expected.policy ||
+          current.teamId !== expected.teamId) return "changed";
+      const open = resolveDay(row).status === "OPEN";
+      let next = { ...current };
+      if (action.type === "release") {
+        if (current.userId !== viewer) return "forbidden";
+        next.userId = null;
+      } else if (action.type === "claim") {
+        if (!open || current.userId) return "changed";
+        if (!admin) {
+          const member = await tx.user.findUnique({ where: { id: viewer }, select: { teamIds: true } });
+          const tree = current.policy === "TEAM" ? await getTeamTree(tx) : [];
+          if (!member || !eligibleFor(current, member.teamIds, tree)) return "forbidden";
+        }
+        next.userId = viewer;
+      } else {
+        next = action.next;
+        if (!open && next.userId && next.userId !== current.userId) return "changed";
+        if (next.teamId && !await tx.team.findUnique({ where: { id: next.teamId }, select: { id: true } })) return "invalid";
+        if (next.userId && !await tx.user.findUnique({ where: { id: next.userId }, select: { id: true } })) return "invalid";
+      }
+      await tx.labSession.update({ where: { id }, data: { [key]: next } });
+      return "saved";
+    });
+    revalidatePath("/lab-hours");
+    revalidatePath("/admin/lab-hours");
+    return result;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "P2034") {
+      revalidatePath("/lab-hours");
+      revalidatePath("/admin/lab-hours");
+      return "changed";
+    }
+    throw error;
+  }
+}

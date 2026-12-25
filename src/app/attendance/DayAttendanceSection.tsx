@@ -7,10 +7,12 @@ import { Button, HStack, IconButton, SimpleGrid, Spinner, Stack, Text } from "@c
 import { TitleBar } from "@team6083/ui";
 import { LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
+import { TodayButton } from "@/components/common/TodayButton";
+import { DATE_LABEL, MonthOverviewButton } from "@/components/common/WeekControls";
 import { addDays, shortDate } from "@/lib/attendance";
 import { BoardDay } from "@/lib/data/attendance-dto";
 import { getBoardDay } from "./actions";
-import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, useKeyedLoad, UserListDialog } from "./AttendanceParts";
+import { boardGroups, NameGroup, useKeyedLoad, UserListDialog } from "./AttendanceParts";
 
 type DayAttendance = {
   date: string;

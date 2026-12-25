@@ -6,9 +6,11 @@ import { useEffect, useState } from "react";
 import {
     Avatar, AvatarGroup, Box, Button, CloseButton, Dialog, HStack, IconButton, Input, Portal, SimpleGrid, Spinner, Stack, Text,
 } from "@chakra-ui/react";
-import { LuCalendarCheck, LuCalendarDays, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
+import { LuCalendarCheck, LuCheck, LuChevronLeft, LuChevronRight } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
+import { TodayButton } from "@/components/common/TodayButton";
+import { DATE_LABEL, MonthOverviewButton } from "@/components/common/WeekControls";
 import { useRankOf } from "@/components/ranking/TopRanks";
 import UserAvatar from "@/components/user/UserAvatar";
 import { addDays, addMonths, ATTENDANCE_STATUSES, AttendanceStatus, DayStatus, monthDates, shortDate, STATUS_PALETTE, weekDates } from "@/lib/attendance";
@@ -363,33 +365,6 @@ function DayView(props: { date: string; onSelectUser: (user: BoardUser) => void 
 
   return (
     <UserListView groups={boardGroups(day)} onSelectUser={onSelectUser} />
-  );
-}
-
-/** The calendar icon that opens the month overview. */
-export function MonthOverviewButton(props: { onClick: () => void }) {
-  const t = useTranslations("Attendance");
-
-  return (
-    <IconButton size="xs" variant="ghost" aria-label={t("calendar.openHint")} onClick={props.onClick}>
-      <LuCalendarDays />
-    </IconButton>
-  );
-}
-
-/** A day's date between its arrows: a width that fits the longest label in both languages, with even digits. */
-export const DATE_LABEL = { whiteSpace: "nowrap", w: "4.6em", flexShrink: 0, textAlign: "center", fontVariantNumeric: "tabular-nums" } as const;
-
-/** Today in the same place either way: highlighted on today, a button back to today on any other day. */
-export function TodayButton(props: { isToday: boolean; onClick: () => void }) {
-  const t = useTranslations("Attendance");
-
-  // A button in both states, so it keeps its place and size; on today it is highlighted and disabled.
-  return (
-    <Button size="xs" variant={props.isToday ? "subtle" : "ghost"} colorPalette={props.isToday ? "brand" : undefined}
-      aria-current={props.isToday ? "date" : undefined} disabled={props.isToday} onClick={props.onClick}>
-      {t("today")}
-    </Button>
   );
 }
 

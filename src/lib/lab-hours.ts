@@ -32,7 +32,9 @@ export function resolveDay(row: StoredDay): LabDay {
   return {
     id: row.id, date: row.date, layer,
     fallback: layer === "single" && row.period ? "period" : layer !== "regular" && row.regular ? "regular" : null,
-    status: source.status, opens: source.opens, closes: source.closes, note: source.note,
+    status: source.status, note: source.note,
+    opens: source.status === "OPEN" ? source.opens : null,
+    closes: source.status === "OPEN" ? source.closes : null,
   };
 }
 

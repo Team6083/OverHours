@@ -15,11 +15,26 @@ model LabSession {
   date      String         @unique
   regular   LabPatternDay?
   period    LabPatternDay?
+  opener    LabDuty?
+  closer    LabDuty?
   status    LabPlanStatus?
   opens     String?
   closes    String?
   note      String         @default("")
   updatedAt DateTime       @updatedAt
+}
+
+// Stored on the session so assignments follow a move. Missing duties are admin-only.
+type LabDuty {
+  policy LabDutyPolicy
+  teamId String?       @db.ObjectId
+  userId String?       @db.ObjectId
+}
+
+enum LabDutyPolicy {
+  ADMIN
+  ALL
+  TEAM
 }
 
 type LabPatternDay {

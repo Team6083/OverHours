@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 
-import { Badge, Box, Button, Card, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
-import { PageColumn, TitleBar } from "@team6083/ui";
-import { LuCalendarDays, LuCalendarPlus, LuChevronLeft, LuChevronRight, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
+import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
+import { PageColumn } from "@team6083/ui";
+import { LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
-import { addDays } from "@/lib/attendance";
+import { type Duties, type DutyContext } from "@/lib/lab-duties";
 import type { LabDay } from "@/lib/lab-hours";
+import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
+import LabWeek from "./LabWeek";
 
 const colors = { OPEN: "green", CLOSED: "red", PENDING: "orange", empty: "gray" };
 const symbols = { OPEN: LuCircleCheck, PENDING: LuCircleHelp, CLOSED: LuCircleX, empty: LuMinus };
@@ -24,14 +25,16 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 }
 
 type Props = {
-  dates: string[]; anchor: string; today: string; calendar: string | null; rows: LabDay[]; zone: string; admin: boolean;
+  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ dates, anchor, today, calendar, rows, zone, admin }: Props) {
+export default function Schedule({ dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+  const { admin } = context;
+  const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
   const attendance = useTranslations("Attendance");
   const locale = useLocale();
-  const [selected, select] = useState<string | null>(null);
+  const [selected, select] = useState<string | null>(linked ?? null);
   const byDate = new Map(rows.map(row => [row.date, row]));
   const current = selected ? byDate.get(selected) : undefined;
   const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -39,54 +42,35 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, a
   const full = (date: string) => fmt(date, { month: "short", day: "numeric", weekday: "short" });
   const router = useRouter();
   const [picked, setPicked] = useState(anchor);
-  const url = (date: string) => `/lab-hours?start=${date}`;
+  const url = (date: string) => `${admin ? "/admin" : ""}/lab-hours?start=${date}`;
   const monthUrl = (month: string) => `${url(anchor)}&view=month&month=${month}`;
   const close = () => {
     select(null);
-    if (calendar) router.replace(url(anchor), { scroll: false });
+    if (calendar || linked) router.replace(url(anchor), { scroll: false });
   };
-  const shift = (n: number) => url(addDays(anchor, n * 7));
-  const title = dates[0].slice(5).replace("-", "/") + " – " + dates[6].slice(5).replace("-", "/");
   const status = (row?: LabDay) => {
     const value = row?.status ?? "empty";
-    return <Badge colorPalette={colors[value]} size="sm" px="1" maxW="full" whiteSpace="normal"
-      overflowWrap="anywhere">{t(value)}</Badge>;
+    return <Badge colorPalette={colors[value]} size="sm" px="1" minW="3.6rem" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   };
 
+  const form = selected && admin && <HoursForm key={selected} row={current} series={selected === "series"}
+    start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
+    onDone={date => {
+      select(null);
+      if (linked) return url(date);
+      if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
+      if (!calendar && !dates.includes(date)) return url(date);
+    }} />;
+
   return <PageColumn><Stack gap="6">
-    <TitleBar level={1} title={t("title")} description={zone}
-      end={admin && <Button size="sm" onClick={() => select("series")}><LuCalendarPlus />{t("create")}</Button>} />
-    <Stack gap="3">
-      <Flex wrap="wrap" justify="space-between" align="center" gap="2">
-        <Flex align="center" gap="1">
-          <IconButton asChild aria-label={t("previous")} variant="ghost" size="sm"><Link href={shift(-1)}><LuChevronLeft /></Link></IconButton>
-          <TitleBar title={title} />
-          <IconButton asChild aria-label={t("following")} variant="ghost" size="sm"><Link href={shift(1)}><LuChevronRight /></Link></IconButton>
-        </Flex>
-        <Flex gap="1" ms="auto">
-          <Button asChild size="sm" variant="outline"><Link href={url(today)}>{t("today")}</Link></Button>
-          <IconButton size="xs" variant="ghost" aria-label={t("month")} title={t("month")}
-            onClick={() => router.replace(monthUrl(picked.slice(0, 7)), { scroll: false })}>
-            <LuCalendarDays />
-          </IconButton>
-        </Flex>
-      </Flex>
-      <Card.Root overflow="hidden">
-        {dates.map(date => {
-          const row = byDate.get(date);
-          return <Button key={date} variant="ghost" justifyContent="start" h="auto" py="3"
-            borderTopWidth={date === dates[0] ? "0" : "1px"} rounded="none" onClick={() => select(date)}>
-            <Text color={date === today ? "brand.fg" : undefined}>{full(date)}</Text>
-            {status(row)}
-            <Box minW="0" textAlign="start">
-              {row?.opens && <Text fontVariantNumeric="tabular-nums">{row.opens}–{row.closes}</Text>}
-              <Text truncate color="fg.muted">{row?.note}</Text>
-            </Box>
-          </Button>;
-        })}
-      </Card.Root>
-      <Text color="fg.muted" fontSize="sm">{t("description")}</Text>
-    </Stack>
+    <LabWeek {...{ dates, anchor, today, byDate, context, select, status }}
+      mark={row => <PlanIcon value={row?.status ?? "empty"} />}
+      go={date => router.push(url(date), { scroll: false })}
+      month={date => {
+        setPicked(date);
+        router.replace(monthUrl(date.slice(0, 7)), { scroll: false });
+      }} />
+    <Text color="fg.muted" fontSize="xs">{zone}</Text>
     <Dialog.Root size="sm" placement="center" scrollBehavior="inside" lazyMount unmountOnExit
       open={!!calendar || !!selected} onOpenChange={e => { if (!e.open) close(); }}>
       <Portal>
@@ -117,18 +101,12 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, a
                     <Flex key={value} align="center" gap="1"><PlanIcon value={value} />{t(value)}</Flex>)}
                 </Flex>
               </MonthGrid>}
-              {selected && <>{admin ? <HoursForm key={selected} row={current} series={selected === "series"}
-                  start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
-                  onDone={date => {
-                      select(null);
-                      if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
-                      if (!calendar && !dates.includes(date)) return url(date);
-                    }} /> :
-                  <Stack gap="3">
-                    {current?.opens && <Text>{current.opens} – {current.closes}</Text>}
-                    <Text overflowWrap="anywhere">{current?.note}</Text>
-                    <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>
-                  </Stack>}</>}
+              {current && <DutiesPanel key={current.id} day={current} context={context} />}
+              {current && admin ? <details key={selected}>
+                <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
+                <Box pt="4">{form}</Box>
+              </details> : form}
+              {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
           </Dialog.Content>
