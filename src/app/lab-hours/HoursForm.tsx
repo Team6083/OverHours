@@ -39,7 +39,9 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   return <form onSubmit={event => {
     event.preventDefault();
     if (pending || outdated) return;
-    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
+    const data = new FormData(event.currentTarget);
+    const button = (event.nativeEvent as SubmitEvent).submitter;
+    if (button instanceof HTMLButtonElement && button.name) data.set(button.name, button.value);
     if (data.has("remove") && !window.confirm(t("removeConfirm"))) return;
     data.set("layer", series ? layer : "single");
     data.set("status", state);
