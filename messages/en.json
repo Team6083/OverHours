@@ -1,4 +1,36 @@
 {
+  "LabStatus": {
+    "scheduled": "Scheduled",
+    "pending": "Undecided",
+    "off": "Not scheduled",
+    "cancelled": "Cancelled",
+    "lateOpen": "Awaiting opening",
+    "lateClose": "Awaiting closing",
+    "open": "Open",
+    "closed": "Closed",
+    "early": "Closed early",
+    "openedAt": "Opened at {time} · {name}",
+    "closedAt": "Closed at {time} · {name}",
+    "reportOpen": "Report opening",
+    "reportClose": "Report closing",
+    "undoOpen": "Retract opening",
+    "undoClose": "Retract closing",
+    "undo": "Retract report",
+    "reason": "Reason for correction",
+    "audit": "The original report and your correction will be kept.",
+    "check": "Check the lab in person before closing. Everyone will stay clocked in until they clock out.",
+    "inside": "Still clocked in ({count})",
+    "confirmClose": "Checked the lab, report closing",
+    "reminders": "Reminders",
+    "hint": "For today only. These times mark overdue reports without setting scheduled hours. Leave blank to disable.",
+    "start": "Opening reminder",
+    "end": "Closing reminder",
+    "save": "Save",
+    "saved": "Saved",
+    "changed": "The session changed. Check the latest status.",
+    "invalid": "Check the reason or reminder times.",
+    "forbidden": "You cannot change this report."
+  },
   "HomePage": {
     "headings": {
       "currentlyIn": "Currently Clocked-in Users"

@@ -28,6 +28,7 @@ import {
   CurrentlyClockedInPaginationControls, CurrentlyClockedInProvider, CurrentlyClockedInSearchInput,
   CurrentlyClockedInTable
 } from "./_components/CurrentlyClockedIn";
+import LabRefresh from "./_components/LabRefresh";
 import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
@@ -120,12 +121,13 @@ export default async function Home() {
   const canClockInUsers = allUsers ? allUsers.filter(user => !currentlyInLogs.find(log => log.user.id === user.id)) : [];
 
   // One provider for both layouts, so they share the selected day and a single dialog.
-  const lab = session?.user.id && <TodayLab date={today} />;
+  const lab = session?.user.id && <TodayLab date={today} viewer={session.user.id} admin={isAdmin} names={currentlyInLogs.map(log => log.user.name)} />;
   const withAttendance = (node: React.ReactNode) => todayBoard
     ? <DayAttendanceProvider initialDay={todayBoard} today={today}>{node}</DayAttendanceProvider>
     : node;
 
   return (<Suspense fallback={<HomePageSkeleton />}>
+    {session?.user.id && <LabRefresh />}
     {withAttendance(<CurrentlyClockedInProvider
       logs={currentlyInLogs}
       handleClockout={async (id: string) => {

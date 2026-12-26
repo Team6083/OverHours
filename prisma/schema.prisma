@@ -9,7 +9,17 @@ generator client {
 }
 
 // One stable identity per date. Existing flat records are explicit day plans.
+type LabReport {
+  kind    String
+  actorId String   @db.ObjectId
+  at      DateTime
+  reason  String?
+}
+
 model LabSession {
+  reports     LabReport[]
+  remindOpen  String?
+  remindClose String?
   id        String         @id @default(auto()) @map("_id") @db.ObjectId
   seriesId  String?
   date      String         @unique

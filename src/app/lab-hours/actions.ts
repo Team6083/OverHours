@@ -55,6 +55,7 @@ async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form:
   if (form.has("remove")) {
     // A day without any plan left cannot be shown, so its session goes too.
     const other = layer === "regular" ? "period" : "regular";
+    if (rows.some(item => item.reports?.length && !item.status && !item[other])) return "conflict";
     const empty = rows.filter(item => !item.status && !item[other]).map(item => item.id);
     await tx.labSession.updateMany({ where, data: { [layer]: null } });
     await tx.labSession.deleteMany({ where: { id: { in: empty } } });
@@ -87,6 +88,7 @@ async function changeDay(id: string, form: FormData) {
     const result = editSchema.safeParse(Object.fromEntries(form));
     if (!result.success) return "invalid";
     const moved = row.date !== result.data.date;
+    if (moved && row.reports?.length) return "conflict";
     await tx.labSession.update({
       where: { id },
       data: { ...result.data, ...(moved && { regular: null, period: null }) },
