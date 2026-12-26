@@ -12,7 +12,7 @@ import prisma from "@/lib/prisma";
 type Props = {
   date: string;
   names: Record<string, string>;
-  images: Record<string, string | null>;
+  images: Record<string, string | undefined>;
 };
 
 export default async function TodayLab({ date, names, images }: Props) {
@@ -20,7 +20,7 @@ export default async function TodayLab({ date, names, images }: Props) {
     console.error("Failed to load today's lab schedule", error);
     return null;
   });
-  if (!row) return null;
+  if (!row || (!row.status && !row.period && !row.regular)) return null;
   const day = resolveDay(row);
   const [t, duty] = await Promise.all([getTranslations("LabHours"), getTranslations("LabDuties")]);
   const label = day.status === "OPEN" ? duty("planned") : t(day.status);
