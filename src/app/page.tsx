@@ -32,6 +32,7 @@ import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
 import SwipeTabs from "./_components/SwipeTabs";
+import TodayLab from "./_components/TodayLab";
 import UserStats from "./_components/UserStats";
 import DayAttendanceSection, { DayAttendanceProvider, DayAttendanceStrip } from "./attendance/DayAttendanceSection";
 import HomePageSkeleton from "./home-skeleton";
@@ -119,6 +120,7 @@ export default async function Home() {
   const canClockInUsers = allUsers ? allUsers.filter(user => !currentlyInLogs.find(log => log.user.id === user.id)) : [];
 
   // One provider for both layouts, so they share the selected day and a single dialog.
+  const lab = session?.user.id && <TodayLab date={today} names={userNameMap} images={userAvatarMap} />;
   const withAttendance = (node: React.ReactNode) => todayBoard
     ? <DayAttendanceProvider initialDay={todayBoard} today={today}>{node}</DayAttendanceProvider>
     : node;
@@ -203,6 +205,7 @@ export default async function Home() {
 
         {/* Right column */}
         <GridItem colSpan={{ base: 1, md: 3 }}>
+          {lab}
           {/* Attendance of the day */}
           {todayBoard && (<>
             <DayAttendanceSection />
@@ -254,6 +257,7 @@ export default async function Home() {
                 />
               </VStack>
               <Separator mb={3} />
+              {lab}
               {todayBoard && <><Box mb={3}><DayAttendanceStrip /></Box><Separator mb={3} /></>}
             </>)}
 

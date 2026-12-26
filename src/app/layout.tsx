@@ -66,6 +66,7 @@ export default async function RootLayout({
   const isAdmin = role === Role.ADMIN;
   const nav: NavItem[] = !role ? [] : [
     { href: "/logs", label: t("nav.logs"), icon: <LuLogs /> },
+    { href: "/lab-hours", label: t("nav.labHours"), icon: <LuCalendarRange /> },
     { href: "/attendance", label: t("nav.attendance"), icon: <LuCalendarCheck /> },
     ...(isAdmin ? [
       { href: "/report", label: t("nav.reports"), icon: <LuChartNoAxesCombined /> },
@@ -74,6 +75,7 @@ export default async function RootLayout({
         icon: <LuShieldCheck />,
         items: [
           { href: "/admin/users", label: t("nav.users"), icon: <LuUsers /> },
+          { href: "/admin/lab-hours", label: t("nav.labHours"), icon: <LuCalendarRange /> },
           { href: "/admin/teams", label: t("nav.teams"), icon: <LuNetwork /> },
           { href: "/admin/stat-ranges", label: t("nav.statRanges"), icon: <LuCalendarRange /> },
           { href: "/admin/kiosks", label: t("nav.kiosks"), icon: <LuTablet /> },
