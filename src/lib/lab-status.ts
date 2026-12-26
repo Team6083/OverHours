@@ -49,5 +49,5 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
       : cancelled ? "cancelled" : day.status === "CLOSED" ? "off"
         : day.status === "PENDING" ? "pending" : start && time >= start ? "lateOpen" : "scheduled";
   const next = closed ? null : opened ? "close" : day.status === "OPEN" ? "open" : null;
-  return { status, next, opened, closed } as const;
+  return { status, cancelled, next, opened, closed } as const;
 }
