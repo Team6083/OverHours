@@ -1,0 +1,55 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { auth, Role } from "@/auth";
+import { calendarDateInZone } from "@/lib/attendance";
+import { getTimeZone } from "@/lib/config";
+import { resolveDay } from "@/lib/lab-hours";
+import { labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
+import prisma from "@/lib/prisma";
+
+export async function reportLab(input: ReportInput) {
+  const session = await auth();
+  if (!session?.user.id) throw new Error("Unauthorized");
+  const actorId = session.user.id;
+  const admin = session.user.role === Role.ADMIN;
+  const parsed = reportSchema.safeParse(input);
+  if (!parsed.success) return "invalid";
+  const { id, date, revision, action } = parsed.data;
+  try {
+    const result = await prisma.$transaction(async tx => {
+      const row = await tx.labSession.findUnique({ where: { id } });
+      const at = new Date();
+      const zone = getTimeZone();
+      if (!row || row.date !== date || date !== calendarDateInZone(at, zone) || row.updatedAt.getTime() !== revision) return "changed";
+      const { next, opened, closed } = labStatus(row, at, zone);
+      if (action.kind === "reminders") {
+        if (!admin) return "forbidden";
+        const day = resolveDay(row);
+        if (day.status !== "OPEN" || day.opens || (action.start && action.end && action.start >= action.end)) return "invalid";
+        await tx.labSession.update({ where: { id }, data: { remindOpen: action.start, remindClose: action.end } });
+      } else {
+        if (action.kind === "undo") {
+          const last = closed ?? opened;
+          if (!last || (!admin && last.actorId !== actorId)) return "forbidden";
+        } else if (action.kind !== next) return "changed";
+        const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
+        await tx.labSession.update({ where: { id }, data: { reports: { set: [...row.reports, report] } } });
+      }
+      return "saved";
+    });
+    revalidatePath("/");
+    revalidatePath("/lab-hours");
+    revalidatePath("/admin/lab-hours");
+    return result;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "P2034") {
+      revalidatePath("/");
+      revalidatePath("/lab-hours");
+      revalidatePath("/admin/lab-hours");
+      return "changed";
+    }
+    throw error;
+  }
+}

@@ -1,16 +1,22 @@
 import { notFound } from "next/navigation";
-import { getLocale } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+
+import { HStack, Text } from "@chakra-ui/react";
 
 import { auth, Role } from "@/auth";
 import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
+import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
+import { getAllUserNames } from "@/lib/data/user-dto";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay, sessionId } from "@/lib/lab-hours";
+import { labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
 import Schedule from "./Schedule";
+import LabControls from "../_components/LabControls";
 
 export type Params = { start?: string; view?: string; month?: string; session?: string };
 
@@ -66,6 +72,30 @@ export default async function LabHours({ searchParams, manage = false }: { searc
   const days = rows.map(row => ({
     ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
-  return <Schedule key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  const row = dates.includes(today) && rows.find(item => item.date === today);
+  let reporting;
+  if (row) {
+    const day = resolveDay(row);
+    const { status, next, opened, closed } = labStatus(row, new Date(), getTimeZone());
+    const last = closed ?? opened;
+    const reminders = admin && day.status === "OPEN" && !day.opens
+      ? { start: row.remindOpen, end: row.remindClose } : null;
+    const undo = last && (isAdmin || last.actorId === viewer) ? closed ? "close" : "open" : null;
+    if (admin ? reminders : next || undo) {
+      const [t, duty, logs, users] = await Promise.all([
+        getTranslations("LabStatus"), getTranslations("LabDuties"),
+        !admin && next === "close" ? getAllCurrentlyInTimelogDTOs() : [],
+        !admin && next === "close" ? getAllUserNames() : [],
+      ]);
+      const names = new Map(users.map(user => [user.id, user.name]));
+      reporting = <HStack wrap="wrap" justify="space-between">
+        <Text fontSize="sm">{duty("todayPlan")} · {t(status)}</Text>
+        <LabControls key={row.updatedAt.getTime()} snapshot={{ id: row.id, date: today, revision: row.updatedAt.getTime() }}
+          next={admin ? null : next} undo={admin ? null : undo} reminders={reminders}
+          names={logs.map(log => names.get(log.userId) ?? duty("unknown"))} />
+      </HStack>;
+    }
+  }
+  return <Schedule reporting={reporting} key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

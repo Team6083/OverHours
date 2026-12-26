@@ -5,8 +5,10 @@ import { Badge, Box, Button, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/
 import { LuCalendarDays, LuChevronDown, LuUserRound } from "react-icons/lu";
 
 import UserAvatar from "@/components/user/UserAvatar";
+import { getTimeZone } from "@/lib/config";
 import { dutyKeys } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
+import { labStatus, labTime } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 
 type Props = {
@@ -22,9 +24,13 @@ export default async function TodayLab({ date, names, images }: Props) {
   });
   if (!row || (!row.status && !row.period && !row.regular)) return null;
   const day = resolveDay(row);
-  const [t, duty] = await Promise.all([getTranslations("LabHours"), getTranslations("LabDuties")]);
-  const label = day.status === "OPEN" ? duty("planned") : t(day.status);
-  const color = { OPEN: "blue", PENDING: "orange", CLOSED: "gray" }[day.status];
+  const [live, duty] = await Promise.all([getTranslations("LabStatus"), getTranslations("LabDuties")]);
+  const zone = getTimeZone();
+  const { status, opened, closed } = labStatus(row, new Date(), zone);
+  const label = live(status);
+  const color = { open: "green", lateOpen: "orange", lateClose: "orange", early: "orange",
+    pending: "orange", scheduled: "blue", closed: "gray", off: "gray", cancelled: "red" }[status];
+  const reports = { opener: opened, closer: closed };
 
   function person(id: string | null | undefined, showName = false) {
     const name = id ? names[id] ?? duty("unknown") : duty("vacant");
@@ -41,9 +47,9 @@ export default async function TodayLab({ date, names, images }: Props) {
       css={{ "&::-webkit-details-marker": { display: "none" } }}>
       <Badge colorPalette={color}>{label}</Badge>
       <HStack ms="auto" gap={3}>
-        {day.status === "OPEN" && dutyKeys.map(key => <HStack key={key} gap={1}>
+        {(day.status === "OPEN" || opened) && dutyKeys.map(key => <HStack key={key} gap={1}>
           <Text color="fg.muted">{duty(key)}</Text>
-          {person(row[key]?.userId)}
+          {person(reports[key]?.actorId ?? row[key]?.userId)}
         </HStack>)}
         <LuChevronDown className="lab-chevron" aria-hidden />
       </HStack>
@@ -64,6 +70,13 @@ export default async function TodayLab({ date, names, images }: Props) {
           {person(row[key]?.userId, true)}
         </HStack>)}
       </SimpleGrid>}
+      {dutyKeys.map(key => {
+        const report = reports[key];
+        return report && <HStack key={key}>
+          <Text whiteSpace="nowrap">{live(key === "opener" ? "openedAt" : "closedAt", { time: labTime(report.at, zone) })}</Text>
+          {person(report.actorId, true)}
+        </HStack>;
+      })}
     </Stack>
   </Box>;
 }

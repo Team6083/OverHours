@@ -1,4 +1,36 @@
 {
+  "LabStatus": {
+    "scheduled": "預定開放",
+    "pending": "待定",
+    "off": "不開放",
+    "cancelled": "已取消",
+    "lateOpen": "待確認開門",
+    "lateClose": "待確認關門",
+    "open": "已開門",
+    "closed": "已關門",
+    "early": "提早關門",
+    "openedAt": "{time} 開門",
+    "closedAt": "{time} 關門",
+    "reportOpen": "回報開門",
+    "reportClose": "回報關門",
+    "undoOpen": "撤回開門",
+    "undoClose": "撤回關門",
+    "undo": "撤回回報",
+    "reason": "更正原因",
+    "audit": "系統會保留原始回報與更正紀錄。",
+    "check": "請到現場確認所有人都已離開。關門不會替成員簽退。",
+    "inside": "仍簽到中（{count}）",
+    "confirmClose": "已核對現場，回報關門",
+    "reminders": "提醒時間",
+    "hint": "僅適用於今天。到達提醒時間後會顯示待確認，不會改變預定開放時間。留空可停用。",
+    "start": "開門提醒",
+    "end": "關門提醒",
+    "save": "儲存",
+    "saved": "已儲存",
+    "changed": "場次已變更，請確認最新狀態。",
+    "invalid": "請檢查更正原因或提醒時間。",
+    "forbidden": "你沒有權限變更這項回報。"
+  },
   "HomePage": {
     "headings": {
       "currentlyIn": "目前簽到中的使用者"

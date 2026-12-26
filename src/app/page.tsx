@@ -28,6 +28,7 @@ import {
   CurrentlyClockedInPaginationControls, CurrentlyClockedInProvider, CurrentlyClockedInSearchInput,
   CurrentlyClockedInTable
 } from "./_components/CurrentlyClockedIn";
+import LabRefresh from "./_components/LabRefresh";
 import LeaderboardCard from "./_components/LeaderboardCard";
 import LeaderboardTabPanel from "./_components/LeaderboardTabPanel";
 import RefreshButton from "./_components/RefreshButton";
@@ -126,6 +127,7 @@ export default async function Home() {
     : node;
 
   return (<Suspense fallback={<HomePageSkeleton />}>
+    {session?.user.id && <LabRefresh />}
     {withAttendance(<CurrentlyClockedInProvider
       logs={currentlyInLogs}
       handleClockout={async (id: string) => {

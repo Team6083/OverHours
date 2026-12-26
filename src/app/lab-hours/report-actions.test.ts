@@ -1,0 +1,97 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import type { LabSession } from "@/generated/prisma";
+import { labStatus, type ReportInput } from "@/lib/lab-status";
+import { reportLab } from "./report-actions";
+
+const db = vi.hoisted(() => ({
+  role: "user", labSession: { findUnique: vi.fn(), update: vi.fn() },
+}));
+vi.mock("@/auth", () => ({
+  auth: () => ({ user: { id: "member", role: db.role } }), Role: { ADMIN: "admin" },
+}));
+vi.mock("@/lib/prisma", () => ({ default: { $transaction: (fn: (tx: typeof db) => unknown) => fn(db) } }));
+vi.mock("@/lib/config", () => ({ getTimeZone: () => "Asia/Taipei" }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+const date = "2027-01-04";
+const at = (time: string) => new Date(date + "T" + time + ":00+08:00");
+const snapshot = { date, id: "2".repeat(24), revision: 123 };
+const row = { ...snapshot, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as LabSession;
+const opened = { kind: "open", actorId: "member", at: at("09:12"), reason: null };
+const closed = { ...opened, kind: "close", at: at("21:05") };
+const submit = (action: ReportInput["action"]) => reportLab({ ...snapshot, action });
+const state = (time: string, changes: Partial<LabSession> = {}) =>
+  labStatus({ ...row, ...changes }, at(time), "Asia/Taipei").status;
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.useFakeTimers();
+  vi.setSystemTime(at("10:00"));
+  db.role = "user";
+  db.labSession.findUnique.mockResolvedValue(row);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it("uses the lab time zone for the schedule, actual reports and overdue boundaries", () => {
+  expect(state("22:00", { date: "2027-01-05" })).toBe("scheduled");
+  expect(state("08:30")).toBe("scheduled");
+  expect(state("09:00")).toBe("lateOpen");
+  expect(state("09:12", { reports: [opened] })).toBe("open");
+  expect(state("21:01", { reports: [opened] })).toBe("lateClose");
+  expect(state("21:05", { reports: [opened, closed] })).toBe("closed");
+  expect(state("21:05", { reports: [opened, { ...closed, at: at("20:59") }] })).toBe("early");
+});
+
+it("distinguishes a cancellation from a normal day off", () => {
+  expect(state("10:00", { status: "CLOSED" })).toBe("off");
+  expect(state("10:00", { status: "CLOSED", regular: { seriesId: "a", status: "OPEN", opens: null, closes: null, note: "" } })).toBe("cancelled");
+});
+
+it("uses reminders only for untimed sessions and never infers an early close from one", () => {
+  const day = { opens: null, closes: null, remindOpen: "11:00", remindClose: "22:00" };
+  expect(state("10:00", day)).toBe("scheduled");
+  expect(state("11:00", day)).toBe("lateOpen");
+  expect(state("22:00", { ...day, reports: [opened] })).toBe("lateClose");
+  expect(state("22:00", { ...day, reports: [opened, closed] })).toBe("closed");
+});
+
+it("allows a member to report once and rejects stale or out-of-order actions", async () => {
+  expect(await submit({ kind: "close", checked: true })).toBe("changed");
+  expect(await submit({ kind: "open" })).toBe("saved");
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened] });
+  expect(await submit({ kind: "open" })).toBe("changed");
+  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  expect(await reportLab({ ...snapshot, revision: 0, action: { kind: "close", checked: true } })).toBe("changed");
+  vi.setSystemTime(new Date("2027-01-05T00:00:00+08:00"));
+  expect(await submit({ kind: "close", checked: true })).toBe("changed");
+  expect(db.labSession.update).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the original when the reporter or admin retracts a mistake", async () => {
+  const undo = { kind: "undo", reason: "Wrong button" } as const;
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened] });
+  expect(await submit({ ...undo, reason: " " })).toBe("invalid");
+  expect(await submit(undo)).toBe("saved");
+  const reports = db.labSession.update.mock.calls[0][0].data.reports.set;
+  expect(reports).toEqual([opened, { ...undo, actorId: "member", at: expect.any(Date) }]);
+  expect(state("10:00", { reports })).toBe("lateOpen");
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened, { ...closed, actorId: "other" }] });
+  expect(await submit(undo)).toBe("forbidden");
+  db.role = "admin";
+  expect(await submit(undo)).toBe("saved");
+});
+
+it("limits reminders to admins and handles a concurrent write", async () => {
+  db.labSession.findUnique.mockResolvedValue({ ...row, opens: null, closes: null });
+  const reminders = { kind: "reminders", start: "08:00", end: "20:00" } as const;
+  expect(await submit(reminders)).toBe("forbidden");
+  db.role = "admin";
+  expect(await submit({ ...reminders, start: "21:00" })).toBe("invalid");
+  expect(await submit(reminders)).toBe("saved");
+  db.labSession.update.mockRejectedValue(Object.assign(new Error(), { code: "P2034" }));
+  expect(await submit({ kind: "open" })).toBe("changed");
+});
