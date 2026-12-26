@@ -15,8 +15,8 @@ import { labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
-import LabControls from "../_components/LabControls";
 import Schedule from "./Schedule";
+import LabControls from "../_components/LabControls";
 
 export type Params = { start?: string; view?: string; month?: string; session?: string };
 

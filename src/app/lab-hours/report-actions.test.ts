@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { LabSession } from "@/generated/prisma";
 import { labStatus, type ReportInput } from "@/lib/lab-status";
@@ -11,7 +11,7 @@ vi.mock("@/auth", () => ({
   auth: () => ({ user: { id: "member", role: db.role } }), Role: { ADMIN: "admin" },
 }));
 vi.mock("@/lib/prisma", () => ({ default: { $transaction: (fn: (tx: typeof db) => unknown) => fn(db) } }));
-vi.mock("@/lib/data/attendance-dto", () => ({ getToday: () => "2027-01-04" }));
+vi.mock("@/lib/config", () => ({ getTimeZone: () => "Asia/Taipei" }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const date = "2027-01-04";
@@ -26,8 +26,14 @@ const state = (time: string, changes: Partial<LabSession> = {}) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.useFakeTimers();
+  vi.setSystemTime(at("10:00"));
   db.role = "user";
   db.labSession.findUnique.mockResolvedValue(row);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 it("uses the lab time zone for the schedule, actual reports and overdue boundaries", () => {
@@ -60,6 +66,8 @@ it("allows a member to report once and rejects stale or out-of-order actions", a
   expect(await submit({ kind: "open" })).toBe("changed");
   expect(await submit({ kind: "close", checked: true })).toBe("saved");
   expect(await reportLab({ ...snapshot, revision: 0, action: { kind: "close", checked: true } })).toBe("changed");
+  vi.setSystemTime(new Date("2027-01-05T00:00:00+08:00"));
+  expect(await submit({ kind: "close", checked: true })).toBe("changed");
   expect(db.labSession.update).toHaveBeenCalledTimes(2);
 });
 

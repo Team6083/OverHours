@@ -23,7 +23,9 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
   const router = useRouter();
   const [mode, setMode] = useState<"close" | "undo" | "reminders" | null>(null);
   const [pending, run] = useTransition();
+  const [refreshing, startRefresh] = useTransition();
   const busy = useAppOutdated() || pending;
+  const waiting = mode === "close" && refreshing;
   const errorMessage = useApiErrorMessage();
 
   function save(action: ReportInput["action"]) {
@@ -44,7 +46,7 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
       onClick={() => {
         if (next === "open") save({ kind: "open" });
         else {
-          router.refresh();
+          startRefresh(() => router.refresh());
           setMode("close");
         }
       }}>{t(next === "open" ? "reportOpen" : "reportClose")}</Button>}
@@ -64,6 +66,7 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
             <Dialog.Body pb={6}>
               <form onSubmit={event => {
                 event.preventDefault();
+                if (busy || waiting) return;
                 const fields = new FormData(event.currentTarget);
                 if (mode === "close") save({ kind: "close", checked: true });
                 if (mode === "undo") save({ kind: "undo", reason: String(fields.get("reason")) });
@@ -88,7 +91,7 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
                       <Input name={key} type="time" defaultValue={reminders[key] ?? ""} />
                     </Field.Root>)}
                   </>}
-                  <Button type="submit" size="sm" loading={pending} disabled={busy}>
+                  <Button type="submit" size="sm" loading={pending || waiting} disabled={busy || waiting}>
                     {t(mode === "close" ? "confirmClose" : mode === "undo" ? "undo" : "save")}
                   </Button>
                 </Stack>

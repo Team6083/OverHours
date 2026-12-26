@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
+import { calendarDateInZone } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
-import { getToday } from "@/lib/data/attendance-dto";
 import { resolveDay } from "@/lib/lab-hours";
 import { labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
@@ -20,9 +20,10 @@ export async function reportLab(input: ReportInput) {
   try {
     const result = await prisma.$transaction(async tx => {
       const row = await tx.labSession.findUnique({ where: { id } });
-      if (!row || row.date !== date || date !== getToday() || row.updatedAt.getTime() !== revision) return "changed";
       const at = new Date();
-      const { next, opened, closed } = labStatus(row, at, getTimeZone());
+      const zone = getTimeZone();
+      if (!row || row.date !== date || date !== calendarDateInZone(at, zone) || row.updatedAt.getTime() !== revision) return "changed";
+      const { next, opened, closed } = labStatus(row, at, zone);
       if (action.kind === "reminders") {
         if (!admin) return "forbidden";
         const day = resolveDay(row);
