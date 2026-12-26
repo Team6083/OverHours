@@ -91,7 +91,7 @@ async function changeDay(id: string, form: FormData) {
     if (moved && row.reports?.length) return "conflict";
     await tx.labSession.update({
       where: { id },
-      data: { ...result.data, ...(moved && { regular: null, period: null }) },
+      data: { ...result.data, ...(moved && { regular: null, period: null, remindOpen: null, remindClose: null }) },
     });
     // When moving an exception, leave the underlying plan on its original date.
     if (moved && fallback) {

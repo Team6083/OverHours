@@ -54,10 +54,20 @@ it("delays Monday and cancels Wednesday without replacing IDs or touching the ne
   expect(db.createMany).toHaveBeenCalledTimes(1);
 });
 
-it("moves and restores a single session with its original ID", async () => {
+it("keeps reports on their original date when changing a schedule", async () => {
+  const reported = { ...day(first), reports: [{ kind: "open" }] };
+  db.findUnique.mockResolvedValue(reported);
+  db.findMany.mockResolvedValue([reported]);
+  expect(await saveHours(first, form({ ...hours, date: "2027-02-02" }))).toBe("conflict");
+  expect(await saveHours(first, form({ following: "regular", remove: "1" }))).toBe("conflict");
+  expect(db.update).not.toHaveBeenCalled();
+  expect(db.deleteMany).not.toHaveBeenCalled();
+});
+
+it("moves the session with its original ID and clears date-specific reminders", async () => {
   const moved = { ...hours, date: "2027-01-19", opens: "10:00", closes: "22:00" };
   expect(await saveHours(second, form(moved))).toBe(moved.date);
-  expect(db.update).toHaveBeenCalledWith({ where: { id: second }, data: { ...moved, regular: null, period: null } });
+  expect(db.update).toHaveBeenCalledWith({ where: { id: second }, data: { ...moved, regular: null, period: null, remindOpen: null, remindClose: null } });
 });
 
 it("supports a single holiday and rejects invalid or empty schedules", async () => {

@@ -5,11 +5,10 @@ import { Badge, Box, Button, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/
 import { LuCalendarDays } from "react-icons/lu";
 
 import { getTimeZone } from "@/lib/config";
-import { labStatus, labTime } from "@/lib/lab-status";
 import { dutyKeys } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
+import { labStatus, labTime } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
-
 import LabControls from "./LabControls";
 
 async function loadPlan(date: string) {
