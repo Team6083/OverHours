@@ -120,7 +120,7 @@ export default async function Home() {
   const canClockInUsers = allUsers ? allUsers.filter(user => !currentlyInLogs.find(log => log.user.id === user.id)) : [];
 
   // One provider for both layouts, so they share the selected day and a single dialog.
-  const lab = session?.user.id && <TodayLab date={today} />;
+  const lab = session?.user.id && <TodayLab date={today} names={userNameMap} images={userAvatarMap} />;
   const withAttendance = (node: React.ReactNode) => todayBoard
     ? <DayAttendanceProvider initialDay={todayBoard} today={today}>{node}</DayAttendanceProvider>
     : node;
