@@ -25,10 +25,11 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 }
 
 type Props = {
+  reporting?: React.ReactNode;
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ dates, anchor, today, calendar, rows, zone, context, linked, reporting }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -63,6 +64,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
     }} />;
 
   return <PageColumn><Stack gap="6">
+    {reporting}
     <LabWeek {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "empty"} />}
       go={date => router.push(url(date), { scroll: false })}

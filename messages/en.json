@@ -9,8 +9,8 @@
     "open": "Open",
     "closed": "Closed",
     "early": "Closed early",
-    "openedAt": "Opened at {time} · {name}",
-    "closedAt": "Closed at {time} · {name}",
+    "openedAt": "Opened at {time}",
+    "closedAt": "Closed at {time}",
     "reportOpen": "Report opening",
     "reportClose": "Report closing",
     "undoOpen": "Retract opening",
@@ -292,6 +292,7 @@
     "loadFailed": "Failed to load"
   },
   "LabDuties": {
+    "planned": "Scheduled",
     "todayPlan": "Today’s lab plan",
     "weekLink": "Week",
     "weekHelp": "Choose a plan for each day, then save the week. Select a date to manage duties. Past dates are read-only here.",

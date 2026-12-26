@@ -9,8 +9,8 @@
     "open": "已開門",
     "closed": "已關門",
     "early": "提早關門",
-    "openedAt": "{time} 開門 · {name}",
-    "closedAt": "{time} 關門 · {name}",
+    "openedAt": "{time} 開門",
+    "closedAt": "{time} 關門",
     "reportOpen": "回報開門",
     "reportClose": "回報關門",
     "undoOpen": "撤回開門",
@@ -292,6 +292,7 @@
     "loadFailed": "載入失敗"
   },
   "LabDuties": {
+    "planned": "預定開放",
     "todayPlan": "今日實驗室排程",
     "weekLink": "整週排程",
     "weekHelp": "逐日選擇開放狀態後儲存。點日期查看開關門人選，過去的日期無法從週表修改。",
