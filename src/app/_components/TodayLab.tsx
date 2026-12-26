@@ -22,7 +22,7 @@ export default async function TodayLab({ date, names, images }: Props) {
     console.error("Failed to load today's lab schedule", error);
     return null;
   });
-  if (!row) return null;
+  if (!row || (!row.status && !row.period && !row.regular)) return null;
   const day = resolveDay(row);
   const [live, duty] = await Promise.all([getTranslations("LabStatus"), getTranslations("LabDuties")]);
   const zone = getTimeZone();
