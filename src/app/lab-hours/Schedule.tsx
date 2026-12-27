@@ -106,7 +106,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
                 </Flex>
               </MonthGrid>}
               {current && <DutiesPanel key={current.id} day={current} context={context} />}
-              {current?.checklist && <ChecklistResult key={current.id} snapshot={current.checklist} />}
+              {current?.checklist && <ChecklistResult key={`checklist:${current.id}`} snapshot={current.checklist} />}
               {current && admin ? <details key={selected}>
                 <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
                 <Box pt="4">{form}</Box>
