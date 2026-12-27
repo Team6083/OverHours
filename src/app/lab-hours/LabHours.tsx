@@ -7,14 +7,16 @@ import { auth, Role } from "@/auth";
 import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
+import { getChecklist } from "@/lib/data/closing-checklist";
 import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay, sessionId } from "@/lib/lab-hours";
-import { labStatus } from "@/lib/lab-status";
+import { activeReports, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
+import ChecklistSettings from "./ChecklistSettings";
 import Schedule from "./Schedule";
 import LabControls from "../_components/LabControls";
 
@@ -70,9 +72,10 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     };
   }
   const days = rows.map(row => ({
-    ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+    ...resolveDay(row), checklist: activeReports(row.reports)[1]?.checklist, duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
   const row = dates.includes(today) && rows.find(item => item.date === today);
+  const template = admin || row ? await getChecklist() : undefined;
   let reporting;
   if (row) {
     const day = resolveDay(row);
@@ -90,12 +93,16 @@ export default async function LabHours({ searchParams, manage = false }: { searc
       const names = new Map(users.map(user => [user.id, user.name]));
       reporting = <HStack wrap="wrap" justify="space-between">
         <Text fontSize="sm">{duty("todayPlan")} · {t(status)}</Text>
-        <LabControls key={row.updatedAt.getTime()} snapshot={{ id: row.id, date: today, revision: row.updatedAt.getTime() }}
+        <LabControls key={row.updatedAt.getTime() + ":" + template?.version} template={template} snapshot={{ id: row.id, date: today, revision: row.updatedAt.getTime() }}
           next={admin ? null : next} undo={admin ? null : undo} reminders={reminders}
           names={logs.map(log => names.get(log.userId) ?? duty("unknown"))} />
       </HStack>;
     }
   }
-  return <Schedule reporting={reporting} key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  const tools = admin && template ? <HStack wrap="wrap" justify="space-between">
+    <ChecklistSettings key={template.version} template={template} />
+    {reporting}
+  </HStack> : reporting;
+  return <Schedule reporting={tools} key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

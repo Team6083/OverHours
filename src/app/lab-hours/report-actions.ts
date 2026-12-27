@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
 import { calendarDateInZone } from "@/lib/attendance";
+import { closingSnapshot } from "@/lib/closing-checklist";
 import { getTimeZone } from "@/lib/config";
+import { getChecklist } from "@/lib/data/closing-checklist";
 import { resolveDay } from "@/lib/lab-hours";
 import { labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
@@ -34,7 +36,9 @@ export async function reportLab(input: ReportInput) {
           const last = closed ?? opened;
           if (!last || (!admin && last.actorId !== actorId)) return "forbidden";
         } else if (action.kind !== next) return "changed";
-        const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
+        const checklist = action.kind === "close" ? closingSnapshot(await getChecklist(tx), action) : null;
+        if (typeof checklist === "string") return checklist;
+        const report = { checklist, kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
         await tx.labSession.update({ where: { id }, data: { reports: { set: [...row.reports, report] } } });
       }
       return "saved";

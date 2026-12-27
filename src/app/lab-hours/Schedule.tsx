@@ -11,7 +11,9 @@ import { LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "
 
 import MonthGrid from "@/components/common/MonthGrid";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
+import type { ClosingSnapshot } from "@/generated/prisma";
 import type { LabDay } from "@/lib/lab-hours";
+import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
 import LabWeek from "./LabWeek";
@@ -26,7 +28,7 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 
 type Props = {
   reporting?: React.ReactNode;
-  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
+  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
 export default function Schedule({ dates, anchor, today, calendar, rows, zone, context, linked, reporting }: Props) {
@@ -104,6 +106,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
                 </Flex>
               </MonthGrid>}
               {current && <DutiesPanel key={current.id} day={current} context={context} />}
+              {current?.checklist && <ChecklistResult key={current.id} snapshot={current.checklist} />}
               {current && admin ? <details key={selected}>
                 <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
                 <Box pt="4">{form}</Box>

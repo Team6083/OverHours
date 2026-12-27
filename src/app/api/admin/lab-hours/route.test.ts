@@ -238,9 +238,9 @@ describe("GET /api/admin/lab-hours", () => {
 
   it("omits internal audit fields, actor IDs and lower-layer details", async () => {
     const reports: LabReport[] = [
-      { kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:05"), reason: null },
-      { kind: "undo", actorId: ADMIN_ID, at: taipei("2027-01-11", "09:10"), reason: "internal-audit-reason" },
-      { kind: "open", actorId: CLOSER_ID, at: taipei("2027-01-11", "09:15"), reason: null },
+      { checklist: null, kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:05"), reason: null },
+      { checklist: null, kind: "undo", actorId: ADMIN_ID, at: taipei("2027-01-11", "09:10"), reason: "internal-audit-reason" },
+      { checklist: null, kind: "open", actorId: CLOSER_ID, at: taipei("2027-01-11", "09:15"), reason: null },
     ];
     const row = makeSession({
       seriesId: "internal-series-id",
@@ -374,9 +374,9 @@ describe("GET /api/admin/lab-hours", () => {
     const mistakenCloseAt = taipei("2027-01-11", "16:30");
     const row = makeSession({
       reports: [
-        { kind: "open", actorId: ACTOR_ID, at: openAt, reason: null },
-        { kind: "close", actorId: ACTOR_ID, at: mistakenCloseAt, reason: null },
-        { kind: "undo", actorId: ACTOR_ID, at: taipei("2027-01-11", "16:35"), reason: "Clicked by mistake" },
+        { checklist: null, kind: "open", actorId: ACTOR_ID, at: openAt, reason: null },
+        { checklist: null, kind: "close", actorId: ACTOR_ID, at: mistakenCloseAt, reason: null },
+        { checklist: null, kind: "undo", actorId: ACTOR_ID, at: taipei("2027-01-11", "16:35"), reason: "Clicked by mistake" },
       ],
     });
     vi.setSystemTime(taipei("2027-01-11", "17:00"));
@@ -394,9 +394,9 @@ describe("GET /api/admin/lab-hours", () => {
   });
 
   it("matches shared labStatus across before/at opening, open, late closing, early close and normal close", async () => {
-    const opened: LabReport = { kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:12"), reason: null };
-    const earlyClosed: LabReport = { kind: "close", actorId: CLOSER_ID, at: taipei("2027-01-11", "20:59"), reason: null };
-    const onTimeClosed: LabReport = { kind: "close", actorId: CLOSER_ID, at: taipei("2027-01-11", "21:00"), reason: null };
+    const opened: LabReport = { checklist: null, kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:12"), reason: null };
+    const earlyClosed: LabReport = { checklist: null, kind: "close", actorId: CLOSER_ID, at: taipei("2027-01-11", "20:59"), reason: null };
+    const onTimeClosed: LabReport = { checklist: null, kind: "close", actorId: CLOSER_ID, at: taipei("2027-01-11", "21:00"), reason: null };
 
     const cases: { time: string; reports: LabReport[]; expected: string }[] = [
       { time: "08:59", reports: [], expected: "scheduled" },

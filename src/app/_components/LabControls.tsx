@@ -7,10 +7,13 @@ import { useState, useTransition } from "react";
 import { Button, CloseButton, Dialog, Field, HStack, Input, Portal, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
+import type { ChecklistTemplate, CheckState } from "@/lib/closing-checklist";
 import type { ReportInput } from "@/lib/lab-status";
+import { ClosingChecklist } from "../lab-hours/ClosingChecklist";
 import { reportLab } from "../lab-hours/report-actions";
 
 type Props = {
+  template?: ChecklistTemplate;
   snapshot: Omit<ReportInput, "action">;
   next: "open" | "close" | null;
   names: string[];
@@ -18,14 +21,19 @@ type Props = {
   reminders: { start: string | null; end: string | null } | null;
 };
 
-export default function LabControls({ snapshot, next, names, undo, reminders }: Props) {
+export default function LabControls({ template, snapshot, next, names, undo, reminders }: Props) {
   const t = useTranslations("LabStatus");
+  const list = useTranslations("ClosingChecklist");
+  const [answers, setAnswers] = useState<CheckState[]>([]);
+  const [warned, setWarned] = useState(false);
+  const unchecked = answers.filter(value => value === "unchecked").length;
   const router = useRouter();
   const [mode, setMode] = useState<"close" | "undo" | "reminders" | null>(null);
   const [pending, run] = useTransition();
   const [refreshing, startRefresh] = useTransition();
   const busy = useAppOutdated() || pending;
   const waiting = mode === "close" && refreshing;
+  const blocked = mode === "close" && (!template || (template.block && unchecked > 0));
   const errorMessage = useApiErrorMessage();
 
   function save(action: ReportInput["action"]) {
@@ -46,6 +54,9 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
       onClick={() => {
         if (next === "open") save({ kind: "open" });
         else {
+          if (!template) return;
+          setAnswers(template.labels.map(() => "unchecked"));
+          setWarned(false);
           startRefresh(() => router.refresh());
           setMode("close");
         }
@@ -66,9 +77,15 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
             <Dialog.Body pb={6}>
               <form onSubmit={event => {
                 event.preventDefault();
-                if (busy || waiting) return;
+                if (busy || waiting || blocked) return;
                 const fields = new FormData(event.currentTarget);
-                if (mode === "close") save({ kind: "close", checked: true });
+                if (mode === "close" && template) {
+                  if (unchecked && !warned) {
+                    setWarned(true);
+                    return;
+                  }
+                  save({ kind: "close", checked: true, version: template.version, states: answers, confirmed: warned });
+                }
                 if (mode === "undo") save({ kind: "undo", reason: String(fields.get("reason")) });
                 if (mode === "reminders") save({ kind: "reminders",
                   start: String(fields.get("start")) || null, end: String(fields.get("end")) || null });
@@ -78,6 +95,11 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
                     <Text>{t("check")}</Text>
                     <Text fontSize="sm" color="fg.muted">{t("inside", { count: names.length })}</Text>
                     {!!names.length && <Text overflowWrap="anywhere">{names.join(", ")}</Text>}
+                    {template && <ClosingChecklist labels={template.labels} answers={answers} disabled={pending}
+                      onChange={values => { setAnswers(values); setWarned(false); }} />}
+                    {!!unchecked && <Text role="status" color="orange.fg" fontSize="sm">
+                      {list(blocked ? "blocked" : warned ? "warning" : "remaining", { count: unchecked })}
+                    </Text>}
                   </>}
                   {mode === "undo" && <Field.Root required>
                     <Field.Label>{t("reason")}</Field.Label>
@@ -91,8 +113,8 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
                       <Input name={key} type="time" defaultValue={reminders[key] ?? ""} />
                     </Field.Root>)}
                   </>}
-                  <Button type="submit" size="sm" loading={pending || waiting} disabled={busy || waiting}>
-                    {t(mode === "close" ? "confirmClose" : mode === "undo" ? "undo" : "save")}
+                  <Button type="submit" size="sm" loading={pending || waiting} disabled={busy || waiting || blocked}>
+                    {mode === "close" && warned ? list("anyway") : t(mode === "close" ? "confirmClose" : mode === "undo" ? "undo" : "save")}
                   </Button>
                 </Stack>
               </form>

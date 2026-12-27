@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { LabReport, LabSession } from "@/generated/prisma";
 import { calendarDateInZone } from "./attendance";
+import { closeSchema } from "./closing-checklist";
 import { resolveDay } from "./lab-hours";
 import { toWallTime } from "./zoned-time";
 
@@ -12,7 +13,7 @@ export const reportSchema = z.object({
   revision: z.number().int().nonnegative(),
   action: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open") }),
-    z.object({ kind: z.literal("close"), checked: z.literal(true) }),
+    closeSchema,
     z.object({ kind: z.literal("undo"), reason: z.string().trim().min(1).max(200) }),
     z.object({ kind: z.literal("reminders"), start: reminder, end: reminder }),
   ]),
