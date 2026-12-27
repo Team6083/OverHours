@@ -33,6 +33,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   const [timed, setTimed] = useState(!!row?.opens);
   const [range, setRange] = useState([minutes(row?.opens ?? "09:00"), minutes(row?.closes ?? "21:00")]);
   const [following, setFollowing] = useState(false);
+  const [revision] = useState(row?.revision);
   const sliderLabels = { "aria-label": [t("opens"), t("closes")] };
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
 
@@ -53,6 +54,8 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
       data.set("start", start);
       data.set("end", start);
       for (let i = 0; i < 7; i++) data.append("weekdays", String(i));
+    } else if (row && revision !== undefined) {
+      data.set("revision", String(revision));
     }
     setError("");
     transition(async () => {

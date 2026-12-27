@@ -21,8 +21,9 @@ type StoredDay = {
   id: string; date: string; status: Plan["status"] | null;
   opens: string | null; closes: string | null; note: string;
   regular: Details | null; period: Details | null;
+  updatedAt?: Date;
 };
-export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null };
+export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null; revision?: number };
 
 // Resolve on the server so lower-priority notes stay out of the member view.
 export function resolveDay(row: StoredDay): LabDay {
@@ -35,6 +36,7 @@ export function resolveDay(row: StoredDay): LabDay {
     status: source.status, note: source.note,
     opens: source.status === "OPEN" ? source.opens : null,
     closes: source.status === "OPEN" ? source.closes : null,
+    revision: row.updatedAt?.getTime(),
   };
 }
 
