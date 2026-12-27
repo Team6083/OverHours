@@ -95,7 +95,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
                     <Text>{t("check")}</Text>
                     <Text fontSize="sm" color="fg.muted">{t("inside", { count: names.length })}</Text>
                     {!!names.length && <Text overflowWrap="anywhere">{names.join(", ")}</Text>}
-                    {template && <ClosingChecklist labels={template.labels} answers={answers} disabled={pending}
+                    {template && <ClosingChecklist labels={template.labels} answers={answers} disabled={busy || waiting}
                       onChange={values => { setAnswers(values); setWarned(false); }} />}
                     {!!unchecked && <Text role="status" color="orange.fg" fontSize="sm">
                       {list(blocked ? "blocked" : warned ? "warning" : "remaining", { count: unchecked })}

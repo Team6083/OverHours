@@ -10,8 +10,8 @@ import { PageColumn } from "@team6083/ui";
 import { LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
-import { type Duties, type DutyContext } from "@/lib/lab-duties";
 import type { ClosingSnapshot } from "@/generated/prisma";
+import { type Duties, type DutyContext } from "@/lib/lab-duties";
 import type { LabDay } from "@/lib/lab-hours";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
