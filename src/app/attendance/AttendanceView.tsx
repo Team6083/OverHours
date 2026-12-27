@@ -175,10 +175,10 @@ export default function AttendanceView(props: {
     else router.push(href, { scroll: false });
   };
   const pickDay = (date: string) => goToDay(date, true);
-  const dirty = board.some(({ date }) => entries[date] !== mine[date] ||
-    times[date]?.arrival !== props.times[date]?.arrival || times[date]?.departure !== props.times[date]?.departure);
   const editableDates = board.map(day => day.date).filter(date => date >= today);
-  const statusOf = (date: string): DayStatus => entries[date] ?? "NOT_FILLED";
+  const dirty = editableDates.some(date => entries[date] !== mine[date] ||
+    times[date]?.arrival !== props.times[date]?.arrival || times[date]?.departure !== props.times[date]?.departure);
+  const statusOf = (date: string): DayStatus => (date < today ? mine : entries)[date] ?? "NOT_FILLED";
   const sameStatus = editableDates.every(date => statusOf(date) === statusOf(editableDates[0]));
   const allStatus = editableDates.length > 0 && sameStatus ? statusOf(editableDates[0]) : undefined;
 
