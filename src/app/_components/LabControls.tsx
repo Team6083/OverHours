@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
-import { Button, CloseButton, Dialog, Field, HStack, Input, Portal, Stack, Text } from "@chakra-ui/react";
+import { Alert, Button, CloseButton, Dialog, Field, HStack, Input, Portal, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
 import type { ReportInput } from "@/lib/lab-status";
@@ -26,6 +26,9 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
   const [refreshing, startRefresh] = useTransition();
   const busy = useAppOutdated() || pending;
   const waiting = mode === "close" && refreshing;
+  const unavailable = (mode === "close" && next !== "close")
+    || (mode === "undo" && !undo)
+    || (mode === "reminders" && !reminders);
   const errorMessage = useApiErrorMessage();
 
   function save(action: ReportInput["action"]) {
@@ -40,7 +43,7 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
     });
   }
 
-  if (!next && !undo && !reminders) return null;
+  if (!next && !undo && !reminders && !mode) return null;
   return <HStack gap={1} wrap="wrap">
     {next && <Button size="xs" disabled={busy} loading={pending && !mode}
       onClick={() => {
@@ -64,7 +67,10 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
           <Dialog.Content>
             <Dialog.Header pe={12}><Dialog.Title>{mode && t(mode === "close" ? "reportClose" : mode)}</Dialog.Title></Dialog.Header>
             <Dialog.Body pb={6}>
-              <form onSubmit={event => {
+              {unavailable ? <Stack gap={4}>
+                <Alert.Root status="warning"><Alert.Indicator /><Alert.Title>{t("changed")}</Alert.Title></Alert.Root>
+                <Button size="sm" variant="outline" onClick={() => setMode(null)}>{t("close")}</Button>
+              </Stack> : <form onSubmit={event => {
                 event.preventDefault();
                 if (busy || waiting) return;
                 const fields = new FormData(event.currentTarget);
@@ -95,7 +101,7 @@ export default function LabControls({ snapshot, next, names, undo, reminders }: 
                     {t(mode === "close" ? "confirmClose" : mode === "undo" ? "undo" : "save")}
                   </Button>
                 </Stack>
-              </form>
+              </form>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
           </Dialog.Content>

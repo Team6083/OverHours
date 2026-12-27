@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import type { LabReport, LabSession } from "@/generated/prisma";
-import { calendarDateInZone } from "./attendance";
+import { addDays, calendarDateInZone } from "./attendance";
 import { resolveDay } from "./lab-hours";
 import { toWallTime } from "./zoned-time";
 
@@ -34,20 +34,42 @@ export function activeReports(reports: LabReport[]) {
   return active;
 }
 
+export function canUndoReport(
+  rowDate: string,
+  opened: LabReport | undefined,
+  closed: LabReport | undefined,
+  now: Date,
+  zone: string,
+) {
+  const last = closed ?? opened;
+  if (!last) return false;
+  const today = calendarDateInZone(now, zone);
+  if (rowDate === today) return true;
+  const yesterday = addDays(today, -1);
+  return rowDate === yesterday && (!closed || calendarDateInZone(closed.at, zone) === today);
+}
+
 export function labStatus(row: LabSession, now: Date, zone: string) {
   const day = resolveDay(row);
   const [opened, closed] = activeReports(row.reports);
   const today = calendarDateInZone(now, zone);
-  const time = row.date === today ? labTime(now, zone) : row.date < today ? "24:00" : "";
+  const yesterday = addDays(today, -1);
+  const past = row.date < today;
+  const time = row.date === today ? labTime(now, zone) : "";
   const start = day.opens ?? row.remindOpen;
   const end = day.closes ?? row.remindClose;
   const cancelled = day.status === "CLOSED" && day.layer === "single" &&
     (row.period ?? row.regular)?.status === "OPEN";
+  const closedDate = closed ? calendarDateInZone(closed.at, zone) : null;
   const status = closed
-    ? day.closes && labTime(closed.at, zone) < day.closes ? "early" : "closed"
-    : opened ? end && time >= end ? "lateClose" : "open"
+    ? day.closes && closedDate === row.date && labTime(closed.at, zone) < day.closes ? "early" : "closed"
+    : opened
+      ? past ? "unclosed" : end && time >= end ? "lateClose" : "open"
       : cancelled ? "cancelled" : day.status === "CLOSED" ? "off"
-        : day.status === "PENDING" ? "pending" : start && time >= start ? "lateOpen" : "scheduled";
-  const next = closed ? null : opened ? "close" : day.status === "OPEN" ? "open" : null;
+        : day.status === "PENDING" ? "pending"
+          : past ? "unopened" : start && time >= start ? "lateOpen" : "scheduled";
+  const next = closed ? null
+    : opened ? (!past || row.date === yesterday ? "close" : null)
+      : row.date === today && (day.status === "OPEN" || day.status === "PENDING") ? "open" : null;
   return { status, next, opened, closed } as const;
 }
