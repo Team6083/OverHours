@@ -90,11 +90,11 @@ export default function DutiesPanel({ day, context, compact }: Props) {
       const canClaim = open && !duty.userId && duty.eligible;
       return <Stack key={key} borderWidth={compact ? 0 : "1px"} rounded="md" p={compact ? 0 : 3}>
         <Flex align="center" gap="2" minH="8">
-          <Text w="3.6rem" flexShrink={0} fontWeight="medium">{t(key)}</Text>
+          <Text flexShrink={0} fontWeight="medium">{t(key)}</Text>
           <Text flex="1" minW="0" truncate title={duty.name ?? undefined}>{duty.name ?? t(duty.userId ? "unknown" : open ? "vacant" : "unassigned")}</Text>
-          {!context.admin && !past && (mine || canClaim) && <Button size="xs" w="5.25rem" variant="outline" loading={saving === key} disabled={busy}
+          {!context.admin && !past && (mine || canClaim) && <Button size="xs" variant="outline" loading={saving === key} disabled={busy}
             onClick={() => submit(key, { type: mine ? "release" : "claim" })}>{t(mine ? "release" : "claim")}</Button>}
-          {context.admin && !edit && <Button variant="outline" size="xs" w="5.25rem" disabled={busy}
+          {context.admin && !edit && <Button variant="outline" size="xs" disabled={busy}
             onClick={() => setEdit(key)}><LuSettings2 />{t("manage")}</Button>}
         </Flex>
         {edit === key ? <Settings current={duty} context={context} open={open} busy={busy} saving={saving === key}

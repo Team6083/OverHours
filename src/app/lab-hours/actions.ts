@@ -70,9 +70,13 @@ async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form:
 
 async function changeDay(id: string, form: FormData) {
   if (!sessionId.safeParse(id).success) return "invalid";
+  const rawRevision = form.get("revision");
+  if (typeof rawRevision !== "string" || !/^\d+$/.test(rawRevision)) return "invalid";
+  const expectedRevision = Number(rawRevision);
+  if (!Number.isSafeInteger(expectedRevision)) return "invalid";
   return prisma.$transaction(async tx => {
     const row = await tx.labSession.findUnique({ where: { id } });
-    if (!row) return "conflict";
+    if (!row || row.updatedAt.getTime() !== expectedRevision) return "conflict";
     if (form.has("following")) return changeSeries(tx, row, form);
     const { layer, fallback } = resolveDay(row);
     if (form.has("restore")) {
