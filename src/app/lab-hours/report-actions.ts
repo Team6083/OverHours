@@ -6,7 +6,7 @@ import { auth, Role } from "@/auth";
 import { calendarDateInZone } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { resolveDay } from "@/lib/lab-hours";
-import { labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
+import { canUndoReport, labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 
 export async function reportLab(input: ReportInput) {
@@ -22,9 +22,11 @@ export async function reportLab(input: ReportInput) {
       const row = await tx.labSession.findUnique({ where: { id } });
       const at = new Date();
       const zone = getTimeZone();
-      if (!row || row.date !== date || date !== calendarDateInZone(at, zone) || row.updatedAt.getTime() !== revision) return "changed";
+      const today = calendarDateInZone(at, zone);
+      if (!row || row.date !== date || row.updatedAt.getTime() !== revision) return "changed";
       const { next, opened, closed } = labStatus(row, at, zone);
       if (action.kind === "reminders") {
+        if (date !== today) return "changed";
         if (!admin) return "forbidden";
         const day = resolveDay(row);
         if (day.status !== "OPEN" || day.opens || (action.start && action.end && action.start >= action.end)) return "invalid";
@@ -32,7 +34,8 @@ export async function reportLab(input: ReportInput) {
       } else {
         if (action.kind === "undo") {
           const last = closed ?? opened;
-          if (!last || (!admin && last.actorId !== actorId)) return "forbidden";
+          if (!last || !canUndoReport(row.date, opened, closed, at, zone)) return "changed";
+          if (!admin && last.actorId !== actorId) return "forbidden";
         } else if (action.kind !== next) return "changed";
         const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
         await tx.labSession.update({ where: { id }, data: { reports: { set: [...row.reports, report] } } });

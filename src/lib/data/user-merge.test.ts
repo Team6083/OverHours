@@ -64,7 +64,7 @@ describe("mergeUsers teams", () => {
     expect(prismaMock.card.updateMany).toHaveBeenCalledWith({ where: { userId: { in: [MERGED] } }, data: { userId: KEPT } });
   });
 
-  it("moves the merged user's lab duties to the kept user", async () => {
+  it("moves the merged user's lab duties and report authorship to the kept user", async () => {
     await mergeUsers(KEPT, [KEPT, MERGED], []);
     for (const key of ["opener", "closer"]) {
       expect(prismaMock.labSession.updateMany).toHaveBeenCalledWith({
@@ -72,6 +72,10 @@ describe("mergeUsers teams", () => {
         data: { [key]: { upsert: { set: null, update: { userId: KEPT } } } },
       });
     }
+    expect(prismaMock.labSession.updateMany).toHaveBeenCalledWith({
+      where: { reports: { some: { actorId: { in: [MERGED] } } } },
+      data: { reports: { updateMany: { where: { actorId: { in: [MERGED] } }, data: { actorId: KEPT } } } },
+    });
   });
 
   it("keeps a team the users joined after the page loaded", async () => {

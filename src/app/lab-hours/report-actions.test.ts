@@ -66,9 +66,47 @@ it("allows a member to report once and rejects stale or out-of-order actions", a
   expect(await submit({ kind: "open" })).toBe("changed");
   expect(await submit({ kind: "close", checked: true })).toBe("saved");
   expect(await reportLab({ ...snapshot, revision: 0, action: { kind: "close", checked: true } })).toBe("changed");
-  vi.setSystemTime(new Date("2027-01-05T00:00:00+08:00"));
+  vi.setSystemTime(new Date("2027-01-06T00:00:00+08:00"));
   expect(await submit({ kind: "close", checked: true })).toBe("changed");
   expect(db.labSession.update).toHaveBeenCalledTimes(2);
+});
+
+it("allows closing yesterday's open session after midnight without marking it early", async () => {
+  const afterMidnight = new Date("2027-01-05T00:30:00+08:00");
+  vi.setSystemTime(afterMidnight);
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened] });
+  expect(labStatus({ ...row, reports: [opened] }, afterMidnight, "Asia/Taipei")).toMatchObject({
+    status: "unclosed", next: "close",
+  });
+  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  const closedNextDay = { ...closed, at: afterMidnight };
+  expect(labStatus({ ...row, reports: [opened, closedNextDay] }, afterMidnight, "Asia/Taipei").status).toBe("closed");
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened, closedNextDay] });
+  expect(await submit({ kind: "undo", reason: "Mistake" })).toBe("saved");
+  // Retracting a close that happened on the session's own day is not allowed the next day.
+  db.labSession.findUnique.mockResolvedValue({ ...row, reports: [opened, closed] });
+  expect(await submit({ kind: "undo", reason: "Too late" })).toBe("changed");
+  // Cannot open yesterday's session or set reminders on it.
+  db.labSession.findUnique.mockResolvedValue(row);
+  expect(await submit({ kind: "open" })).toBe("changed");
+  db.role = "admin";
+  expect(await submit({ kind: "reminders", start: "08:00", end: "20:00" })).toBe("changed");
+});
+
+it("returns terminal statuses for past sessions", () => {
+  const daysLater = new Date("2027-01-07T10:00:00+08:00");
+  expect(labStatus(row, daysLater, "Asia/Taipei")).toMatchObject({ status: "unopened", next: null });
+  expect(labStatus({ ...row, reports: [opened] }, daysLater, "Asia/Taipei")).toMatchObject({ status: "unclosed", next: null });
+  expect(labStatus({ ...row, status: "PENDING" }, daysLater, "Asia/Taipei")).toMatchObject({ status: "pending", next: null });
+  expect(labStatus({ ...row, status: "CLOSED" }, daysLater, "Asia/Taipei")).toMatchObject({ status: "off", next: null });
+});
+
+it("allows reporting an opening on a pending day", async () => {
+  const pendingRow = { ...row, status: "PENDING", opens: null, closes: null } as unknown as LabSession;
+  expect(labStatus(pendingRow, at("10:00"), "Asia/Taipei")).toMatchObject({ status: "pending", next: "open" });
+  db.labSession.findUnique.mockResolvedValue(pendingRow);
+  expect(await submit({ kind: "open" })).toBe("saved");
+  expect(labStatus({ ...pendingRow, reports: [opened] }, at("11:00"), "Asia/Taipei")).toMatchObject({ status: "open", next: "close" });
 });
 
 it("keeps the original when the reporter or admin retracts a mistake", async () => {

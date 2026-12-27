@@ -51,7 +51,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
   };
   const status = (row?: LabDay) => {
     const value = row?.status ?? "empty";
-    return <Badge colorPalette={colors[value]} size="sm" px="1" minW="3.6rem" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
+    return <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   };
 
   const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
