@@ -271,12 +271,19 @@ describe("planned hours", () => {
     expect((await getMyAvailability(week)).times).toEqual({});
   });
 
+  it("ignores newly past times after midnight while saving the remaining days", async () => {
+    db.entries = [entry("a", "2027-01-12")];
+    expect(await saveMyWeek(week, answers, { ...times, "2027-01-12": { arrival: "17:00" } })).toBe(true);
+    expect(db.entries[0]).toEqual(entry("a", "2027-01-12"));
+    expect((await getMyAvailability(week)).times).toEqual(times);
+  });
+
   it("keeps legacy answers and rejects invalid replacements before deleting anything", async () => {
     db.entries = [entry("a", date)];
     expect((await getMyAvailability(week)).times).toEqual({});
     expect(await saveMyWeek(week, answers, { [date]: { arrival: "29:00" } })).toBe(false);
     expect(await saveMyWeek(week, { [date]: "UNAVAILABLE" }, times)).toBe(false);
-    expect(await saveMyWeek(week, answers, { "2027-01-12": { departure: "10:00" } })).toBe(false);
+    expect(await saveMyWeek(week, answers, { "2027-01-18": { departure: "10:00" } })).toBe(false);
     expect(db.entries).toEqual([entry("a", date)]);
   });
 });

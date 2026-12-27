@@ -185,6 +185,8 @@ export async function saveMyWeek(weekStart: string, entries: Record<string, Atte
   if (dates.length === 0) return false;
 
   for (const [date, range] of Object.entries(times)) {
+    // An open tab may still send yesterday's times just after midnight.
+    if (date < today) continue;
     if (!dates.includes(date) || !entries[date] || entries[date] === "UNAVAILABLE" || !availabilityTime.safeParse(range).success) return false;
   }
   const rows = dates.flatMap(date => {

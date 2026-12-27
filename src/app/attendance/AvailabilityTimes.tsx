@@ -26,8 +26,8 @@ export function TimeEditor({ label, value, onChange }: {
 }) {
   const t = useTranslations("Attendance.times");
   const [draft, setDraft] = useState<AvailabilityTime | null>(null);
-  const valid = availabilityTime.safeParse(draft).success;
-  return <Dialog.Root open={draft !== null} size="xs" placement="center"
+  const valid = !draft || availabilityTime.safeParse(draft).success;
+  return <Dialog.Root lazyMount unmountOnExit open={draft !== null} size="xs" placement="center"
     onOpenChange={({ open }) => setDraft(open ? value ?? {} : null)}>
     <Dialog.Trigger asChild>
       <Button size="2xs" variant="ghost" px={1} gap={1} color={value ? "brand.fg" : "fg.muted"}
