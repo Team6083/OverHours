@@ -3,21 +3,24 @@ import { revalidatePath } from "next/cache";
 import * as z from "zod";
 
 import { ATTENDANCE_STATUSES, AttendanceStatus, isCalendarDate, isMonth, weekStartOf } from "@/lib/attendance";
+import { availabilityTime, type WeekTimes } from "@/lib/availability-times";
 import {
   BoardDay, getDayBoard, getMonthCounts, getMyWeek, getUserAttendedDates, getUserMonth, MonthCounts, saveMyPattern, saveMyWeek,
 } from "@/lib/data/attendance-dto";
 
+
 const calendarDate = z.string().refine(isCalendarDate);
 const schema = z.object({
   weekStart: calendarDate.refine(date => weekStartOf(date) === date),
+  times: z.record(calendarDate, availabilityTime),
   entries: z.record(calendarDate, z.enum(ATTENDANCE_STATUSES)),
 });
 
-export async function saveWeek(weekStart: string, entries: Record<string, AttendanceStatus>): Promise<{ ok: boolean }> {
-  const parsed = schema.safeParse({ weekStart, entries });
+export async function saveWeek(weekStart: string, entries: Record<string, AttendanceStatus>, times: WeekTimes = {}): Promise<{ ok: boolean }> {
+  const parsed = schema.safeParse({ weekStart, entries, times });
   if (!parsed.success) return { ok: false };
 
-  const ok = await saveMyWeek(parsed.data.weekStart, parsed.data.entries);
+  const ok = await saveMyWeek(parsed.data.weekStart, parsed.data.entries, parsed.data.times);
 
   revalidatePath("/attendance");
   return { ok };

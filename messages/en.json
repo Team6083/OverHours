@@ -396,6 +396,23 @@
     "restore": "Restore {layer}"
   },
   "Attendance": {
+    "times": {
+      "edit": "Planned hours",
+      "arrival": "Arrival",
+      "departure": "Departure",
+      "apply": "Apply",
+      "clear": "Clear",
+      "unknown": "Time unknown",
+      "hint": "Either time is optional. Save the week after applying.",
+      "invalid": "Departure must be later on the same day.",
+      "coverage": "Coverage by team",
+      "none": "No team",
+      "period": "Time",
+      "yes": "Will come",
+      "maybe": "If needed",
+      "start": "Arrives {time}",
+      "end": "Leaves {time}"
+    },
     "reliability": {
       "title": "My answer reliability (last {days} days)",
       "description": "Of the days you answered, the share where what you did matched what you said. Days you didn't answer aren't counted.",

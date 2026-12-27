@@ -1,5 +1,5 @@
 import { isCalendarDate, weekStartOf } from "@/lib/attendance";
-import { getMembers, getMyPattern, getMyReliability, getMyWeek, getToday, getWeekBoard } from "@/lib/data/attendance-dto";
+import { getMembers, getMyAvailability, getMyPattern, getMyReliability, getToday, getWeekBoard } from "@/lib/data/attendance-dto";
 import AttendanceView from "./AttendanceView";
 import MyReliability from "./MyReliability";
 
@@ -15,7 +15,7 @@ export default async function AttendancePage(props: { searchParams: Promise<{ we
   const [board, members, mine, pattern, reliability] = await Promise.all([
     getWeekBoard(weekStart),
     getMembers(),
-    getMyWeek(weekStart),
+    getMyAvailability(weekStart),
     getMyPattern().catch((error) => {
       console.error("Failed to load the usual week", error);
       return {};
@@ -27,7 +27,7 @@ export default async function AttendancePage(props: { searchParams: Promise<{ we
   ]);
 
   return (<>
-    <AttendanceView key={weekStart} weekStart={weekStart} today={today} board={board} members={members} mine={mine} pattern={pattern} day={dayValid} openDay={list === "1" && !!dayValid} />
+    <AttendanceView key={weekStart} weekStart={weekStart} today={today} board={board} members={members} mine={mine.answers} times={mine.times} pattern={pattern} day={dayValid} openDay={list === "1" && !!dayValid} />
     <MyReliability row={reliability} days={RELIABILITY_DAYS} />
   </>);
 }

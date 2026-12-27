@@ -396,6 +396,23 @@
     "restore": "恢復為「{layer}」"
   },
   "Attendance": {
+    "times": {
+      "edit": "預計時段",
+      "arrival": "抵達",
+      "departure": "離開",
+      "apply": "套用",
+      "clear": "清除",
+      "unknown": "時間未定",
+      "hint": "可只填其中一項。套用後，請儲存這一週。",
+      "invalid": "離開時間須晚於同一天的抵達時間。",
+      "coverage": "分組出席時段",
+      "none": "未分組",
+      "period": "時段",
+      "yes": "會來",
+      "maybe": "可以",
+      "start": "{time} 抵達",
+      "end": "{time} 離開"
+    },
     "reliability": {
       "title": "我的填答可靠度（近 {days} 天）",
       "description": "你有填的日子裡，實際有沒有來和填的一樣的比例。沒填的日子不算。",

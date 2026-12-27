@@ -15,9 +15,11 @@ import { DayControls, WeekOption, WeekStrip } from "@/components/common/WeekCont
 import {
     addDays, applyPattern, ATTENDANCE_STATUSES, AttendanceStatus, copyFromWeekBefore, DayStatus, shortDate, STATUS_PALETTE, weekdayOf, weekStartOf,
 } from "@/lib/attendance";
+import type { WeekTimes } from "@/lib/availability-times";
 import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
 import { boardGroups, NameGroup, UserListDialog } from "./AttendanceParts";
+import { TeamCoverage, TimeEditor } from "./AvailabilityTimes";
 
 const STATUS_ICONS: Record<AttendanceStatus, IconType> = { WILL_COME: LuCheckCheck, AVAILABLE: LuCheck, UNAVAILABLE: LuX };
 
@@ -58,6 +60,7 @@ export default function AttendanceView(props: {
   board: BoardDay[];
   /** Everyone, for Find a member. */
   members: BoardUser[];
+  times: WeekTimes;
   mine: Record<string, AttendanceStatus>;
   pattern: Partial<Record<number, AttendanceStatus>>;
   /** The day to show first, when it is in this week (picked on the month overview). */
@@ -70,6 +73,7 @@ export default function AttendanceView(props: {
   const format = useFormatter();
 
   const [selected, setSelected] = useState(() => [props.day, today].find(date => board.some(day => day.date === date)) ?? weekStart);
+  const [times, setTimes] = useState(props.times);
   const [entries, setEntries] = useState(mine);
   const [isPending, startTransition] = useTransition();
   const outdated = useAppOutdated();
@@ -86,12 +90,19 @@ export default function AttendanceView(props: {
     return `${shortDate(date)} ${weekday}`;
   };
 
-  const setStatus = (date: string, status: DayStatus) => setEntries(prev => {
-    const next = { ...prev };
-    if (status === "NOT_FILLED") delete next[date];
-    else next[date] = status;
-    return next;
-  });
+  const setStatus = (date: string, status: DayStatus) => {
+    if (status === "NOT_FILLED" || status === "UNAVAILABLE") setTimes(prev => {
+      const next = { ...prev };
+      delete next[date];
+      return next;
+    });
+    setEntries(prev => {
+      const next = { ...prev };
+      if (status === "NOT_FILLED") delete next[date];
+      else next[date] = status;
+      return next;
+    });
+  };
 
   const handleSave = () => {
     if (saving.current) return;
@@ -99,7 +110,8 @@ export default function AttendanceView(props: {
 
     startTransition(async () => {
       try {
-        const result = await saveWeek(weekStart, entries);
+        const result = await saveWeek(weekStart, entries,
+          Object.fromEntries(Object.entries(times).filter(([date]) => date >= today)));
         if (result.ok) toaster.success({ title: t("week.saved") });
         else toaster.error({ title: t("week.saveFailed") });
       } catch {
@@ -117,7 +129,7 @@ export default function AttendanceView(props: {
       toaster.info({ title: emptyTitle });
       return;
     }
-    setEntries(prev => ({ ...prev, ...answers }));
+    Object.entries(answers).forEach(([date, status]) => setStatus(date, status));
     toaster.success({ title: t("quickFill.applied", { count }) });
   };
 
@@ -163,7 +175,8 @@ export default function AttendanceView(props: {
     else router.push(href, { scroll: false });
   };
   const pickDay = (date: string) => goToDay(date, true);
-  const dirty = board.some(({ date }) => entries[date] !== mine[date]);
+  const dirty = board.some(({ date }) => entries[date] !== mine[date] ||
+    times[date]?.arrival !== props.times[date]?.arrival || times[date]?.departure !== props.times[date]?.departure);
   const editableDates = board.map(day => day.date).filter(date => date >= today);
   const statusOf = (date: string): DayStatus => entries[date] ?? "NOT_FILLED";
   const sameStatus = editableDates.every(date => statusOf(date) === statusOf(editableDates[0]));
@@ -229,6 +242,7 @@ export default function AttendanceView(props: {
                     onOpen={() => setDetails("day")}
                   />
                 ))}
+                <TeamCoverage day={selectedDay} />
               </Stack>
             </Card.Body>
           </Card.Root>
@@ -331,6 +345,13 @@ export default function AttendanceView(props: {
                         </Button>
                         {date === today && <Badge colorPalette="brand">{t("today")}</Badge>}
                       </HStack>
+                      {!isPast && (entries[date] === "WILL_COME" || entries[date] === "AVAILABLE") &&
+                        <TimeEditor label={dayLabel(date)} value={times[date]} onChange={value => setTimes(prev => {
+                          const next = { ...prev };
+                          if (value.arrival || value.departure) next[date] = value;
+                          else delete next[date];
+                          return next;
+                        })} />}
                     </Table.Cell>
                     <Table.Cell textAlign="end" py={{ base: 1, md: 2 }}>
                       <StatusButtons
