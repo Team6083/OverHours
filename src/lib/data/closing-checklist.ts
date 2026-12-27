@@ -11,5 +11,5 @@ export async function getChecklist(db: Pick<typeof prisma, "labChecklist"> = pri
   const row = await db.labChecklist.findUnique({ where: { id: checklistId } });
   if (row) return { labels: row.labels, block: row.block, version: row.version };
   const t = await getTranslations("ClosingChecklist");
-  return { labels: ["power", "compressor", "ac", "doors", "windows"].map(key => t(key)), block: false, version: 0 };
+  return { labels: ["windows", "doors", "lights", "batteryChargerSwitch", "fans"].map(key => t(key)), block: false, version: 0 };
 }
