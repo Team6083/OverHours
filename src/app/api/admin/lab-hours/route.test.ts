@@ -32,6 +32,7 @@ function makeSession(overrides: Partial<LabSession> = {}): LabSession {
     date: "2027-01-11",
     regular: null,
     period: null,
+    roster: null,
     opener: null,
     closer: null,
     status: "OPEN",

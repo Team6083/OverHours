@@ -12,7 +12,7 @@ import { LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "
 import MonthGrid from "@/components/common/MonthGrid";
 import type { ClosingSnapshot } from "@/generated/prisma";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
-import type { LabDay } from "@/lib/lab-hours";
+import type { ShiftDay } from "@/lib/lab-shifts";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
@@ -28,7 +28,7 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 
 type Props = {
   reporting?: React.ReactNode;
-  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
+  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (ShiftDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
 export default function Schedule({ dates, anchor, today, calendar, rows, zone, context, linked, reporting }: Props) {
@@ -51,7 +51,7 @@ export default function Schedule({ dates, anchor, today, calendar, rows, zone, c
     select(null);
     if (calendar || linked) router.replace(url(anchor), { scroll: false });
   };
-  const status = (row?: LabDay) => {
+  const status = (row?: ShiftDay) => {
     const value = row?.status ?? "empty";
     return <Badge colorPalette={colors[value]} size="sm" px="1" minW="3.6rem" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   };

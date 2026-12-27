@@ -12,6 +12,7 @@ import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay, sessionId } from "@/lib/lab-hours";
+import { rosterView } from "@/lib/lab-shifts";
 import { activeReports, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
@@ -49,7 +50,10 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     where: { date: { in: requested } },
   });
 
-  const ids = rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? []));
+  const ids = rows.flatMap(row => [
+    ...dutyKeys.flatMap(key => row[key]?.userId ?? []),
+    ...row.roster?.duties.flatMap(d => d.shifts.flatMap(s => s.userId ?? [])) ?? [],
+  ]);
   const [members, groups, user, locale] = await Promise.all([
     prisma.user.findMany({
       where: admin ? {} : { id: { in: ids } },
@@ -71,9 +75,17 @@ export default async function LabHours({ searchParams, manage = false }: { searc
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.map(row => ({
-    ...resolveDay(row), checklist: activeReports(row.reports)[1]?.checklist, duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
-  }));
+  const names = new Map(members.map(m => [m.id, m.name]));
+  const days = rows.map(row => {
+    const day = resolveDay(row);
+    return {
+      ...day, checklist: activeReports(row.reports)[1]?.checklist,
+      duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+      coverage: rosterView(day, row.roster, names),
+      editor: admin && day.status === "OPEN" && day.date >= today
+        ? { revision: row.updatedAt.getTime(), duties: row.roster?.duties ?? [] } : undefined,
+    };
+  });
   const row = dates.includes(today) && rows.find(item => item.date === today);
   const template = admin || row ? await getChecklist() : undefined;
   let reporting;
