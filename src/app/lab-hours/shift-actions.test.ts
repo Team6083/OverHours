@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { planKey, rosterView, type RosterInput } from "@/lib/lab-shifts";
+import { planKey, type RosterInput, rosterView } from "@/lib/lab-shifts";
 import { saveRoster } from "./shift-actions";
 
 const db = vi.hoisted(() => ({
@@ -109,4 +109,13 @@ it("recognizes simultaneous handoffs even when another member stays longer", () 
   const names = new Map(members).set(c, "Taylor").set("d", "Sam");
   const [result] = rosterView(day, { ...roster, duties: [{ ...mentor, shifts }] }, names);
   expect(result.lines.map(l => l.kind)).toEqual(["assigned", "assigned", "handoff", "handoff"]);
+});
+
+it("ends gaps at the new closing time while retaining stale shifts for review", () => {
+  const shifts = [shift("14:00", "15:00", a), shift("17:00", "18:00", b)];
+  const [result] = rosterView({ ...day, closes: "13:00" }, { ...roster, duties: [{ ...mentor, shifts }] }, members);
+  expect(result.review).toBe(true);
+  expect(result.lines.filter(l => l.kind === "gap")).toEqual([
+    { start: "09:00", end: "13:00", member: null, kind: "gap" },
+  ]);
 });

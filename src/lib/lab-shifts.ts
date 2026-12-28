@@ -47,7 +47,8 @@ export function coverageFor(day: Hours, duty: DutyPlan, members: Map<string, str
   let cursor = duty.continuous ? day.opens ?? sorted[0].start : null;
   const assigned: Assignment[] = [];
   for (const s of sorted) {
-    if (cursor && cursor < s.start) lines.push({ start: cursor, end: s.start, member: null, kind: "gap" });
+    const gapEnd = day.closes && day.closes < s.start ? day.closes : s.start;
+    if (cursor && cursor < gapEnd) lines.push({ start: cursor, end: gapEnd, member: null, kind: "gap" });
     if (cursor && cursor < s.end) cursor = s.end;
     const member = s.userId ? members.get(s.userId) : null;
     if (!member) {

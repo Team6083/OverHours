@@ -104,7 +104,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
             ? t("group", { team: duty.teamName ?? t("unknown") }) : t(duty.policy)}</Text>}
       </Stack>;
     })}
-    <Shifts day={day} members={context.members} />
+    <Shifts key={String(!!day.editor)} day={day} members={context.members} />
     {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
     <Button variant="outline" size="xs" onClick={async () => {
       const href = new URL("/lab-hours?session=" + day.id, window.location.origin).href;
