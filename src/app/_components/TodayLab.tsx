@@ -29,7 +29,8 @@ export default async function TodayLab({ date, names, images }: Props) {
   const { status, opened, closed } = labStatus(row, new Date(), zone);
   const label = live(status);
   const color = { open: "green", lateOpen: "orange", lateClose: "orange", early: "orange",
-    pending: "orange", scheduled: "blue", closed: "gray", off: "gray", cancelled: "red" }[status];
+    pending: "orange", scheduled: "blue", closed: "gray", off: "gray", cancelled: "red",
+    unclosed: "orange", unopened: "gray" }[status];
   const reports = { opener: opened, closer: closed };
 
   function person(id: string | null | undefined, showName = false) {
