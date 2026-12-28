@@ -7,7 +7,7 @@ import { useState, useTransition } from "react";
 import { Alert, Box, Button, Checkbox, Flex, Input, SegmentGroup, Slider, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
-import { LabDay, layers, statuses } from "@/lib/lab-hours";
+import { LabDay, layers, planKey, statuses } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 function minutes(value: string) {
@@ -33,7 +33,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
   const [timed, setTimed] = useState(!!row?.opens);
   const [range, setRange] = useState([minutes(row?.opens ?? "09:00"), minutes(row?.closes ?? "21:00")]);
   const [following, setFollowing] = useState(false);
-  const [revision] = useState(row?.revision);
+  const [expected] = useState(row && planKey(row));
   const sliderLabels = { "aria-label": [t("opens"), t("closes")] };
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
 
@@ -54,8 +54,8 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
       data.set("start", start);
       data.set("end", start);
       for (let i = 0; i < 7; i++) data.append("weekdays", String(i));
-    } else if (row && revision !== undefined) {
-      data.set("revision", String(revision));
+    } else if (expected) {
+      data.set("expected", expected);
     }
     setError("");
     transition(async () => {

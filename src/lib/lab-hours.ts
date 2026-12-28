@@ -16,14 +16,13 @@ type Plan = { status: typeof statuses[number]; opens: string | null; closes: str
 export const layers = ["regular", "period"] as const;
 export const layerSchema = z.enum([...layers, "single"]);
 type Layer = z.infer<typeof layerSchema>;
-type Details = Plan & { note: string };
+type Details = Plan & { note: string; seriesId?: string | null };
 type StoredDay = {
   id: string; date: string; status: Plan["status"] | null;
   opens: string | null; closes: string | null; note: string;
-  regular: Details | null; period: Details | null;
-  updatedAt?: Date;
+  regular: Details | null; period: Details | null; seriesId?: string | null;
 };
-export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null; revision?: number };
+export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null };
 
 // Resolve on the server so lower-priority notes stay out of the member view.
 export function resolveDay(row: StoredDay): LabDay {
@@ -33,11 +32,15 @@ export function resolveDay(row: StoredDay): LabDay {
   return {
     id: row.id, date: row.date, layer,
     fallback: layer === "single" && row.period ? "period" : layer !== "regular" && row.regular ? "regular" : null,
-    status: source.status, note: source.note,
+    status: source.status, note: source.note, seriesId: source.seriesId ?? null,
     opens: source.status === "OPEN" ? source.opens : null,
     closes: source.status === "OPEN" ? source.closes : null,
-    revision: row.updatedAt?.getTime(),
   };
+}
+
+// Duties share the session document, so edits compare the plan instead of updatedAt.
+export function planKey({ date, layer, fallback, seriesId, status, opens, closes, note }: LabDay) {
+  return JSON.stringify([date, layer, fallback, seriesId, status, opens, closes, note]);
 }
 
 function validTimes({ status, opens, closes }: Plan) {
