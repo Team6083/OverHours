@@ -424,6 +424,23 @@ describe("GET /api/admin/lab-hours", () => {
     }
   });
 
+  it("returns terminal statuses for past sessions", async () => {
+    const opened: LabReport = { kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:12"), reason: null, checklist: null };
+    vi.setSystemTime(taipei("2027-01-14", "10:00"));
+    db.labSession.findMany.mockResolvedValue([
+      makeSession({ id: SESSION_ID, date: "2027-01-11", reports: [opened] }),
+      makeSession({ id: OTHER_SESSION_ID, date: "2027-01-12", reports: [] }),
+    ]);
+
+    const response = await call("?start=2027-01-11&end=2027-01-12", "secret");
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.data.sessions).toMatchObject([
+      { id: SESSION_ID, status: "unclosed" },
+      { id: OTHER_SESSION_ID, status: "unopened" },
+    ]);
+  });
+
   it("does not leak internal errors on failure", async () => {
     db.labSession.findMany.mockRejectedValue(new Error("mongodb://internal-secret"));
 

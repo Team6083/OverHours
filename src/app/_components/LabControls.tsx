@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 
-import { Button, CloseButton, Dialog, Field, HStack, Input, Portal, Stack, Text } from "@chakra-ui/react";
+import { Alert, Button, CloseButton, Dialog, Field, HStack, Input, Portal, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
 import type { ChecklistTemplate, CheckState } from "@/lib/closing-checklist";
@@ -26,6 +26,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
   const list = useTranslations("ClosingChecklist");
   const [answers, setAnswers] = useState<CheckState[]>([]);
   const [warned, setWarned] = useState(false);
+  const [templateVersion, setTemplateVersion] = useState<number | null>(null);
   const unchecked = answers.filter(value => value === "unchecked").length;
   const router = useRouter();
   const [mode, setMode] = useState<"close" | "undo" | "reminders" | null>(null);
@@ -34,6 +35,9 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
   const busy = useAppOutdated() || pending;
   const waiting = mode === "close" && refreshing;
   const blocked = mode === "close" && (!template || (template.block && unchecked > 0));
+  const unavailable = (mode === "close" && (next !== "close" || !template || (templateVersion !== null && template.version !== templateVersion)))
+    || (mode === "undo" && !undo)
+    || (mode === "reminders" && !reminders);
   const errorMessage = useApiErrorMessage();
 
   function save(action: ReportInput["action"]) {
@@ -48,7 +52,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
     });
   }
 
-  if (!next && !undo && !reminders) return null;
+  if (!next && !undo && !reminders && !mode) return null;
   return <HStack gap={1} wrap="wrap">
     {next && <Button size="xs" disabled={busy} loading={pending && !mode}
       onClick={() => {
@@ -57,6 +61,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
           if (!template) return;
           setAnswers(template.labels.map(() => "unchecked"));
           setWarned(false);
+          setTemplateVersion(template.version);
           startRefresh(() => router.refresh());
           setMode("close");
         }
@@ -75,7 +80,10 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
           <Dialog.Content>
             <Dialog.Header pe={12}><Dialog.Title>{mode && t(mode === "close" ? "reportClose" : mode)}</Dialog.Title></Dialog.Header>
             <Dialog.Body pb={6}>
-              <form onSubmit={event => {
+              {unavailable ? <Stack gap={4}>
+                <Alert.Root status="warning"><Alert.Indicator /><Alert.Title>{t("changed")}</Alert.Title></Alert.Root>
+                <Button size="sm" variant="outline" onClick={() => setMode(null)}>{t("close")}</Button>
+              </Stack> : <form onSubmit={event => {
                 event.preventDefault();
                 if (busy || waiting || blocked) return;
                 const fields = new FormData(event.currentTarget);
@@ -117,7 +125,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
                     {mode === "close" && warned ? list("anyway") : t(mode === "close" ? "confirmClose" : mode === "undo" ? "undo" : "save")}
                   </Button>
                 </Stack>
-              </form>
+              </form>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
           </Dialog.Content>

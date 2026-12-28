@@ -487,6 +487,17 @@ minutes. Cards read with the device's own NFC clock in or out at once, and so do
 Run `npx prisma db push` once after deploying so the `Card`, `CardBindRequest`, `KioskDevice` and
 `KioskPairRequest` collections and their unique indexes exist.
 
+## Lab schedule
+
+Members view the lab's planned opening days and hours on `/lab-hours` (and today's summary on the home page) and
+can claim or release opening and closing duties when the session allows it. Admins manage the schedule on
+`/admin/lab-hours`, layering single-day overrides over special periods (such as build season or breaks) and regular
+weekly schedules, and choosing who may claim each duty. Each session has a stable link (`/lab-hours?session=<id>`)
+that keeps working if the session moves to another date. Merging users moves their duties to the kept user, and
+deleting a user leaves those duties vacant.
+
+Run `npx prisma db push` once after deploying so the `LabSession` collection and its unique index on `date` exist.
+
 ## Deployment
 
 The application is published as a container image: `ghcr.io/team6083/overhours` (based on `node:26-alpine`).
