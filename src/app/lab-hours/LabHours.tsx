@@ -1,10 +1,10 @@
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { HStack, Text } from "@chakra-ui/react";
+import { HStack, Stack, Text } from "@chakra-ui/react";
 
 import { auth, Role } from "@/auth";
-import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
+import { addDays, isCalendarDate, isMonth, monthDates, shortDate, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
 import { getChecklist } from "@/lib/data/closing-checklist";
@@ -12,7 +12,7 @@ import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay, sessionId } from "@/lib/lab-hours";
-import { activeReports, labStatus } from "@/lib/lab-status";
+import { activeReports, canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
@@ -74,35 +74,53 @@ export default async function LabHours({ searchParams, manage = false }: { searc
   const days = rows.map(row => ({
     ...resolveDay(row), checklist: activeReports(row.reports)[1]?.checklist, duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
-  const row = dates.includes(today) && rows.find(item => item.date === today);
-  const template = admin || row ? await getChecklist() : undefined;
-  let reporting;
-  if (row) {
-    const day = resolveDay(row);
-    const { status, next, opened, closed } = labStatus(row, new Date(), getTimeZone());
-    const last = closed ?? opened;
-    const reminders = admin && day.status === "OPEN" && !day.opens
-      ? { start: row.remindOpen, end: row.remindClose } : null;
-    const undo = last && (isAdmin || last.actorId === viewer) ? closed ? "close" : "open" : null;
-    if (admin ? reminders : next || undo) {
-      const [t, duty, logs, users] = await Promise.all([
-        getTranslations("LabStatus"), getTranslations("LabDuties"),
-        !admin && next === "close" ? getAllCurrentlyInTimelogDTOs() : [],
-        !admin && next === "close" ? getAllUserNames() : [],
-      ]);
-      const names = new Map(users.map(user => [user.id, user.name]));
-      reporting = <HStack wrap="wrap" justify="space-between">
-        <Text fontSize="sm">{duty("todayPlan")} · {t(status)}</Text>
-        <LabControls key={row.updatedAt.getTime() + ":" + template?.version} template={template} snapshot={{ id: row.id, date: today, revision: row.updatedAt.getTime() }}
-          next={admin ? null : next} undo={admin ? null : undo} reminders={reminders}
-          names={logs.map(log => names.get(log.userId) ?? duty("unknown"))} />
-      </HStack>;
+  const now = new Date();
+  const zone = getTimeZone();
+  const yesterday = addDays(today, -1);
+  const candidates = [];
+  if (dates.includes(today)) {
+    if (!admin) {
+      const prev = rows.find(item => item.date === yesterday) ?? await prisma.labSession.findUnique({ where: { date: yesterday } });
+      if (prev && (prev.status || prev.period || prev.regular)) candidates.push(prev);
     }
+    const currentRow = rows.find(item => item.date === today);
+    if (currentRow) candidates.push(currentRow);
+  }
+  const bars = candidates.flatMap(item => {
+    const day = resolveDay(item);
+    const { status, next, opened, closed } = labStatus(item, now, zone);
+    const last = closed ?? opened;
+    const reminders = admin && item.date === today && day.status === "OPEN" && !day.opens
+      ? { start: item.remindOpen, end: item.remindClose } : null;
+    const undo = !admin && last && canUndoReport(item.date, opened, closed, now, zone) && (isAdmin || last.actorId === viewer)
+      ? closed ? "close" as const : "open" as const : null;
+    const activeNext = admin ? null : next;
+    if (!(admin ? reminders : activeNext || undo)) return [];
+    return [{ item, status, next: activeNext, undo, reminders }];
+  });
+  const needsClose = bars.some(bar => bar.next === "close");
+  const template = admin || needsClose ? await getChecklist() : undefined;
+  let reporting;
+  if (bars.length) {
+    const [t, duty, logs, users] = await Promise.all([
+      getTranslations("LabStatus"), getTranslations("LabDuties"),
+      needsClose ? getAllCurrentlyInTimelogDTOs() : [],
+      needsClose ? getAllUserNames() : [],
+    ]);
+    const names = new Map(users.map(user => [user.id, user.name]));
+    const inside = logs.map(log => names.get(log.userId) ?? duty("unknown"));
+    reporting = <Stack gap={2}>
+      {bars.map(({ item, status, next, undo, reminders }) => <HStack key={item.id} wrap="wrap" justify="space-between">
+        <Text fontSize="sm">{item.date === today ? duty("todayPlan") : shortDate(item.date)} · {t(status)}</Text>
+        <LabControls key={item.id} template={template} snapshot={{ id: item.id, date: item.date, revision: item.updatedAt.getTime() }}
+          next={next} undo={undo} reminders={reminders} names={inside} />
+      </HStack>)}
+    </Stack>;
   }
   const tools = admin && template ? <HStack wrap="wrap" justify="space-between">
     <ChecklistSettings key={template.version} template={template} />
     {reporting}
   </HStack> : reporting;
   return <Schedule reporting={tools} key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
-    zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
+    zone={zone} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

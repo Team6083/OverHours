@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 
 import { Alert, Badge, Button, HStack, IconButton, Stack, Table, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
-import { LuCheck, LuCheckCheck, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCheckCheck, LuCircleHelp, LuWandSparkles, LuX } from "react-icons/lu";
 
 import { WeekOption } from "@/components/common/WeekControls";
 import type { LabDay } from "@/lib/lab-hours";
@@ -13,7 +13,7 @@ import { saveLabWeek } from "./week-actions";
 
 const choices = [
   { value: "OPEN", palette: "green", Icon: LuCheckCheck },
-  { value: "PENDING", palette: "cyan", Icon: LuCheck },
+  { value: "PENDING", palette: "orange", Icon: LuCircleHelp },
   { value: "CLOSED", palette: "red", Icon: LuX },
 ] as const;
 type Status = LabDay["status"];
@@ -40,7 +40,7 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
         const active = dates.length > 0 && dates.every(({ date, row }) => (draft[date]?.status ?? row?.status) === value);
         return <WeekOption key={value} active={active} palette={palette}
           disabled={pending || !dates.length || dates[0].date < today} aria-pressed={active}
-          aria-label={name + " " + hours(value)} title={hours(value)} w={{ base: "2.5rem", md: "5.25rem" }}
+          aria-label={name + " " + hours(value)} title={hours(value)}
           onClick={() => {
             const next = { ...draft };
             for (const { date, row } of dates) {
@@ -106,7 +106,7 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
     </Table.Root>
     {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
     <Button width="full" size="xs" variant={dirty ? "solid" : "surface"} colorPalette="brand"
-      onClick={save} loading={pending} disabled={outdated || !editable.length}>
+      onClick={save} loading={pending} disabled={!dirty || outdated || !editable.length}>
       {t("week.save")}
     </Button>
   </Stack>;

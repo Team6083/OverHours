@@ -1,9 +1,9 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-import { Badge, Box, Button, Card, GridItem, HStack, IconButton, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Card, Dialog, GridItem, HStack, IconButton, Portal, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuSettings2 } from "react-icons/lu";
 
@@ -28,8 +28,17 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
   const format = useFormatter();
   const [selected, setSelected] = useState(anchor);
   const [draft, setDraft] = useState<WeekDraft>({});
+  const [leaveTo, setLeaveTo] = useState<string | null>(null);
+  const dirty = Object.keys(draft).length > 0;
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const navigate = (date: string) => {
-    if (!Object.keys(draft).length || window.confirm(attendance("week.unsavedBody"))) go(date);
+    if (dirty) setLeaveTo(date);
+    else go(date);
   };
   const current = byDate.get(selected);
   const label = (date: string) => shortDate(date) + " " + format.dateTime(new Date(date), { timeZone: "UTC", weekday: "short" });
@@ -103,7 +112,7 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
                 const mine = slot?.userId === context.viewer;
                 const name = slot?.userId ? slot.name ?? duty("unknown") : row?.status === "OPEN" ? duty("vacant") : "—";
                 return <Table.Cell key={key} textAlign="center" px={1} py={{ base: 1, md: 2 }}>
-                  <WeekOption active={mine} palette="cyan" w="full" maxW="5.25rem" minW={0}
+                  <WeekOption active={mine} palette="cyan" w="full" minW={0}
                     disabled={name === "—"} aria-label={label(date) + " " + duty(key) + " " + name}
                     title={name} onClick={() => { setSelected(date); select(date); }}>
                     <Text truncate>{name}</Text>
@@ -114,6 +123,29 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
           </Table.Body>
         </Table.Root>
       </Stack>}
+      <Dialog.Root role="alertdialog" size="xs" placement="center"
+        open={leaveTo !== null} onOpenChange={details => { if (!details.open) setLeaveTo(null); }}>
+        <Portal>
+          <Dialog.Backdrop />
+          <Dialog.Positioner>
+            <Dialog.Content>
+              <Dialog.Header><Dialog.Title>{attendance("week.unsavedTitle")}</Dialog.Title></Dialog.Header>
+              <Dialog.Body><Text fontSize="sm">{attendance("week.unsavedBody")}</Text></Dialog.Body>
+              <Dialog.Footer>
+                <Dialog.ActionTrigger asChild>
+                  <Button size="sm" variant="outline">{attendance("week.keepEditing")}</Button>
+                </Dialog.ActionTrigger>
+                <Button size="sm" colorPalette="red" onClick={() => {
+                  const target = leaveTo;
+                  setDraft({});
+                  setLeaveTo(null);
+                  if (target) go(target);
+                }}>{attendance("week.discard")}</Button>
+              </Dialog.Footer>
+            </Dialog.Content>
+          </Dialog.Positioner>
+        </Portal>
+      </Dialog.Root>
     </GridItem>
   </SimpleGrid>;
 }
