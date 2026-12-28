@@ -72,6 +72,14 @@ describe("mergeUsers teams", () => {
         data: { [key]: { upsert: { set: null, update: { userId: KEPT } } } },
       });
     }
+    const assignee = { userId: { in: [MERGED] } };
+    const duty = { shifts: { some: assignee } };
+    const shifts = { updateMany: { where: assignee, data: { userId: KEPT } } };
+    const duties = { updateMany: { where: duty, data: { shifts } } };
+    expect(prismaMock.labSession.updateMany).toHaveBeenCalledWith({
+      where: { roster: { is: { duties: { some: duty } } } },
+      data: { roster: { upsert: { set: null, update: { duties } } } },
+    });
     expect(prismaMock.labSession.updateMany).toHaveBeenCalledWith({
       where: { reports: { some: { actorId: { in: [MERGED] } } } },
       data: { reports: { updateMany: { where: { actorId: { in: [MERGED] } }, data: { actorId: KEPT } } } },
