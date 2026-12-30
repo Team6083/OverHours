@@ -517,9 +517,9 @@
       "saved": "已儲存",
       "saveFailed": "儲存失敗",
       "unsavedTitle": "還沒儲存",
-      "unsavedBody": "這一週的修改還沒儲存，換週會清掉。",
+      "unsavedBody": "修改還沒儲存，離開會清掉。",
       "keepEditing": "繼續編輯",
-      "discard": "不儲存，換週"
+      "discard": "不儲存"
     }
   },
   "RankMedal": {
