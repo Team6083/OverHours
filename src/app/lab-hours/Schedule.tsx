@@ -52,19 +52,18 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
   const [dirty, setDirty] = useState(false);
   const [weekShift, markWeek] = useState(false);
   const [modalShift, markModal] = useState(false);
-  const canExitDialog = () => !modalShift || window.confirm(attendance("week.unsavedBody"));
-  const canLeave = () => (!dirty && !weekShift && !modalShift) || window.confirm(attendance("week.unsavedBody"));
+  const { ask, dialog } = useUnsavedDialog();
+  const unsaved = dirty || weekShift || modalShift;
+  const leave = (action: () => void) => ask(unsaved, action);
   const url = (date: string, edit = admin) => `/lab-hours?start=${date}${edit ? "&manage=1" : ""}`;
   const monthUrl = (month: string) => `${url(anchor)}&view=month&month=${month}`;
-  const close = () => {
-    if (!canExitDialog()) return;
+  const close = () => ask(modalShift, () => {
     select(null);
     if (calendar || linked) router.replace(url(anchor), { scroll: false });
-  };
-  const status = (row?: ShiftDay) => {
-    const value = row?.status ?? "PENDING";
-    return <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
-  };
+  });
+  const badge = (value: ShiftDay["status"]) =>
+    <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
+  const status = (row?: ShiftDay) => badge(row?.status ?? "PENDING");
 
   const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
@@ -72,7 +71,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
       select(null);
       if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
       if (!linked && (calendar || dates.includes(date))) return;
-      if (!dirty) return url(date);
+      if (!unsaved) return url(date);
       leave(() => router.push(url(date)));
     }} />;
 
@@ -87,7 +86,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
     {admin && <PlanList plans={plans} today={today} status={badge}
       open={plan => leave(() => router.push(`${url(plan.date)}&session=${plan.id}`))} />}
     <ShiftDraft.Provider value={markWeek}>
-    <LabWeek weekShift={weekShift} setDirty={setDirty} {...{ dates, anchor, today, byDate, context, select, status }}
+    <LabWeek setDirty={setDirty} leave={leave} leaveDay={action => ask(weekShift, action)} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}
       go={date => router.push(url(date), { scroll: false })}
       month={date => {
@@ -105,7 +104,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
             <Dialog.Header pe={12}>
               <HStack gap={1}>
                 {calendar && <IconButton size="xs" variant="ghost" aria-label={attendance("back")}
-                  onClick={() => selected ? canExitDialog() && select(null) : close()}>
+                  onClick={() => selected ? ask(modalShift, () => select(null)) : close()}>
                   <LuChevronLeft />
                 </IconButton>}
                 <Dialog.Title>{!selected ? t("month") : selected === "series" ? t("create") : full(selected)}</Dialog.Title>
