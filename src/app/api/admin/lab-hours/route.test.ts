@@ -291,6 +291,7 @@ describe("GET /api/admin/lab-hours", () => {
       "note",
       "openedAt",
       "opener",
+      "openerRequired",
       "opens",
       "plan",
       "remindClose",
