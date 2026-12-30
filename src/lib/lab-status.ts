@@ -9,7 +9,7 @@ const reminder = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 export const reportSchema = z.object({
   id: z.string().regex(/^[a-f0-9]{24}$/),
   date: z.string(),
-  revision: z.number().int().nonnegative(),
+  revision: z.string().length(64),
   action: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open") }),
     z.object({ kind: z.literal("close"), checked: z.literal(true) }),
@@ -53,7 +53,6 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
   const day = resolveDay(row);
   const [opened, closed] = activeReports(row.reports);
   const today = calendarDateInZone(now, zone);
-  const yesterday = addDays(today, -1);
   const past = row.date < today;
   const time = row.date === today ? labTime(now, zone) : "";
   const start = day.opens ?? row.remindOpen;
@@ -66,10 +65,11 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
     : opened
       ? past ? "unclosed" : end && time >= end ? "lateClose" : "open"
       : cancelled ? "cancelled" : day.status === "CLOSED" ? "off"
+        : day.status === "ON_REQUEST" ? "onRequest"
         : day.status === "PENDING" ? "pending"
           : past ? "unopened" : start && time >= start ? "lateOpen" : "scheduled";
   const next = closed ? null
-    : opened ? (!past || row.date === yesterday ? "close" : null)
-      : row.date === today && (day.status === "OPEN" || day.status === "PENDING") ? "open" : null;
+    : opened ? (row.date === today ? "close" : null)
+      : row.date === today && (day.status === "OPEN" || day.status === "ON_REQUEST" || day.status === "PENDING") ? "open" : null;
   return { status, cancelled, next, opened, closed } as const;
 }

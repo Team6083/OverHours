@@ -42,6 +42,7 @@ type LabDuty {
 }
 
 enum LabDutyPolicy {
+  NOT_REQUIRED
   ADMIN
   ALL
   TEAM
@@ -56,6 +57,7 @@ type LabPatternDay {
 }
 
 enum LabPlanStatus {
+  ON_REQUEST
   OPEN
   CLOSED
   PENDING

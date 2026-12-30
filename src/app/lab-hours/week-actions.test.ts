@@ -15,7 +15,7 @@ const id = "a".repeat(24);
 const date = "2027-01-04";
 const row = { id, date, status: "OPEN" as const, opens: "10:00", closes: "13:00", note: "Build", regular: null, period: null };
 const change = { date, expected: { id, status: row.status }, status: "CLOSED" as const };
-const fresh = { date: "2027-01-05", expected: null, status: "PENDING" as const };
+const fresh = { date: "2027-01-05", expected: null, status: "ON_REQUEST" as const };
 
 beforeEach(() => {
   vi.resetAllMocks();

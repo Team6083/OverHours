@@ -5,13 +5,14 @@ import { objectIdSchema } from "./objectid";
 import { getTeamDescendants, type TeamLike } from "./team-tree";
 
 export const dutyKeys = ["opener", "closer"] as const;
-export const policies = ["ADMIN", "ALL", "TEAM"] as const;
+export const policies = ["ADMIN", "ALL", "TEAM", "NOT_REQUIRED"] as const;
 
 const duty = z.object({
   policy: z.enum(policies),
   teamId: objectIdSchema.nullable(),
   userId: objectIdSchema.nullable(),
-}).refine(value => (value.policy === "TEAM") === (value.teamId !== null));
+}).refine(value => (value.policy === "TEAM") === (value.teamId !== null))
+  .refine(value => value.policy !== "NOT_REQUIRED" || value.userId === null);
 
 export type Duty = z.infer<typeof duty>;
 export type DutyKey = typeof dutyKeys[number];

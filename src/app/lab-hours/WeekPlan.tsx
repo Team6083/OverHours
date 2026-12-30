@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 
 import { Alert, Badge, Button, HStack, IconButton, Stack, Table, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
-import { LuCheckCheck, LuCircleHelp, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCheckCheck, LuCheck, LuWandSparkles, LuX } from "react-icons/lu";
 
 import { WeekOption } from "@/components/common/WeekControls";
 import type { LabDay } from "@/lib/lab-hours";
@@ -13,10 +13,10 @@ import { saveLabWeek } from "./week-actions";
 
 const choices = [
   { value: "OPEN", palette: "green", Icon: LuCheckCheck },
-  { value: "PENDING", palette: "orange", Icon: LuCircleHelp },
+  { value: "ON_REQUEST", palette: "cyan", Icon: LuCheck },
   { value: "CLOSED", palette: "red", Icon: LuX },
 ] as const;
-type Status = LabDay["status"];
+type Status = typeof choices[number]["value"];
 export type WeekDraft = Record<string, { expected: Pick<LabDay, "id" | "status"> | null; status: Status }>;
 
 export default function WeekPlan({ days, today, selected, setSelected, label, series, draft, setDraft }: {

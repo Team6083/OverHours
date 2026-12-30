@@ -123,7 +123,7 @@ export default function WeeklyReportContent() {
           <TitleBar title="Daily Breakdown" level={3} mb={3} />
           <Table.Root size="sm" mb={8}>
             <Table.Header>
-              <Table.Row bg="transparent">
+              <Table.Row>
                 <Table.ColumnHeader>Day</Table.ColumnHeader>
                 <Table.ColumnHeader>Users</Table.ColumnHeader>
                 <Table.ColumnHeader>Sessions</Table.ColumnHeader>
@@ -136,7 +136,7 @@ export default function WeeklyReportContent() {
                 const avgMs = day.userCount > 0 ? day.totalMs / day.userCount : 0;
                 const isPeak = i === reportData.summary.peakDayIndex && day.totalMs > 0;
                 return (
-                  <Table.Row key={i} bg="transparent">
+                  <Table.Row key={i}>
                     <Table.Cell>
                       <Badge colorPalette={isPeak ? "green" : "gray"}>{DAY_LABELS[i]}</Badge>
                     </Table.Cell>
