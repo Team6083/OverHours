@@ -49,13 +49,11 @@ export async function reportLab(input: ReportInput) {
     });
     revalidatePath("/");
     revalidatePath("/lab-hours");
-    revalidatePath("/admin/lab-hours");
     return result;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "P2034") {
       revalidatePath("/");
       revalidatePath("/lab-hours");
-      revalidatePath("/admin/lab-hours");
       return "changed";
     }
     throw error;
