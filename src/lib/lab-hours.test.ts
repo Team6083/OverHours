@@ -29,4 +29,9 @@ describe("listPlans", () => {
     ]);
     expect(plans.map(({ date, closes }) => [date, closes])).toEqual([["2027-01-04", "21:00"], ["2027-01-11", "22:00"]]);
   });
+
+  it("leaves out hours kept on a day that is no longer open", () => {
+    const [closed] = listPlans([{ ...none, id: "d0", date: "2027-01-04", status: "CLOSED" as const, opens: "18:00", closes: "21:00" }]);
+    expect(closed).toMatchObject({ status: "CLOSED", opens: null, closes: null });
+  });
 });
