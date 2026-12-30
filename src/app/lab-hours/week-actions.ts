@@ -50,11 +50,9 @@ export async function saveLabWeek(input: z.infer<typeof changes>) {
       return "saved";
     });
     revalidatePath("/lab-hours");
-    revalidatePath("/admin/lab-hours");
     return result;
   } catch (error) {
     if (error instanceof Error && "code" in error && (error.code === "P2034" || error.code === "P2002")) {
-      revalidatePath("/admin/lab-hours");
       return "conflict";
     }
     throw error;

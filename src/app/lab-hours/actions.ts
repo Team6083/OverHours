@@ -115,7 +115,6 @@ export async function saveHours(id: string | null, form: FormData): Promise<stri
     const saved = await retryWriteConflict(() => id === null ? createPlan(form) : changeDay(id, form));
     if (saved !== "conflict" && saved !== "invalid") {
       revalidatePath("/lab-hours");
-      revalidatePath("/admin/lab-hours");
     }
     return saved;
   } catch (error) {
