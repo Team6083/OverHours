@@ -23,7 +23,7 @@ export const closeSchema = z.object({
 
 export function closingSnapshot(template: ChecklistTemplate, action: z.infer<typeof closeSchema>) {
   const { labels, block, version } = template;
-  if (version !== action.version || labels.length !== action.states.length) return "changed";
+  if (version !== action.version || labels.length !== action.states.length) return "checklistChanged";
   if (action.states.includes("unchecked") && (block || !action.confirmed)) return "incomplete";
   return { labels, block, states: action.states };
 }

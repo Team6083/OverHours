@@ -370,7 +370,7 @@ export default function UserReportContent({
           />
           <Table.Root size="sm">
             <Table.Header>
-              <Table.Row bg="transparent">
+              <Table.Row>
                 <Table.ColumnHeader>{GROUP_HEADER[groupBy]}</Table.ColumnHeader>
                 <Table.ColumnHeader>Total Hours</Table.ColumnHeader>
                 <Table.ColumnHeader>Sessions</Table.ColumnHeader>
@@ -378,14 +378,14 @@ export default function UserReportContent({
             </Table.Header>
             <Table.Body>
               {groupedSessions.map(row => (
-                <Table.Row key={row.key} bg="transparent">
+                <Table.Row key={row.key}>
                   <Table.Cell>{row.label}</Table.Cell>
                   <Table.Cell>{formatMs(row.totalMs)}</Table.Cell>
                   <Table.Cell>{row.sessions}</Table.Cell>
                 </Table.Row>
               ))}
               {groupedSessions.length === 0 && (
-                <Table.Row bg="transparent">
+                <Table.Row>
                   <Table.Cell colSpan={3} textAlign="center" color="fg.muted">No data</Table.Cell>
                 </Table.Row>
               )}

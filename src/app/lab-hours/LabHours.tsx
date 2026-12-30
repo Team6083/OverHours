@@ -1,3 +1,4 @@
+import { reportKey } from "@/lib/report-key";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
@@ -20,23 +21,23 @@ import ChecklistSettings from "./ChecklistSettings";
 import Schedule from "./Schedule";
 import LabControls from "../_components/LabControls";
 
-export type Params = { start?: string; view?: string; month?: string; session?: string };
+export type Params = { manage?: string; start?: string; view?: string; month?: string; session?: string };
 
 export default async function LabHours({ searchParams, manage = false }: { searchParams: Promise<Params>; manage?: boolean }) {
   const session = await auth();
   if (!session?.user.id) return redirectToSignIn();
   const today = getToday();
-  const { start, view, month, session: target } = await searchParams;
+  const { manage: mode, start, view, month, session: target } = await searchParams;
   const viewer = session.user.id;
   const isAdmin = session.user.role === Role.ADMIN;
-  const admin = manage && isAdmin;
+  const admin = (manage || mode === "1") && isAdmin;
   if (manage && !admin) return null;
   let linked: string | undefined;
   if (target !== undefined) {
     if (!sessionId.safeParse(target).success) notFound();
     const day = await prisma.labSession.findUnique({ where: { id: target }, select: { date: true } });
     // An admin may have just deleted this day from its own link.
-    if (!day && !manage) notFound();
+    if (!day && !admin) notFound();
     linked = day?.date;
   }
   const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start >= "0001-01-08" && start < "9999-12-01" ? start : today);
@@ -45,6 +46,15 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     : null;
   const dates = weekDates(weekStartOf(anchor));
   const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
+  const upcoming = admin ? await prisma.labSession.findMany({
+    where: { date: { gte: today } }, orderBy: { date: "asc" },
+    select: { date: true, id: true, regular: true, period: true, status: true },
+  }) : [];
+  const listing = upcoming.flatMap(row => {
+    const layer = row.status ? "single" : row.period ? "period" : "regular";
+    const status = row.status ?? row.period?.status ?? row.regular?.status;
+    return status ? [{ id: row.id, date: row.date, layer, status } as const] : [];
+  });
   const rows = await prisma.labSession.findMany({
     where: { date: { in: requested } },
   });
@@ -71,7 +81,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.map(row => ({
+  const days = rows.filter(row => row.status || row.period || row.regular).map(row => ({
     ...resolveDay(row), checklist: activeReports(row.reports)[1]?.checklist, duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
   const now = new Date();
@@ -84,7 +94,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
       if (prev && (prev.status || prev.period || prev.regular)) candidates.push(prev);
     }
     const currentRow = rows.find(item => item.date === today);
-    if (currentRow) candidates.push(currentRow);
+    if (currentRow && (currentRow.status || currentRow.period || currentRow.regular)) candidates.push(currentRow);
   }
   const bars = candidates.flatMap(item => {
     const day = resolveDay(item);
@@ -95,7 +105,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     const undo = !admin && last && canUndoReport(item.date, opened, closed, now, zone) && (isAdmin || last.actorId === viewer)
       ? closed ? "close" as const : "open" as const : null;
     const activeNext = admin ? null : next;
-    if (!(admin ? reminders : activeNext || undo)) return [];
+    if (admin ? !reminders : item.date !== today && !opened) return [];
     return [{ item, status, next: activeNext, undo, reminders }];
   });
   const needsClose = bars.some(bar => bar.next === "close");
@@ -112,7 +122,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     reporting = <Stack gap={2}>
       {bars.map(({ item, status, next, undo, reminders }) => <HStack key={item.id} wrap="wrap" justify="space-between">
         <Text fontSize="sm">{item.date === today ? duty("todayPlan") : shortDate(item.date)} · {t(status)}</Text>
-        <LabControls key={item.id} template={template} snapshot={{ id: item.id, date: item.date, revision: item.updatedAt.getTime() }}
+        <LabControls key={item.id} template={template} snapshot={{ id: item.id, date: item.date, revision: reportKey(item) }}
           next={next} undo={undo} reminders={reminders} names={inside} />
       </HStack>)}
     </Stack>;
@@ -121,6 +131,6 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     <ChecklistSettings key={template.version} template={template} />
     {reporting}
   </HStack> : reporting;
-  return <Schedule reporting={tools} key={`${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  return <Schedule reporting={tools} listing={listing} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={zone} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

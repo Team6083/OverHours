@@ -332,7 +332,7 @@ function UserListView(props: { groups: UserGroup[]; onSelectUser: (user: BoardUs
                 <UserAvatar name={user.name} image={user.image} size="sm" rank={rankOf(user.id)} />
                 <Stack gap={0} minW={0} align="flex-start" fontWeight="normal">
                   <Text fontSize="sm" truncate maxW="full">{user.name}</Text>
-                  {(group.key === "WILL_COME" || group.key === "AVAILABLE") &&
+                  {(group.key === "WILL_COME" || group.key === "AVAILABLE") && (user.arrival || user.departure) &&
                     <Text fontSize="xs" color="fg.muted"><TimeLabel value={user} /></Text>}
                 </Stack>
               </Button>

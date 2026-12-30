@@ -1,5 +1,6 @@
 "use server";
 
+import { reportKey } from "@/lib/report-key";
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
@@ -25,7 +26,7 @@ export async function reportLab(input: ReportInput) {
       const at = new Date();
       const zone = getTimeZone();
       const today = calendarDateInZone(at, zone);
-      if (!row || row.date !== date || row.updatedAt.getTime() !== revision) return "changed";
+      if (!row || row.date !== date || (!row.status && !row.period && !row.regular) || reportKey(row) !== revision) return "changed";
       const { next, opened, closed } = labStatus(row, at, zone);
       if (action.kind === "reminders") {
         if (date !== today) return "changed";
