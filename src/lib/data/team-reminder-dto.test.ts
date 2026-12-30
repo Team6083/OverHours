@@ -9,6 +9,7 @@ type DeliveryRow = {
 };
 
 const db = vi.hoisted(() => ({
+  lab: vi.fn(),
   session: null as { user: { id: string; role: string } } | null,
   teams: [] as { id: string; name: string; parentTeamId: string | null }[],
   rules: [] as RuleRow[],
@@ -28,6 +29,7 @@ vi.mock("../prisma", () => {
   const ruleMatches = (rule: RuleRow, where: Partial<RuleRow>) =>
     Object.entries(where).every(([key, value]) => rule[key as keyof RuleRow] === value);
   const prisma = {
+    labSession: { findUnique: db.lab },
     team: {
       findMany: async () => db.teams,
       findUnique: async ({ where }: { where: { id: string } }) => db.teams.find(team => team.id === where.id) ?? null,
@@ -561,4 +563,18 @@ describe("setTeamReminderWebhook", () => {
     await setTeamReminderWebhook(CHILD, "https://hooks.example.test/mech");
     expect(db.rules).toEqual([expect.objectContaining({ teamId: CHILD, enabled: false, target: { url: "https://hooks.example.test/mech" } })]);
   });
+});
+
+it("delivers the two opt-in lab notices independently, once each without attendance", async () => {
+  await saveTeamReminder(PARENT, { enabled: false, time: "20:00", daysAhead: 7, weekdays: [], labTomorrow: true, labLate: true });
+  db.lab.mockImplementation(({ where }) => ({ date: where.date, id: "a".repeat(24), status: "OPEN",
+    reports: [], opens: "19:00", closes: "21:00" }));
+  const send = () => sendDueReminders(evening, "https://overhours.example.test");
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+  expect((await send()).map(run => run.result)).toEqual(["failed", "sent"]);
+  expect(await send()).toEqual([]);
+  await sendDueReminders(new Date(+evening + 300000), "https://overhours.example.test");
+  expect(db.deliveries.map(d => d.result)).toEqual(["sent", "sent"]);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[1][1].body).toContain("/lab-hours?session=");
 });
