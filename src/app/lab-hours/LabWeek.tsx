@@ -109,7 +109,7 @@ export default function LabWeek({ setDirty, leave, dates, anchor, today, byDate,
               {dutyKeys.map(key => {
                 const slot = row?.duties[key];
                 const mine = slot?.userId === context.viewer;
-                const exempt = slot?.policy === "NOT_REQUIRED";
+                const exempt = row?.status === "OPEN" && slot?.policy === "NOT_REQUIRED";
                 const name = exempt ? duty("NOT_REQUIRED") : slot?.userId ? slot.name ?? duty("unknown") : row?.status === "OPEN" ? duty("vacant") : "—";
                 return <Table.Cell key={key} textAlign="center" px={1} py={{ base: 1, md: 2 }}>
                   <WeekOption active={mine} palette="cyan" w="full" minW={0}

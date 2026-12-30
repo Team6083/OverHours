@@ -70,7 +70,10 @@ export function listPlans(rows: StoredDay[]): PlanSummary[] {
       if (active && !found.active) Object.assign(found, { id, date, active });
     }
   }
-  return [...series.values(), ...single].map(plan => ({ ...plan, weekdays: plan.weekdays.sort() }));
+  return [...series.values(), ...single].map(plan => ({
+    ...plan, weekdays: plan.weekdays.sort(),
+    ...(plan.status !== "OPEN" && { opens: null, closes: null }),
+  }));
 }
 
 // Duties share the session document, so edits compare the plan instead of updatedAt.

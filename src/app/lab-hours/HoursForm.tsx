@@ -18,9 +18,9 @@ function time(value: number) {
   return [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
-type Props = { start: string; row?: LabDay; series: boolean; onDone: (date: string) => string | undefined };
+type Props = { start: string; row?: LabDay; series: boolean; onDone: (date: string) => string | undefined; onCancel: () => void };
 
-export default function HoursForm({ start, row, series, onDone }: Props) {
+export default function HoursForm({ start, row, series, onDone, onCancel }: Props) {
   const t = useTranslations("LabHours");
   const router = useRouter();
   const locale = useLocale();
@@ -137,7 +137,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
       <Stack as="label" gap={2}>{t("note")}<Input name="note" maxLength={200} placeholder={t("hint")} defaultValue={row?.note} /></Stack>
       {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
       <Flex justify="end" gap="2">
-        <Button variant="outline" type="button" disabled={pending} onClick={() => onDone(start)}>{t("dismiss")}</Button>
+        <Button variant="outline" type="button" disabled={pending} onClick={onCancel}>{t("dismiss")}</Button>
         <Button type="submit" disabled={outdated || state === "PENDING"} loading={pending}>{row ? t("save") : t("add")}</Button>
       </Flex>
       {following && <Button variant="outline" colorPalette="red" type="submit" name="remove" value="1"

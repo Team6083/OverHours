@@ -142,7 +142,7 @@ export async function setTeamReminderWebhook(teamId: string, url: string | null)
   const rule = value ? await findTeamRule(teamId) : null;
   if (rule) {
     await prisma.reminderDelivery.updateMany({
-      where: { ruleId: rule.id, runKey: calendarDateInZone(new Date(), getTimeZone()), result: { in: ["failed", "gaveUp"] } },
+      where: { ruleId: rule.id, runKey: { startsWith: calendarDateInZone(new Date(), getTimeZone()) }, result: { in: ["failed", "gaveUp"] } },
       data: { result: "failed", failures: 0, nextAttemptAt: new Date() },
     });
   }
