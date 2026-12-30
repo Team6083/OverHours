@@ -160,7 +160,7 @@ function slackParts(message: ReminderMessage, mention = mentionsOn()) {
         { type: "section", text: { type: "plain_text", text: message.summary } },
         { type: "divider" },
       ] : []),
-      list(items),
+      ...(items.length ? [list(items)] : []),
       ...(last ? [link] : []),
     ];
     return { payload: { text: first ? `*${title}*: ${escapeSlack(message.summary)}${page}` : `*${title}*${page}`, blocks }, memberIds: ids };

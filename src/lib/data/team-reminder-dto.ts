@@ -1,8 +1,10 @@
 import "server-only";
 
 import { Prisma } from "@/generated/prisma";
-import { calendarDateInZone } from "../attendance";
+import { addDays, calendarDateInZone } from "../attendance";
 import { getTimeZone } from "../config";
+import { resolveDay } from "../lab-hours";
+import { labStatus, labTime } from "../lab-status";
 import { objectIdSchema } from "../objectid";
 import prisma from "../prisma";
 import { canDeliver, ClaimedRun, claimRun, deliver, failRun, finishRun, MAX_FAILURES, recordReminded } from "../reminders/delivery";
@@ -107,8 +109,8 @@ export async function saveTeamReminder(teamId: string, input: unknown): Promise<
 
   const parsed = reminderSettingsSchema.safeParse(input);
   if (!parsed.success) throw new TeamError("Invalid reminder settings.");
-  const { enabled, time, weekdays, daysAhead } = parsed.data;
-  const data = { enabled, sendTime: time, config: { weekdays, daysAhead, exemptTeamIds: parsed.data.exemptTeamIds ?? [] } };
+  const { enabled, time, ...config } = parsed.data;
+  const data = { enabled, sendTime: time, config: { ...config, exemptTeamIds: parsed.data.exemptTeamIds ?? [] } };
 
   await saveTeamRule(teamId, data, { ...data, target: {} });
 }
@@ -146,6 +148,26 @@ export async function setTeamReminderWebhook(teamId: string, url: string | null)
   }
 }
 
+type LabNotice = "labTomorrow" | "labLate";
+
+async function labNotice(kind: LabNotice, date: string, now: Date, zone: string, appUrl: string, title: string) {
+  const late = kind === "labLate";
+  const row = await prisma.labSession.findUnique({ where: { date: late ? date : addDays(date, 1) } });
+  if (!row || !(row.status || row.regular || row.period)) return null;
+  const day = resolveDay(row);
+  const end = day.closes ?? row.remindClose;
+  if (late && (labStatus(row, now, zone).status !== "lateOpen" || row.opener?.policy === "NOT_REQUIRED"
+    || (end && labTime(now, zone) >= end))) return null;
+  const zh = process.env.REMINDER_LOCALE === "zh-TW";
+  const labels = zh
+    ? { OPEN: "會開", CLOSED: "不開", ON_REQUEST: "可開（需預約）", PENDING: "待確認" }
+    : { OPEN: "Open", CLOSED: "Closed", ON_REQUEST: "By request", PENDING: "Pending" };
+  const summary = late ? (zh ? "實驗室逾時未回報開門" : "Lab opening report overdue")
+    : [zh ? "明日實驗室安排" : "Tomorrow’s lab plan", labels[day.status], day.opens && day.opens + "–" + day.closes].filter(Boolean).join(" · ");
+  return { title, summary: row.date + " · " + summary, groups: [],
+    link: { label: zh ? "查看場次" : "View lab session", url: appUrl + "/lab-hours?session=" + row.id } };
+}
+
 export type ReminderRun = { ruleId: string; teamId: string; result: "sent" | "nobodyMissing" | "noWebhook" | "failed" | "gaveUp" };
 
 /**
@@ -161,15 +183,24 @@ export async function sendDueReminders(now: Date, appUrl: string): Promise<Remin
   const date = calendarDateInZone(now, timeZone);
   const time = `${String(wall.hour).padStart(2, "0")}:${String(wall.minute).padStart(2, "0")}`;
 
-  const rules = await prisma.reminderRule.findMany({ where: { enabled: true }, orderBy: { createdAt: "asc" } });
-  const due = rules.filter(rule => isReminderDue(rule, time));
+  const rules = await prisma.reminderRule.findMany({ where: {}, orderBy: { createdAt: "asc" } });
+  const due: { rule: typeof rules[number]; kind?: LabNotice }[] = [];
+  for (const rule of rules) {
+    if (isReminderDue(rule, time)) due.push({ rule });
+    // Lab messages use the same channel but are independent of the attendance switch.
+    if (rule.kind !== "unanswered" || !rule.config || typeof rule.config !== "object") continue;
+    if ("labTomorrow" in rule.config && rule.config.labTomorrow === true &&
+      isReminderDue({ ...rule, enabled: true }, time)) due.push({ rule, kind: "labTomorrow" });
+    if ("labLate" in rule.config && rule.config.labLate === true) due.push({ rule, kind: "labLate" });
+  }
   if (due.length === 0) return [];
 
   const tree = await getTeamTree();
   const teams = new Map(tree.map(team => [team.id, team]));
   const runs: ReminderRun[] = [];
 
-  for (const rule of due) {
+  for (const { rule, kind } of due) {
+    const runKey = kind ? date + ":" + kind : date;
     const run = (result: ReminderRun["result"]) => runs.push({ ruleId: rule.id, teamId: rule.teamId, result });
     const team = teams.get(rule.teamId);
     if (!team) continue;
@@ -190,8 +221,13 @@ export async function sendDueReminders(now: Date, appUrl: string): Promise<Remin
     }
 
     let claim: ClaimedRun;
+    let notice;
     try {
-      const claimed = await claimRun(rule.id, date, now);
+      if (kind) {
+        notice = await labNotice(kind, date, now, timeZone, appUrl, team.name);
+        if (!notice) continue;
+      }
+      const claimed = await claimRun(rule.id, runKey, now);
       if (!claimed) continue;
       if (claimed === "gaveUp") {
         console.error(`Gave up reminder rule ${rule.id} for ${date}: its run was abandoned or failed ${MAX_FAILURES} times`);
@@ -209,12 +245,13 @@ export async function sendDueReminders(now: Date, appUrl: string): Promise<Remin
     try {
       // A retry works the message out again, leaving out the members an earlier try already reminded.
       const skipUserIds = new Set(claim.remindedUserIds);
-      const message = await evaluateRule(condition, { team, tree, date, appUrl, skipUserIds });
-      if (message) await deliver(channel, message, ids => recordReminded(rule.id, date, claim, ids));
+      const message = notice ?? await evaluateRule(condition, { team, tree, date, appUrl, skipUserIds });
+      if (notice) await deliver(channel, notice);
+      else if (message) await deliver(channel, message, ids => recordReminded(rule.id, runKey, claim, ids));
       result = message || skipUserIds.size > 0 ? "sent" : "nobodyMissing";
     } catch (error) {
       console.error(`Failed to send reminder rule ${rule.id} (try ${claim.failures + 1} of ${MAX_FAILURES})`, error);
-      run(await failRun(rule.id, date, claim, now).catch(failError => {
+      run(await failRun(rule.id, runKey, claim, now).catch(failError => {
         console.error(`Failed to record the failure of reminder rule ${rule.id}`, failError);
         return "failed" as const;
       }));
@@ -222,7 +259,7 @@ export async function sendDueReminders(now: Date, appUrl: string): Promise<Remin
     }
 
     // Already sent, so a failure to record it keeps the claim rather than sending twice.
-    await finishRun(rule.id, date, claim, result)
+    await finishRun(rule.id, runKey, claim, result)
       .catch(error => console.error(`Failed to record reminder rule ${rule.id}`, error));
     run(result);
   }

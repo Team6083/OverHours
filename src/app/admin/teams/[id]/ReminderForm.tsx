@@ -54,6 +54,13 @@ export default function ReminderForm(props: { reminder: TeamReminderDTO; teams: 
               <Switch.Label>{t("enabled")}</Switch.Label>
             </Switch.Root>
 
+            {(["labTomorrow", "labLate"] as const).map(key =>
+              <Switch.Root key={key} checked={settings[key] ?? false} onCheckedChange={e => set({ [key]: e.checked })}>
+                <Switch.HiddenInput />
+                <Switch.Control />
+                <Switch.Label>{t(key)}</Switch.Label>
+              </Switch.Root>)}
+
             <Field.Root>
               <Field.Label>{t("weekdays")}</Field.Label>
               <HStack gap={1} w="full" maxW="md">

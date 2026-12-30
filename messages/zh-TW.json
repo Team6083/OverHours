@@ -454,6 +454,8 @@
     "label": "第 {rank} 名"
   },
   "TeamReminders": {
+    "labTomorrow": "在每日提醒時間傳送明日實驗室安排",
+    "labLate": "實驗室逾時未開門時通知",
     "enabled": "每天送提醒",
     "weekdays": "必填的日子",
     "weekdaysHelp": "只算這幾個星期幾。",
