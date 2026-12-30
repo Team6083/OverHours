@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { Badge, Box, Button, Card, Dialog, GridItem, HStack, IconButton, Portal, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Card, GridItem, HStack, IconButton, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuSettings2 } from "react-icons/lu";
 
@@ -16,20 +16,19 @@ import WeekPlan, { type WeekDraft } from "./WeekPlan";
 
 type Day = LabDay & { duties: Duties };
 type Props = {
-  setDirty: (value: boolean) => void;
+  setDirty: (value: boolean) => void; leave: (action: () => void) => void;
   dates: string[]; anchor: string; today: string; byDate: Map<string, Day>; context: DutyContext;
   select: (date: string) => void; go: (date: string) => void; month: (date: string) => void;
   mark: (day?: Day) => ReactNode; status: (day?: Day) => ReactNode;
 };
 
-export default function LabWeek({ setDirty, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
+export default function LabWeek({ setDirty, leave, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
   const t = useTranslations("LabHours");
   const duty = useTranslations("LabDuties");
   const attendance = useTranslations("Attendance");
   const format = useFormatter();
   const [selected, setSelected] = useState(anchor);
   const [draft, setDraft] = useState<WeekDraft>({});
-  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const dirty = Object.keys(draft).length > 0;
   useEffect(() => {
     setDirty(dirty);
@@ -38,10 +37,7 @@ export default function LabWeek({ setDirty, dates, anchor, today, byDate, contex
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, setDirty]);
-  const navigate = (date: string) => {
-    if (dirty) setLeaveTo(date);
-    else go(date);
-  };
+  const navigate = (date: string) => leave(() => go(date));
   const current = byDate.get(selected);
   const label = (date: string) => shortDate(date) + " " + format.dateTime(new Date(date), { timeZone: "UTC", weekday: "short" });
   const move = (date: string) => dates.includes(date) ? setSelected(date) : navigate(date);
@@ -127,29 +123,6 @@ export default function LabWeek({ setDirty, dates, anchor, today, byDate, contex
           </Table.Body>
         </Table.Root>
       </Stack>}
-      <Dialog.Root role="alertdialog" size="xs" placement="center"
-        open={leaveTo !== null} onOpenChange={details => { if (!details.open) setLeaveTo(null); }}>
-        <Portal>
-          <Dialog.Backdrop />
-          <Dialog.Positioner>
-            <Dialog.Content>
-              <Dialog.Header><Dialog.Title>{attendance("week.unsavedTitle")}</Dialog.Title></Dialog.Header>
-              <Dialog.Body><Text fontSize="sm">{attendance("week.unsavedBody")}</Text></Dialog.Body>
-              <Dialog.Footer>
-                <Dialog.ActionTrigger asChild>
-                  <Button size="sm" variant="outline">{attendance("week.keepEditing")}</Button>
-                </Dialog.ActionTrigger>
-                <Button size="sm" colorPalette="red" onClick={() => {
-                  const target = leaveTo;
-                  setDraft({});
-                  setLeaveTo(null);
-                  if (target) go(target);
-                }}>{attendance("week.discard")}</Button>
-              </Dialog.Footer>
-            </Dialog.Content>
-          </Dialog.Positioner>
-        </Portal>
-      </Dialog.Root>
     </GridItem>
   </SimpleGrid>;
 }
