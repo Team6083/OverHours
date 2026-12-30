@@ -6,7 +6,7 @@ import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/l
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
-import { resolveDay, sessionId } from "@/lib/lab-hours";
+import { listPlans, resolveDay, sessionId } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
@@ -14,15 +14,14 @@ import Schedule from "./Schedule";
 
 export type Params = { manage?: string; start?: string; view?: string; month?: string; session?: string };
 
-export default async function LabHours({ searchParams, manage = false }: { searchParams: Promise<Params>; manage?: boolean }) {
+export default async function LabHours({ searchParams }: { searchParams: Promise<Params> }) {
   const session = await auth();
   if (!session?.user.id) return redirectToSignIn();
   const today = getToday();
-  const { manage: mode, start, view, month, session: target } = await searchParams;
+  const { manage, start, view, month, session: target } = await searchParams;
   const viewer = session.user.id;
   const isAdmin = session.user.role === Role.ADMIN;
-  const admin = (manage || mode === "1") && isAdmin;
-  if (manage && !admin) return null;
+  const admin = manage === "1" && isAdmin;
   let linked: string | undefined;
   if (target !== undefined) {
     if (!sessionId.safeParse(target).success) notFound();
@@ -37,15 +36,9 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     : null;
   const dates = weekDates(weekStartOf(anchor));
   const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
-  const upcoming = admin ? await prisma.labSession.findMany({
+  const plans = admin ? listPlans(await prisma.labSession.findMany({
     where: { date: { gte: today } }, orderBy: { date: "asc" },
-    select: { date: true, id: true, regular: true, period: true, status: true },
-  }) : [];
-  const listing = upcoming.flatMap(row => {
-    const layer = row.status ? "single" : row.period ? "period" : "regular";
-    const status = row.status ?? row.period?.status ?? row.regular?.status;
-    return status ? [{ id: row.id, date: row.date, layer, status } as const] : [];
-  });
+  })) : [];
   const rows = await prisma.labSession.findMany({
     where: { date: { in: requested } },
   });
@@ -75,6 +68,6 @@ export default async function LabHours({ searchParams, manage = false }: { searc
   const days = rows.filter(row => row.status || row.period || row.regular).map(row => ({
     ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
   }));
-  return <Schedule listing={listing} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  return <Schedule plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

@@ -4,17 +4,18 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
-
 import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
 import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
+import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
-import type { LabDay } from "@/lib/lab-hours";
+import type { LabDay, PlanSummary } from "@/lib/lab-hours";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
 import LabWeek from "./LabWeek";
+import PlanList from "./PlanList";
 
 const colors = { OPEN: "green", ON_REQUEST: "cyan", CLOSED: "red", PENDING: "orange", empty: "gray" };
 const symbols = { OPEN: LuCircleCheck, ON_REQUEST: LuCheck, PENDING: LuCircleHelp, CLOSED: LuCircleX, empty: LuMinus };
@@ -25,11 +26,11 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 }
 
 type Props = {
-  canManage: boolean; listing: Pick<LabDay, "id" | "date" | "layer" | "status">[];
+  canManage: boolean; plans: PlanSummary[];
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ canManage, listing, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -44,45 +45,38 @@ export default function Schedule({ canManage, listing, dates, anchor, today, cal
   const router = useRouter();
   const [picked, setPicked] = useState(anchor);
   const [dirty, setDirty] = useState(false);
-  const canLeave = () => !dirty || window.confirm(attendance("week.unsavedBody"));
+  const { ask, dialog } = useUnsavedDialog();
+  const leave = (action: () => void) => ask(dirty, action);
   const url = (date: string, edit = admin) => `/lab-hours?start=${date}${edit ? "&manage=1" : ""}`;
   const monthUrl = (month: string) => `${url(anchor)}&view=month&month=${month}`;
   const close = () => {
     select(null);
     if (calendar || linked) router.replace(url(anchor), { scroll: false });
   };
-  const status = (row?: LabDay) => {
-    const value = row?.status ?? "PENDING";
-    return <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
-  };
+  const badge = (value: LabDay["status"]) =>
+    <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
+  const status = (row?: LabDay) => badge(row?.status ?? "PENDING");
 
   const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
     onDone={date => {
       select(null);
-      if (linked) return canLeave() ? url(date) : undefined;
       if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
-      if (!calendar && !dates.includes(date) && canLeave()) return url(date);
+      if (!linked && (calendar || dates.includes(date))) return;
+      if (!dirty) return url(date);
+      leave(() => router.push(url(date)));
     }} />;
 
   return <PageColumn><Stack gap="6">
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
-      <Button size="sm" variant="outline" onClick={() => { if (canLeave()) router.push(url(anchor, !admin)); }}>
+      <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
         {t(admin ? "viewMember" : "viewAdmin")}
       </Button>
     </Flex>}
-    {admin && <details>
-      <summary style={{ cursor: "pointer" }}>{t("listing")} ({listing.length})</summary>
-      <Stack mt={2} maxH="16rem" overflowY="auto">
-        {!listing.length && <Text>{t("none")}</Text>}
-        {listing.map(item => <Button key={item.id} size="sm" variant="ghost" justifyContent="start" flexShrink={0}
-          onClick={() => { if (canLeave()) router.push(url(item.date) + "&session=" + item.id); }}>
-          {item.date} · {t(item.layer)} <Badge colorPalette={colors[item.status]}>{t(item.status)}</Badge>
-        </Button>)}
-      </Stack>
-    </details>}
-    <LabWeek setDirty={setDirty} {...{ dates, anchor, today, byDate, context, select, status }}
+    {admin && <PlanList plans={plans} today={today} status={badge}
+      open={plan => leave(() => router.push(`${url(plan.date)}&session=${plan.id}`))} />}
+    <LabWeek setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}
       go={date => router.push(url(date), { scroll: false })}
       month={date => {
@@ -132,5 +126,6 @@ export default function Schedule({ canManage, listing, dates, anchor, today, cal
         </Dialog.Positioner>
       </Portal>
     </Dialog.Root>
+    {dialog}
   </Stack></PageColumn>;
 }
