@@ -74,7 +74,7 @@ async function changeDay(id: string, form: FormData) {
   if (typeof expected !== "string") return "invalid";
   return prisma.$transaction(async tx => {
     const row = await tx.labSession.findUnique({ where: { id } });
-    if (!row) return "conflict";
+    if (!row || !(row.status || row.period || row.regular)) return "conflict";
     const day = resolveDay(row);
     if (planKey(day) !== expected) return "conflict";
     if (form.has("following")) return changeSeries(tx, row, form);

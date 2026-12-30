@@ -24,7 +24,7 @@ export async function changeDuty(input: DutyChange) {
   try {
     const result = await prisma.$transaction(async tx => {
       const row = await tx.labSession.findUnique({ where: { id } });
-      if (!row || row.date !== date) return "changed";
+      if (!row || !(row.status || row.period || row.regular) || row.date !== date) return "changed";
       if (action.type !== "manage" && date < getToday()) return "changed";
       const current = row[key] ?? vacant;
       if (current.userId !== expected.userId || current.policy !== expected.policy ||
