@@ -27,7 +27,6 @@ export async function saveChecklist(input: ChecklistTemplate) {
   } catch (error) {
     if (!(error instanceof Error && "code" in error && (error.code === "P2002" || error.code === "P2034"))) throw error;
   }
-  revalidatePath("/admin/lab-hours");
   revalidatePath("/lab-hours");
   return saved ? "saved" : "changed";
 }

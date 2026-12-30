@@ -9,13 +9,16 @@ import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
+import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import type { ClosingSnapshot } from "@/generated/prisma";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
+import type { PlanSummary } from "@/lib/lab-hours";
 import type { ShiftDay } from "@/lib/lab-shifts";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
 import LabWeek from "./LabWeek";
+import PlanList from "./PlanList";
 import { ShiftDraft } from "./Shifts";
 
 const colors = { OPEN: "green", ON_REQUEST: "cyan", CLOSED: "red", PENDING: "orange", empty: "gray" };
@@ -81,16 +84,8 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
         {t(admin ? "viewMember" : "viewAdmin")}
       </Button>
     </Flex>}
-    {admin && <details>
-      <summary style={{ cursor: "pointer" }}>{t("listing")} ({listing.length})</summary>
-      <Stack mt={2} maxH="16rem" overflowY="auto">
-        {!listing.length && <Text>{t("none")}</Text>}
-        {listing.map(item => <Button key={item.id} size="sm" variant="ghost" justifyContent="start" flexShrink={0}
-          onClick={() => { if (canLeave()) router.push(url(item.date) + "&session=" + item.id); }}>
-          {item.date} · {t(item.layer)} <Badge colorPalette={colors[item.status]}>{t(item.status)}</Badge>
-        </Button>)}
-      </Stack>
-    </details>}
+    {admin && <PlanList plans={plans} today={today} status={badge}
+      open={plan => leave(() => router.push(`${url(plan.date)}&session=${plan.id}`))} />}
     <ShiftDraft.Provider value={markWeek}>
     <LabWeek weekShift={weekShift} setDirty={setDirty} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}

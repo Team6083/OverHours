@@ -34,6 +34,5 @@ export async function saveRoster(input: RosterInput) {
     throw error;
   } finally {
     revalidatePath("/lab-hours");
-    revalidatePath("/admin/lab-hours");
   }
 }
