@@ -493,7 +493,7 @@ Run `npx prisma db push` once after deploying so the `Card`, `CardBindRequest`, 
 
 Members view the lab's planned opening days and hours on `/lab-hours` (and today's summary on the home page) and
 can claim or release opening and closing duties when the session allows it. Admins manage the schedule on
-`/admin/lab-hours`, layering single-day overrides over special periods (such as build season or breaks) and regular
+the same page through **Manage schedule**, which also lists every schedule from today on, layering single-day overrides over special periods (such as build season or breaks) and regular
 weekly schedules, and choosing who may claim each duty. Each session has a stable link (`/lab-hours?session=<id>`)
 that keeps working if the session moves to another date. Merging users moves their duties to the kept user, and
 deleting a user leaves those duties vacant.

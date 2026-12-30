@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useEffect, useState } from "react";
 
-import { Badge, Box, Button, Card, Dialog, GridItem, HStack, IconButton, Portal, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Card, GridItem, HStack, IconButton, SimpleGrid, Stack, Table, Text } from "@chakra-ui/react";
 import { TitleBar } from "@team6083/ui";
 import { LuSettings2 } from "react-icons/lu";
 
@@ -35,7 +35,6 @@ export default function LabWeek({ weekShift, setDirty, dates, anchor, today, byD
     if (date !== selected && (!weekShift || window.confirm(attendance("week.unsavedBody")))) pick(date);
   };
   const [draft, setDraft] = useState<WeekDraft>({});
-  const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const dirty = Object.keys(draft).length > 0;
   useEffect(() => {
     setDirty(dirty);

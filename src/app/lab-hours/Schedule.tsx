@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
-
 import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
 import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
@@ -28,12 +27,12 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 }
 
 type Props = {
-  canManage: boolean; listing: Pick<ShiftDay, "id" | "date" | "layer" | "status">[];
+  canManage: boolean; plans: PlanSummary[];
   reporting?: React.ReactNode;
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (ShiftDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ reporting, canManage, listing, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ reporting, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -68,16 +67,17 @@ export default function Schedule({ reporting, canManage, listing, dates, anchor,
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
     onDone={date => {
       select(null);
-      if (linked) return canLeave() ? url(date) : undefined;
       if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
-      if (!calendar && !dates.includes(date) && canLeave()) return url(date);
+      if (!linked && (calendar || dates.includes(date))) return;
+      if (!dirty) return url(date);
+      leave(() => router.push(url(date)));
     }} />;
 
   return <PageColumn><Stack gap="6">
     {reporting}
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
-      <Button size="sm" variant="outline" onClick={() => { if (canLeave()) router.push(url(anchor, !admin)); }}>
+      <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
         {t(admin ? "viewMember" : "viewAdmin")}
       </Button>
     </Flex>}
@@ -144,5 +144,6 @@ export default function Schedule({ reporting, canManage, listing, dates, anchor,
         </Dialog.Positioner>
       </Portal>
     </Dialog.Root>
+    {dialog}
   </Stack></PageColumn>;
 }
