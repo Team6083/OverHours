@@ -44,8 +44,8 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
     run(async () => {
       try {
         const result = await reportLab({ ...snapshot, action });
-        toaster.create({ type: result === "saved" ? "success" : "error", title: t(result) });
-        if (result === "saved" || result === "changed") setMode(null);
+        toaster.create({ type: result === "saved" ? "success" : "error", title: result === "checklistChanged" ? list("changed") : t(result) });
+        if (result === "saved" || result === "changed" || result === "checklistChanged") setMode(null);
       } catch (error) {
         toaster.create({ type: "error", title: errorMessage(error) });
       }
@@ -81,7 +81,7 @@ export default function LabControls({ template, snapshot, next, names, undo, rem
             <Dialog.Header pe={12}><Dialog.Title>{mode && t(mode === "close" ? "reportClose" : mode)}</Dialog.Title></Dialog.Header>
             <Dialog.Body pb={6}>
               {unavailable ? <Stack gap={4}>
-                <Alert.Root status="warning"><Alert.Indicator /><Alert.Title>{t("changed")}</Alert.Title></Alert.Root>
+                <Alert.Root status="warning"><Alert.Indicator /><Alert.Title>{mode === "close" && template && template.version !== templateVersion ? list("changed") : t("changed")}</Alert.Title></Alert.Root>
                 <Button size="sm" variant="outline" onClick={() => setMode(null)}>{t("close")}</Button>
               </Stack> : <form onSubmit={event => {
                 event.preventDefault();

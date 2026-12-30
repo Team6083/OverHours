@@ -20,7 +20,7 @@ export default function LeaderboardTable(props: {
   return (
     <Table.Root size="sm">
       <Table.Header>
-        <Table.Row bg="transparent">
+        <Table.Row>
           <Table.ColumnHeader>{t("columns.ranking")}</Table.ColumnHeader>
           <Table.ColumnHeader>{t("columns.user")}</Table.ColumnHeader>
           <Table.ColumnHeader {...hoursAlign}>{t("columns.totalTime")}</Table.ColumnHeader>
@@ -28,7 +28,7 @@ export default function LeaderboardTable(props: {
       </Table.Header>
       <Table.Body>
         {rankings.slice(0, limits).map(({ id, name, duration }, index) => (
-          <Table.Row key={id} bg="transparent">
+          <Table.Row key={id}>
             <Table.Cell><RankingBadge ranking={index + 1} size="md" /></Table.Cell>
             <Table.Cell>{name}</Table.Cell>
             <Table.Cell {...hoursAlign}>
