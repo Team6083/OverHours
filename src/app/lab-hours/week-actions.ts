@@ -12,7 +12,7 @@ import prisma from "@/lib/prisma";
 const status = z.enum(statuses);
 const changes = z.array(z.object({
   date: z.string().refine(isCalendarDate),
-  expected: z.object({ id: sessionId, status }).nullable(),
+  expected: z.object({ id: sessionId, status: z.union([status, z.literal("PENDING")]) }).nullable(),
   status,
 })).min(1).max(7);
 

@@ -13,8 +13,8 @@ import { changeDuty } from "./duty-actions";
 
 type Props = { compact?: boolean; day: LabDay & { duties: Duties }; context: DutyContext };
 
-function Settings({ current, context, open, save, cancel, busy, saving }: {
-  current: Duty; context: DutyContext; open: boolean; save: (next: Duty, expected: Duty) => void; cancel: () => void; busy: boolean; saving: boolean;
+function Settings({ opener, current, context, open, save, cancel, busy, saving }: {
+  opener: boolean; current: Duty; context: DutyContext; open: boolean; save: (next: Duty, expected: Duty) => void; cancel: () => void; busy: boolean; saving: boolean;
 }) {
   const t = useTranslations("LabDuties");
   const [expected] = useState(current);
@@ -23,23 +23,24 @@ function Settings({ current, context, open, save, cancel, busy, saving }: {
   const [userId, setUser] = useState(current.userId);
   const teamId = policy === "TEAM" ? team : null;
   return <Stack gap="3">
-    <label>{t("policy")}
+    <Stack as="label" gap={2}><Text fontSize="sm">{t("policy")}</Text>
       <NativeSelect.Root>
         <NativeSelect.Field value={policy} onChange={e => {
           const value = policies.find(item => item === e.target.value);
           if (value) setPolicy(value);
+          if (value === "NOT_REQUIRED") setUser(null);
         }}>
-          {policies.map(value => <option key={value} value={value}>{t(value)}</option>)}
+          {policies.filter(p => opener || p !== "NOT_REQUIRED").map(value => <option key={value} value={value}>{t(value)}</option>)}
         </NativeSelect.Field><NativeSelect.Indicator />
       </NativeSelect.Root>
-    </label>
+    </Stack>
     {policy === "TEAM" && <NativeSelect.Root>
       <NativeSelect.Field aria-label={t("choose")} value={team ?? ""} onChange={e => setTeam(e.target.value || null)}>
         <option value="">{t("choose")}</option>
         {context.teams.map(item => <option key={item.id} value={item.id}>{t("group", { team: item.name })}</option>)}
       </NativeSelect.Field><NativeSelect.Indicator />
     </NativeSelect.Root>}
-    {open && <MemberCombobox members={context.members} value={userId ? [userId] : []}
+    {open && policy !== "NOT_REQUIRED" && <MemberCombobox members={context.members} value={userId ? [userId] : []}
       placeholder={t("member")} onValueChange={e => setUser(e.value[0] ?? null)} />}
     <Flex gap="2" justify="end" wrap="wrap">
       {userId && <Button variant="ghost" size="xs" me="auto" onClick={() => setUser(null)}>{t("clear")}</Button>}
@@ -87,19 +88,20 @@ export default function DutiesPanel({ day, context, compact }: Props) {
     {dutyKeys.map(key => {
       const duty = day.duties[key];
       const mine = duty.userId === context.viewer;
-      const canClaim = open && !duty.userId && duty.eligible;
+      const exempt = duty.policy === "NOT_REQUIRED";
+      const canClaim = open && !exempt && !duty.userId && duty.eligible;
       return <Stack key={key} borderWidth={compact ? 0 : "1px"} rounded="md" p={compact ? 0 : 3}>
         <Flex align="center" gap="2" minH="8">
           <Text flexShrink={0} fontWeight="medium">{t(key)}</Text>
-          <Text flex="1" minW="0" truncate title={duty.name ?? undefined}>{duty.name ?? t(duty.userId ? "unknown" : open ? "vacant" : "unassigned")}</Text>
+          <Text flex="1" minW="0" truncate title={duty.name ?? undefined}>{exempt ? t("NOT_REQUIRED") : duty.name ?? t(duty.userId ? "unknown" : open ? "vacant" : "unassigned")}</Text>
           {!context.admin && !past && (mine || canClaim) && <Button size="xs" variant="outline" loading={saving === key} disabled={busy}
             onClick={() => submit(key, { type: mine ? "release" : "claim" })}>{t(mine ? "release" : "claim")}</Button>}
           {context.admin && !edit && <Button variant="outline" size="xs" disabled={busy}
             onClick={() => setEdit(key)}><LuSettings2 />{t("manage")}</Button>}
         </Flex>
-        {edit === key ? <Settings current={duty} context={context} open={open} busy={busy} saving={saving === key}
+        {edit === key ? <Settings opener={key === "opener"} current={duty} context={context} open={open} busy={busy} saving={saving === key}
           cancel={() => setEdit(null)} save={(next, expected) => submit(key, { type: "manage", next }, expected)} /> :
-          <Text truncate fontSize="sm" color="fg.muted">{duty.policy === "TEAM"
+          !exempt && <Text truncate fontSize="sm" color="fg.muted">{duty.policy === "TEAM"
             ? t("group", { team: duty.teamName ?? t("unknown") }) : t(duty.policy)}</Text>}
       </Stack>;
     })}

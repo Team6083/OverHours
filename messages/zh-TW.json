@@ -260,6 +260,7 @@
     "loadFailed": "載入失敗"
   },
   "LabDuties": {
+    "NOT_REQUIRED": "免開門",
     "planned": "預定開放",
     "todayPlan": "今日實驗室排程",
     "weekLink": "整週排程",
@@ -306,7 +307,14 @@
     "save": "儲存變更",
     "invalid": "請確認日期、星期與時段，備註最多 200 字。",
     "failed": "無法儲存排程，請再試一次。",
-    "OPEN": "開放",
+    "OPEN": "會開",
+    "ON_REQUEST": "可開",
+    "requestHint": "請事先提出需求，沒有人預約就不開放。",
+    "listing": "已排定的場次",
+    "viewMember": "成員檢視",
+    "viewAdmin": "管理排程",
+    "createLabel": "新增排程",
+    "none": "目前沒有已排定的場次",
     "PENDING": "待確認",
     "CLOSED": "不開放",
     "status": "預定狀態",

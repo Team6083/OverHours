@@ -16,12 +16,13 @@ import WeekPlan, { type WeekDraft } from "./WeekPlan";
 
 type Day = LabDay & { duties: Duties };
 type Props = {
+  setDirty: (value: boolean) => void;
   dates: string[]; anchor: string; today: string; byDate: Map<string, Day>; context: DutyContext;
   select: (date: string) => void; go: (date: string) => void; month: (date: string) => void;
   mark: (day?: Day) => ReactNode; status: (day?: Day) => ReactNode;
 };
 
-export default function LabWeek({ dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
+export default function LabWeek({ setDirty, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
   const t = useTranslations("LabHours");
   const duty = useTranslations("LabDuties");
   const attendance = useTranslations("Attendance");
@@ -31,11 +32,12 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const dirty = Object.keys(draft).length > 0;
   useEffect(() => {
+    setDirty(dirty);
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [dirty, setDirty]);
   const navigate = (date: string) => {
     if (dirty) setLeaveTo(date);
     else go(date);
@@ -68,6 +70,7 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
                   <Text truncate>{[current?.opens && current.opens + "–" + current.closes, current?.note].filter(Boolean).join(" · ")}</Text>
                 </Button>}
               </HStack>
+              {current?.status === "ON_REQUEST" && <Text fontSize="sm" color="fg.muted">{t("requestHint")}</Text>}
               {current && <DutiesPanel key={current.id} day={current} context={context} compact />}
             </Stack>
           </Card.Body>
@@ -110,10 +113,11 @@ export default function LabWeek({ dates, anchor, today, byDate, context, select,
               {dutyKeys.map(key => {
                 const slot = row?.duties[key];
                 const mine = slot?.userId === context.viewer;
-                const name = slot?.userId ? slot.name ?? duty("unknown") : row?.status === "OPEN" ? duty("vacant") : "—";
+                const exempt = slot?.policy === "NOT_REQUIRED";
+                const name = exempt ? duty("NOT_REQUIRED") : slot?.userId ? slot.name ?? duty("unknown") : row?.status === "OPEN" ? duty("vacant") : "—";
                 return <Table.Cell key={key} textAlign="center" px={1} py={{ base: 1, md: 2 }}>
                   <WeekOption active={mine} palette="cyan" w="full" minW={0}
-                    disabled={name === "—"} aria-label={label(date) + " " + duty(key) + " " + name}
+                    disabled={exempt || name === "—"} aria-label={label(date) + " " + duty(key) + " " + name}
                     title={name} onClick={() => { setSelected(date); select(date); }}>
                     <Text truncate>{name}</Text>
                   </WeekOption>

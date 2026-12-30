@@ -24,7 +24,7 @@ export default async function TodayLab({ date, names, images }: Props) {
   const day = resolveDay(row);
   const [t, duty] = await Promise.all([getTranslations("LabHours"), getTranslations("LabDuties")]);
   const label = day.status === "OPEN" ? duty("planned") : t(day.status);
-  const color = { OPEN: "blue", PENDING: "orange", CLOSED: "gray" }[day.status];
+  const color = { OPEN: "blue", ON_REQUEST: "cyan", PENDING: "orange", CLOSED: "gray" }[day.status];
 
   function person(id: string | null | undefined, showName = false) {
     const name = id ? names[id] ?? duty("unknown") : duty("vacant");
@@ -43,7 +43,7 @@ export default async function TodayLab({ date, names, images }: Props) {
       <HStack ms="auto" gap={3}>
         {day.status === "OPEN" && dutyKeys.map(key => <HStack key={key} gap={1}>
           <Text color="fg.muted">{duty(key)}</Text>
-          {person(row[key]?.userId)}
+          {row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(row[key]?.userId)}
         </HStack>)}
         <LuChevronDown className="lab-chevron" aria-hidden />
       </HStack>
@@ -61,7 +61,7 @@ export default async function TodayLab({ date, names, images }: Props) {
       {day.status === "OPEN" && <SimpleGrid columns={2} gap={2}>
         {dutyKeys.map(key => <HStack key={key} gap={1} minW={0}>
           <Text color="fg.muted" whiteSpace="nowrap">{duty(key)}</Text>
-          {person(row[key]?.userId, true)}
+          {row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(row[key]?.userId, true)}
         </HStack>)}
       </SimpleGrid>}
     </Stack>

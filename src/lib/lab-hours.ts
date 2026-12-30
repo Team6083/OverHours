@@ -3,7 +3,7 @@ import { z } from "zod";
 import { datesInRange, isCalendarDate, weekdayOf } from "./attendance";
 
 const date = z.string().refine(isCalendarDate);
-export const statuses = ["OPEN", "CLOSED", "PENDING"] as const;
+export const statuses = ["OPEN", "ON_REQUEST", "CLOSED"] as const;
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
 const plan = {
   opens: time,
@@ -12,7 +12,7 @@ const plan = {
   note: z.string().trim().max(200).default(""),
 };
 
-type Plan = { status: typeof statuses[number]; opens: string | null; closes: string | null };
+type Plan = { status: typeof statuses[number] | "PENDING"; opens: string | null; closes: string | null };
 export const layers = ["regular", "period"] as const;
 export const layerSchema = z.enum([...layers, "single"]);
 type Layer = z.infer<typeof layerSchema>;

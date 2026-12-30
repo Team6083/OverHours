@@ -85,11 +85,11 @@ it("blocks non-admin writes on the server", async () => {
   expect(db.update).not.toHaveBeenCalled();
 });
 
-it("allows a pending day without hours and clears any previous time", async () => {
-  const day = { date: range.start, status: "PENDING" };
+it("allows an on-request day without hours and clears any previous time", async () => {
+  const day = { date: range.start, status: "ON_REQUEST" };
   expect(await saveHours(first, form({ ...day, ...rev }))).toBe(range.start);
   expect(db.update).toHaveBeenCalledWith({ where: { id: first }, data: { ...day, note: "", opens: null, closes: null } });
-  for (const status of ["PENDING", "CLOSED", "UNKNOWN"]) {
+  for (const status of ["PENDING", "ON_REQUEST", "CLOSED", "UNKNOWN"]) {
     expect(await saveHours(first, form({ ...day, ...rev, status, opens: "09:00", closes: "17:00" }))).toBe("invalid");
   }
 });
@@ -206,10 +206,10 @@ const day = (id: string, rest = {}) => ({ id, date: range.start, status: null, o
 it("edits a repeat from the chosen day on without touching other layers", async () => {
   db.findUnique.mockResolvedValue(day(first));
   db.findMany.mockResolvedValueOnce([day(first), day(second, { period: camp })]);
-  expect(await saveHours(first, form({ status: "PENDING", note: "Exams", following: "regular", ...seen(day(first)) }))).toBe(range.start);
+  expect(await saveHours(first, form({ status: "ON_REQUEST", note: "Exams", following: "regular", ...seen(day(first)) }))).toBe(range.start);
   expect(db.findMany).toHaveBeenCalledWith({ where: { date: { gte: range.start }, regular: { is: { seriesId: "term" } } } });
   expect(db.updateMany).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: [first, second] } }, data: {
-    regular: { status: "PENDING", opens: null, closes: null, note: "Exams", seriesId: "term" },
+    regular: { status: "ON_REQUEST", opens: null, closes: null, note: "Exams", seriesId: "term" },
   } });
   expect(db.deleteMany).not.toHaveBeenCalled();
 });

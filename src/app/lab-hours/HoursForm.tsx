@@ -86,8 +86,8 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
         </SegmentGroup.Root>
         <Text fontSize="sm" color="fg.muted">{layer === "regular" ? t("regularHint") : t("periodHint")}</Text>
         <Flex gap="3" wrap="wrap">
-          <label>{t("from")}<Input required name="start" type="date" defaultValue={start} /></label>
-          <label>{t("to")}<Input required name="end" type="date" defaultValue={start} /></label>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" defaultValue={start} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input required name="end" type="date" defaultValue={start} /></Stack>
         </Flex>
         <fieldset>
           <legend>{t("repeat")}</legend>
@@ -106,7 +106,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
         onCheckedChange={e => setFollowing(e.checked === true)}>
         <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label>{t("applyLater")}</Checkbox.Label>
       </Checkbox.Root>}
-      {row && !following && <label>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></label>}
+      {row && !following && <Stack as="label" gap={2}>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></Stack>}
       <Stack gap="2">
         <Text>{t("status")}</Text>
         <SegmentGroup.Root value={state} onValueChange={e => {
@@ -119,6 +119,7 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
           </SegmentGroup.Item>)}
         </SegmentGroup.Root>
       </Stack>
+      {state === "ON_REQUEST" && <Text color="fg.muted" fontSize="sm">{t("requestHint")}</Text>}
       {state === "OPEN" && <Checkbox.Root checked={timed} onCheckedChange={e => setTimed(e.checked === true)}>
         <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label>{t("time")}</Checkbox.Label>
       </Checkbox.Root>}
@@ -133,11 +134,11 @@ export default function HoursForm({ start, row, series, onDone }: Props) {
           </Slider.Control>
         </Slider.Root>
       </Box>}
-      <label>{t("note")}<Input name="note" maxLength={200} placeholder={t("hint")} defaultValue={row?.note} /></label>
+      <Stack as="label" gap={2}>{t("note")}<Input name="note" maxLength={200} placeholder={t("hint")} defaultValue={row?.note} /></Stack>
       {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
       <Flex justify="end" gap="2">
         <Button variant="outline" type="button" disabled={pending} onClick={() => onDone(start)}>{t("dismiss")}</Button>
-        <Button type="submit" disabled={outdated} loading={pending}>{row ? t("save") : t("add")}</Button>
+        <Button type="submit" disabled={outdated || state === "PENDING"} loading={pending}>{row ? t("save") : t("add")}</Button>
       </Flex>
       {following && <Button variant="outline" colorPalette="red" type="submit" name="remove" value="1"
         formNoValidate disabled={outdated} loading={pending}>

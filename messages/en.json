@@ -260,6 +260,7 @@
     "loadFailed": "Failed to load"
   },
   "LabDuties": {
+    "NOT_REQUIRED": "Not needed",
     "planned": "Scheduled",
     "todayPlan": "Today’s lab plan",
     "weekLink": "Week",
@@ -306,7 +307,14 @@
     "save": "Save changes",
     "invalid": "Check dates, weekdays and times. Notes can contain up to 200 characters.",
     "failed": "Could not save lab hours. Try again.",
-    "OPEN": "Open",
+    "OPEN": "Will open",
+    "ON_REQUEST": "Can open",
+    "requestHint": "Ask in advance. Without a request the lab stays closed.",
+    "listing": "Scheduled days",
+    "viewMember": "Member view",
+    "viewAdmin": "Manage schedule",
+    "createLabel": "Add schedule",
+    "none": "No upcoming sessions",
     "PENDING": "Pending",
     "CLOSED": "Closed",
     "status": "Planned status",
