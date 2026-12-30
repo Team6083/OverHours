@@ -128,10 +128,10 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
               </MonthGrid>}
               {current && <ShiftDraft.Provider value={markModal}><DutiesPanel key={current.id} day={current} context={context} /></ShiftDraft.Provider>}
               {current?.checklist && <ChecklistResult key={`checklist:${current.id}`} snapshot={current.checklist} />}
-              {current && admin && !modalShift ? <details key={selected}>
+              {current && admin ? <details key={selected} hidden={modalShift}>
                 <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
                 <Box pt="4">{form}</Box>
-              </details> : !modalShift && form}
+              </details> : form}
               {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
