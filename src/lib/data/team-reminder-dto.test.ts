@@ -82,13 +82,14 @@ vi.mock("../prisma", () => {
         return Object.assign(row, rest);
       },
       updateMany: async ({ where, data }: {
-        where: { ruleId: string; runKey: string; result: string | { in: string[] }; nextAttemptAt?: { lte: Date }; sentAt?: Date | { lt: Date } };
+        where: { ruleId: string; runKey: string | { startsWith: string }; result: string | { in: string[] }; nextAttemptAt?: { lte: Date }; sentAt?: Date | { lt: Date } };
         data: Omit<Partial<DeliveryRow>, "failures" | "remindedUserIds">
           & { failures?: number | { increment: number }; remindedUserIds?: { push: string[] } };
       }) => {
         const results = typeof where.result === "string" ? [where.result] : where.result.in;
         const { sentAt } = where;
-        const rows = db.deliveries.filter(row => row.ruleId === where.ruleId && row.runKey === where.runKey && results.includes(row.result)
+        const rows = db.deliveries.filter(row => row.ruleId === where.ruleId
+          && (typeof where.runKey === "string" ? row.runKey === where.runKey : row.runKey.startsWith(where.runKey.startsWith)) && results.includes(row.result)
           && (!where.nextAttemptAt || (row.nextAttemptAt && row.nextAttemptAt <= where.nextAttemptAt.lte))
           && (!sentAt || (sentAt instanceof Date ? row.sentAt?.getTime() === sentAt.getTime() : row.sentAt && row.sentAt < sentAt.lt)));
         const { failures, remindedUserIds, ...rest } = data;
@@ -539,6 +540,11 @@ describe("setTeamReminderWebhook", () => {
     db.deliveries = [{ ruleId: "r1", runKey: "2026-11-13", result: "gaveUp", remindedUserIds: ["u2"], failures: 5, nextAttemptAt: null }];
     await setTeamReminderWebhook(PARENT, "https://hooks.example.test/fixed");
     expect(db.deliveries[0]).toMatchObject({ result: "failed", failures: 0, remindedUserIds: ["u2"], nextAttemptAt: new Date("2026-11-13T21:00:00Z") });
+
+    db.deliveries = ["2026-11-13:labLate", "2026-11-12:labLate"].map(runKey =>
+      ({ ruleId: "r1", runKey, result: "gaveUp", remindedUserIds: [], failures: 5, nextAttemptAt: null }));
+    await setTeamReminderWebhook(PARENT, "https://hooks.example.test/fixed");
+    expect(db.deliveries.map(row => row.result)).toEqual(["failed", "gaveUp"]);
 
     db.deliveries[0].result = "sent";
     await setTeamReminderWebhook(PARENT, "https://hooks.example.test/other");
