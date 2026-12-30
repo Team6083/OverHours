@@ -11,6 +11,8 @@ const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** `config` of an "unanswered" rule. New fields must be optional so saved rules stay valid. */
 export const unansweredConfigSchema = z.object({
+  labTomorrow: z.boolean().optional(),
+  labLate: z.boolean().optional(),
   weekdays: z.array(z.number().int().min(1).max(7)).max(7).transform(days => [...new Set(days)].sort()),
   daysAhead: z.number().int().min(1).max(MAX_DAYS_AHEAD),
   /** Members of these teams (sub-teams included) are never reminded, e.g. a mentors team joined by Keycloak role. */

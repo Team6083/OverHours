@@ -480,6 +480,8 @@
     "label": "Rank {rank}"
   },
   "TeamReminders": {
+    "labTomorrow": "Send tomorrow’s lab plan at the daily reminder time",
+    "labLate": "Notify when the lab is overdue to open",
     "enabled": "Send a reminder every day",
     "weekdays": "Days that must be filled in",
     "weekdaysHelp": "Only these days of the week count.",

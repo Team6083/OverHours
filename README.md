@@ -281,6 +281,8 @@ The roles must be in the access token, which they are by default (`realm_access`
 
 ### Team reminders
 
+Teams can independently enable two lab notifications on the same webhook. The daily reminder time controls tomorrow’s plan. The overdue notice uses today’s planned opening or reminder time and stops at closing time. It skips days with no required opener. Both default to off, work with attendance reminders disabled, and use separate daily delivery and retry records in the existing scheduler.
+
 Each team can remind its members in Slack to fill in their availability. Admins set it on the team's page under
 `/admin/teams`:
 
