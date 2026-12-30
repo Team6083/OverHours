@@ -446,9 +446,9 @@
       "saved": "Saved",
       "saveFailed": "Could not save",
       "unsavedTitle": "Unsaved changes",
-      "unsavedBody": "Your changes to this week haven't been saved. Switching weeks will discard them.",
+      "unsavedBody": "Your changes haven't been saved. Leaving will discard them.",
       "keepEditing": "Keep editing",
-      "discard": "Discard and switch"
+      "discard": "Discard changes"
     }
   },
   "RankMedal": {
