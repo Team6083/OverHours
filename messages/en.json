@@ -373,7 +373,7 @@
     "ON_REQUEST": "Can open",
     "requestHint": "Ask in advance. Without a request the lab stays closed.",
     "listing": "Schedules",
-    "remaining": "until {date}, {count, plural, one {# day} other {# days}} left",
+    "remaining": "until {date}, {count, plural, one {# scheduled day} other {# scheduled days}} left",
     "viewMember": "Member view",
     "viewAdmin": "Manage schedule",
     "createLabel": "Add schedule",

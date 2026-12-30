@@ -373,7 +373,7 @@
     "ON_REQUEST": "可開",
     "requestHint": "請事先提出需求，沒有人預約就不開放。",
     "listing": "已建立的排程",
-    "remaining": "到 {date}，還有 {count} 天",
+    "remaining": "到 {date}，剩 {count} 個排定日",
     "viewMember": "成員檢視",
     "viewAdmin": "管理排程",
     "createLabel": "新增排程",
