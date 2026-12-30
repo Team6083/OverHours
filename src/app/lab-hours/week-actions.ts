@@ -33,7 +33,7 @@ export async function saveLabWeek(input: z.infer<typeof changes>) {
       // Check every day before writing any change.
       for (const { date, expected } of parsed.data) {
         const row = byDate.get(date);
-        if (row ? row.id !== expected?.id || resolveDay(row).status !== expected.status : expected !== null) return "conflict";
+        if (row ? !(row.status || row.period || row.regular) || row.id !== expected?.id || resolveDay(row).status !== expected.status : expected !== null) return "conflict";
       }
       for (const { date, status } of parsed.data) {
         const row = byDate.get(date);
