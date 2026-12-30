@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useEffect, useState, useTransition } from "react";
 
-import { Badge, Button, HStack, IconButton, Input, Checkbox, Stack, Text } from "@chakra-ui/react";
+import { Badge, Button, Checkbox, HStack, IconButton, Input, Stack, Text } from "@chakra-ui/react";
 import { MemberCombobox, toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 import { LuPlus, LuTrash2, LuX } from "react-icons/lu";
 

@@ -1,6 +1,5 @@
 "use server";
 
-import { rosterKey } from "@/lib/roster-key";
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
@@ -8,6 +7,7 @@ import { getToday } from "@/lib/data/attendance-dto";
 import { resolveDay } from "@/lib/lab-hours";
 import { inOrder, planKey, type RosterInput, rosterSchema, withinHours } from "@/lib/lab-shifts";
 import prisma from "@/lib/prisma";
+import { rosterKey } from "@/lib/roster-key";
 
 export async function saveRoster(input: RosterInput) {
   const viewer = await auth();

@@ -1,5 +1,3 @@
-import { rosterKey } from "@/lib/roster-key";
-import { reportKey } from "@/lib/report-key";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 
@@ -17,7 +15,9 @@ import { resolveDay, sessionId } from "@/lib/lab-hours";
 import { rosterView } from "@/lib/lab-shifts";
 import { activeReports, canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
+import { reportKey } from "@/lib/report-key";
 import { redirectToSignIn } from "@/lib/require-sign-in";
+import { rosterKey } from "@/lib/roster-key";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
 import ChecklistSettings from "./ChecklistSettings";
 import Schedule from "./Schedule";
@@ -118,7 +118,7 @@ export default async function LabHours({ searchParams, manage = false }: { searc
     const undo = !admin && last && canUndoReport(item.date, opened, closed, now, zone) && (isAdmin || last.actorId === viewer)
       ? closed ? "close" as const : "open" as const : null;
     const activeNext = admin ? null : next;
-    if (admin ? !reminders : item.date !== today && !opened) return [];
+    if (admin ? !reminders : item.date !== today && (!opened || (closed && !undo))) return [];
     return [{ item, status, next: activeNext, undo, reminders }];
   });
   const needsClose = bars.some(bar => bar.next === "close");

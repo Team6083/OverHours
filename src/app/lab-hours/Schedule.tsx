@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
 import { PageColumn } from "@team6083/ui";
-import { LuChevronLeft, LuCheck, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
+import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
 import type { ClosingSnapshot } from "@/generated/prisma";
@@ -16,8 +16,8 @@ import type { ShiftDay } from "@/lib/lab-shifts";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
-import { ShiftDraft } from "./Shifts";
 import LabWeek from "./LabWeek";
+import { ShiftDraft } from "./Shifts";
 
 const colors = { OPEN: "green", ON_REQUEST: "cyan", CLOSED: "red", PENDING: "orange", empty: "gray" };
 const symbols = { OPEN: LuCircleCheck, ON_REQUEST: LuCheck, PENDING: LuCircleHelp, CLOSED: LuCircleX, empty: LuMinus };
