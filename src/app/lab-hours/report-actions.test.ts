@@ -1,8 +1,8 @@
-import { reportKey } from "@/lib/report-key";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { LabSession } from "@/generated/prisma";
 import { labStatus, type ReportInput } from "@/lib/lab-status";
+import { reportKey } from "@/lib/report-key";
 import { reportLab } from "./report-actions";
 
 const db = vi.hoisted(() => ({

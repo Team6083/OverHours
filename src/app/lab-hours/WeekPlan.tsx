@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 
 import { Alert, Badge, Button, HStack, IconButton, Stack, Table, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
-import { LuCheckCheck, LuCheck, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCheck, LuCheckCheck, LuWandSparkles, LuX } from "react-icons/lu";
 
 import { WeekOption } from "@/components/common/WeekControls";
 import type { LabDay } from "@/lib/lab-hours";
