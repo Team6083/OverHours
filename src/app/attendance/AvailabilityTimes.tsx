@@ -10,13 +10,18 @@ import { availabilityTime, type AvailabilityTime, coverage, type Plan } from "@/
 import type { BoardDay } from "@/lib/data/attendance-dto";
 import { teamDisplayName } from "@/lib/team-names";
 
-export function TimeLabel({ value }: { value: AvailabilityTime }) {
+function useTimeLabel(value?: AvailabilityTime) {
   const t = useTranslations("Attendance.times");
+  if (!value) return "";
   const { arrival, departure } = value;
-  if (arrival && departure) return <>{arrival}–{departure}</>;
-  if (arrival) return <>{t("start", { time: arrival })}</>;
-  if (departure) return <>{t("end", { time: departure })}</>;
-  return <>{t("unknown")}</>;
+  if (arrival && departure) return arrival + "–" + departure;
+  if (arrival) return t("start", { time: arrival });
+  if (departure) return t("end", { time: departure });
+  return t("unknown");
+}
+
+export function TimeLabel({ value }: { value: AvailabilityTime }) {
+  return useTimeLabel(value);
 }
 
 export function TimeEditor({ label, value, onChange }: {
@@ -26,13 +31,14 @@ export function TimeEditor({ label, value, onChange }: {
 }) {
   const t = useTranslations("Attendance.times");
   const [draft, setDraft] = useState<AvailabilityTime | null>(null);
+  const time = useTimeLabel(value);
   const valid = !draft || availabilityTime.safeParse(draft).success;
   return <Dialog.Root lazyMount unmountOnExit open={draft !== null} size="xs" placement="center"
     onOpenChange={({ open }) => setDraft(open ? value ?? {} : null)}>
     <Dialog.Trigger asChild>
-      <Button size="2xs" variant="ghost" px={1} gap={1} color={value ? "brand.fg" : "fg.muted"}
-        aria-label={label + " " + t("edit")} title={t("edit")}>
-        <LuClock />{value && <TimeLabel value={value} />}
+      <Button size="2xs" variant="ghost" gap={1} color={value ? "brand.fg" : "fg.muted"}
+        aria-label={[label, t("edit"), time].filter(Boolean).join(" ")} title={t("edit")}>
+        <LuClock />{time}
       </Button>
     </Dialog.Trigger>
     <Portal>
@@ -71,6 +77,7 @@ export function TimeEditor({ label, value, onChange }: {
 
 export function TeamCoverage({ day }: { day: BoardDay }) {
   const t = useTranslations("Attendance.times");
+  const statusLabel = useTranslations("Attendance.status");
   const locale = useLocale();
   const groups = new Map<string, { name: string; plans: Plan[] }>();
   for (const status of ["WILL_COME", "AVAILABLE"] as const) {
@@ -92,17 +99,17 @@ export function TeamCoverage({ day }: { day: BoardDay }) {
         return <Table.Root key={id} size="sm" aria-label={name}>
           <Table.Header>
             <Table.Row>
-              <Table.ColumnHeader px={1} title={t("period")}>{name}</Table.ColumnHeader>
-              <Table.ColumnHeader px={1} textAlign="end">{t("yes")}</Table.ColumnHeader>
-              <Table.ColumnHeader px={1} textAlign="end">{t("maybe")}</Table.ColumnHeader>
+              <Table.ColumnHeader title={t("period")}>{name}</Table.ColumnHeader>
+              <Table.ColumnHeader textAlign="end">{statusLabel("WILL_COME")}</Table.ColumnHeader>
+              <Table.ColumnHeader textAlign="end">{statusLabel("AVAILABLE")}</Table.ColumnHeader>
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {[...rows, ...(unknown.confirmed + unknown.available ? [{ ...unknown, label: t("unknown") }] : [])].map(row =>
               <Table.Row key={row.label}>
-                <Table.Cell px={1}>{row.label}</Table.Cell>
-                <Table.Cell px={1} textAlign="end" color="green.fg">{row.confirmed}</Table.Cell>
-                <Table.Cell px={1} textAlign="end" color="cyan.fg">{row.available}</Table.Cell>
+                <Table.Cell>{row.label}</Table.Cell>
+                <Table.Cell textAlign="end" color="green.fg">{row.confirmed}</Table.Cell>
+                <Table.Cell textAlign="end" color="cyan.fg">{row.available}</Table.Cell>
               </Table.Row>)}
           </Table.Body>
         </Table.Root>;

@@ -179,6 +179,7 @@ describe("GET /api/admin/lab-hours", () => {
         remindClose: null,
         openedAt: null,
         closedAt: null,
+        openerRequired: true,
         opener: { id: OPENER_ID, name: "Alex" },
         closer: null,
         updatedAt: "2027-01-10T12:00:00.000Z",
@@ -197,6 +198,7 @@ describe("GET /api/admin/lab-hours", () => {
         remindClose: "18:00",
         openedAt: null,
         closedAt: null,
+        openerRequired: true,
         opener: null,
         closer: { id: missingUserId, name: null },
         updatedAt: "2027-01-10T12:00:00.000Z",
@@ -449,4 +451,13 @@ describe("GET /api/admin/lab-hours", () => {
     expect(response.status).toBe(500);
     expect(await response.text()).not.toContain("internal-secret");
   });
+});
+
+it("skips incomplete plans and treats an incomplete lookup as missing", async () => {
+  const invalid = makeSession({ status: null });
+  db.labSession.findMany.mockResolvedValueOnce([invalid, makeSession({ id: OTHER_SESSION_ID, status: "ON_REQUEST" })]);
+  const response = await call("?start=2027-01-11&end=2027-01-17", "secret");
+  expect((await response.json()).data.sessions).toMatchObject([{ status: "onRequest", openerRequired: false }]);
+  db.labSession.findMany.mockResolvedValueOnce([invalid]);
+  expect((await call(`?session=${SESSION_ID}`, "secret")).status).toBe(404);
 });

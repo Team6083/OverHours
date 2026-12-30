@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
 import type { LabSession, Prisma } from "@/generated/prisma";
-import { editSchema, layerSchema, resolveDay, seriesSchema, sessionId } from "@/lib/lab-hours";
+import { editSchema, layerSchema, planKey, resolveDay, seriesSchema, sessionId } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
 async function retryWriteConflict<T>(write: () => Promise<T>) {
@@ -71,15 +71,15 @@ async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form:
 
 async function changeDay(id: string, form: FormData) {
   if (!sessionId.safeParse(id).success) return "invalid";
-  const rawRevision = form.get("revision");
-  if (typeof rawRevision !== "string" || !/^\d+$/.test(rawRevision)) return "invalid";
-  const expectedRevision = Number(rawRevision);
-  if (!Number.isSafeInteger(expectedRevision)) return "invalid";
+  const expected = form.get("expected");
+  if (typeof expected !== "string") return "invalid";
   return prisma.$transaction(async tx => {
     const row = await tx.labSession.findUnique({ where: { id } });
-    if (!row || row.updatedAt.getTime() !== expectedRevision) return "conflict";
+    if (!row) return "conflict";
+    const day = resolveDay(row);
+    if (planKey(day) !== expected) return "conflict";
     if (form.has("following")) return changeSeries(tx, row, form);
-    const { layer, fallback } = resolveDay(row);
+    const { layer, fallback } = day;
     if (form.has("restore")) {
       if (!fallback || form.get("restore") !== layer) return "conflict";
       const data = layer === "single"

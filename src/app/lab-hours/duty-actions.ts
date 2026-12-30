@@ -35,7 +35,7 @@ export async function changeDuty(input: DutyChange) {
         if (current.userId !== viewer) return "forbidden";
         next.userId = null;
       } else if (action.type === "claim") {
-        if (!open || current.userId) return "changed";
+        if (!open || current.userId || current.policy === "NOT_REQUIRED") return "changed";
         if (!admin) {
           const member = await tx.user.findUnique({ where: { id: viewer }, select: { teamIds: true } });
           const tree = current.policy === "TEAM" ? await getTeamTree(tx) : [];
@@ -44,6 +44,7 @@ export async function changeDuty(input: DutyChange) {
         next.userId = viewer;
       } else {
         next = action.next;
+        if (key !== "opener" && next.policy === "NOT_REQUIRED") return "invalid";
         if (!open && next.userId && next.userId !== current.userId) return "changed";
         if (next.teamId && !await tx.team.findUnique({ where: { id: next.teamId }, select: { id: true } })) return "invalid";
         if (next.userId && !await tx.user.findUnique({ where: { id: next.userId }, select: { id: true } })) return "invalid";

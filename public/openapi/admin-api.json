@@ -762,13 +762,13 @@
       },
       "LabHoursPlan": {
         "type": "string",
-        "enum": ["OPEN", "CLOSED", "PENDING"],
+        "enum": ["OPEN", "ON_REQUEST", "CLOSED", "PENDING"],
         "description": "Resolved plan for the day after applying single-day, period, and regular schedule layers."
       },
       "LabHoursStatus": {
         "type": "string",
-        "enum": ["scheduled", "lateOpen", "open", "lateClose", "closed", "early", "unclosed", "unopened", "cancelled", "off", "pending"],
-        "description": "Computed session status at `asOf` in `timeZone`. Active reports take precedence over schedule changes, including cancellation. `scheduled`: planned OPEN and not yet overdue; `lateOpen`: planned OPEN, not yet opened, at or past `opens` (or `remindOpen` when untimed); `open`: opened and before `closes` (or `remindClose` when untimed); `lateClose`: opened and at or past `closes` (or `remindClose` when untimed); `closed`: opened and closed (on/after `closes`, after midnight, or untimed); `early`: timed session closed on the same day before `closes`; `unclosed`: past session that was opened without a closing report; `unopened`: past planned OPEN session with no opening report; `cancelled`: single-day CLOSED override of an OPEN period/regular schedule; `off`: planned CLOSED without cancelling an OPEN schedule; `pending`: planned PENDING."
+        "enum": ["scheduled", "lateOpen", "open", "lateClose", "closed", "early", "unclosed", "unopened", "cancelled", "off", "pending", "onRequest"],
+        "description": "Computed session status at `asOf` in `timeZone`. Active reports take precedence over schedule changes, including cancellation. `scheduled`: planned OPEN and not yet overdue; `lateOpen`: planned OPEN, not yet opened, at or past `opens` (or `remindOpen` when untimed); `open`: opened and before `closes` (or `remindClose` when untimed); `lateClose`: opened and at or past `closes` (or `remindClose` when untimed); `closed`: opened and closed (on/after `closes`, after midnight, or untimed); `early`: timed session closed on the same day before `closes`; `unclosed`: past session that was opened without a closing report; `unopened`: past planned OPEN session with no opening report; `cancelled`: single-day CLOSED override of an OPEN period/regular schedule; `off`: planned CLOSED without cancelling an OPEN schedule; `pending`: legacy PENDING. `onRequest`: advance request needed. New closing reports are accepted only on the session date."
       },
       "LabHoursAssignee": {
         "type": "object",
@@ -844,6 +844,7 @@
             "nullable": true,
             "description": "UTC ISO 8601 instant of the active close report, or null if not closed or retracted"
           },
+          "openerRequired": { "type": "boolean", "description": "An opening duty is needed for this planned day." },
           "opener": { "$ref": "#/components/schemas/LabHoursAssignee" },
           "closer": { "$ref": "#/components/schemas/LabHoursAssignee" },
           "updatedAt": {
@@ -870,6 +871,7 @@
           "remindClose",
           "openedAt",
           "closedAt",
+          "openerRequired",
           "opener",
           "closer",
           "updatedAt",

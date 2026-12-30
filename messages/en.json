@@ -35,6 +35,7 @@
     "open": "Open",
     "closed": "Closed",
     "early": "Closed early",
+    "onRequest": "By request",
     "unclosed": "Not reported closed",
     "unopened": "Not reported open",
     "openedAt": "Opened at {time}",
@@ -351,6 +352,7 @@
     "limit": "Up to 20 duties and 48 shifts per duty."
   },
   "LabDuties": {
+    "NOT_REQUIRED": "Not needed",
     "planned": "Scheduled",
     "todayPlan": "Today’s lab plan",
     "weekLink": "Week",
@@ -397,7 +399,14 @@
     "save": "Save changes",
     "invalid": "Check dates, weekdays and times. Notes can contain up to 200 characters.",
     "failed": "Could not save lab hours. Try again.",
-    "OPEN": "Open",
+    "OPEN": "Will open",
+    "ON_REQUEST": "Can open",
+    "requestHint": "Ask in advance. Without a request the lab stays closed.",
+    "listing": "Scheduled days",
+    "viewMember": "Member view",
+    "viewAdmin": "Manage schedule",
+    "createLabel": "Add schedule",
+    "none": "No upcoming sessions",
     "PENDING": "Pending",
     "CLOSED": "Closed",
     "status": "Planned status",
@@ -437,8 +446,6 @@
       "coverage": "Coverage by team",
       "none": "No team",
       "period": "Time",
-      "yes": "Will come",
-      "maybe": "If needed",
       "start": "Arrives {time}",
       "end": "Leaves {time}"
     },
@@ -518,6 +525,8 @@
     "label": "Rank {rank}"
   },
   "TeamReminders": {
+    "labTomorrow": "Send tomorrow’s lab plan at the daily reminder time",
+    "labLate": "Notify when the lab is overdue to open",
     "enabled": "Send a reminder every day",
     "weekdays": "Days that must be filled in",
     "weekdaysHelp": "Only these days of the week count.",

@@ -1,3 +1,4 @@
+import { rosterKey } from "@/lib/roster-key";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { planKey, type RosterInput, rosterView } from "@/lib/lab-shifts";
@@ -15,11 +16,11 @@ const id = "1".repeat(24);
 const a = "2".repeat(24);
 const b = "3".repeat(24);
 const day = { date: "2027-01-04", status: "OPEN", opens: "09:00", closes: "18:00", note: "" } as const;
-const row = { id, ...day, updatedAt: new Date(100) };
+const row = { id, ...day, regular: null, period: null, updatedAt: new Date(100) };
 const shift = (start: string, end: string, userId: string | null) => ({ start, end, userId });
 const mentor = { name: "Mentor", continuous: true, shifts: [shift("12:00", "18:00", b), shift("09:00", "12:00", a)] };
 const patrol = { name: "安全巡查", continuous: true, shifts: [shift("09:00", "18:00", null)] };
-const input: RosterInput = { id, revision: 100, duties: [mentor, patrol] };
+const input: RosterInput = { id, revision: rosterKey(row), duties: [mentor, patrol] };
 const roster = { plan: planKey(day), duties: input.duties };
 const members = new Map([[a, "Alex"], [b, "Jamie"]]);
 
@@ -31,6 +32,7 @@ beforeEach(() => {
 });
 
 it("stores sorted bilingual duties without touching reports, attendance or door assignments", async () => {
+  db.labSession.findUnique.mockResolvedValue({ ...row, updatedAt: new Date(200) });
   expect(await saveRoster(input)).toBe("saved");
   expect(db.labSession.update).toHaveBeenCalledWith({ where: { id }, data: { roster: { set: {
     plan: planKey(day), duties: [{ ...mentor, shifts: [...mentor.shifts].reverse() }, patrol],
@@ -56,7 +58,7 @@ it("rejects blank and duplicate labels, malformed hours, reversed shifts and out
 });
 
 it("does not overwrite changed, past or cancelled plans, competing writes or deleted assignees", async () => {
-  for (const change of [{ status: "CLOSED" }, { status: "PENDING" }, { date: "2027-01-03" }, { updatedAt: new Date(200) }]) {
+  for (const change of [{ status: "CLOSED" }, { status: "PENDING" }, { date: "2027-01-03" }, { roster }]) {
     db.labSession.findUnique.mockResolvedValueOnce({ ...row, ...change });
     expect(await saveRoster(input)).toBe("changed");
   }

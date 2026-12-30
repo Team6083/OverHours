@@ -14,7 +14,7 @@ const duty = z.object({
 });
 export const rosterSchema = z.object({
   id: sessionId,
-  revision: z.number().int().nonnegative(),
+  revision: z.string().length(64),
   duties: z.array(duty).max(20).refine(items => new Set(items.map(d => d.name.toLowerCase())).size === items.length),
 });
 export type RosterInput = z.infer<typeof rosterSchema>;

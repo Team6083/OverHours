@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useState, useTransition } from "react";
 
-import { Badge, Button, HStack, IconButton, Input, NativeSelect, Stack, Text } from "@chakra-ui/react";
-import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
+import { Badge, Button, HStack, IconButton, Input, Checkbox, Stack, Text } from "@chakra-ui/react";
+import { MemberCombobox, toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 import { LuPlus, LuTrash2, LuX } from "react-icons/lu";
 
 import type { Named } from "@/lib/lab-duties";
@@ -27,6 +27,8 @@ export function ShiftList({ day }: { day: ShiftDay }) {
   </Stack>);
 }
 
+export const ShiftDraft = createContext<(dirty: boolean) => void>(() => {});
+
 function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[]; close: () => void }) {
   const t = useTranslations("LabShifts");
   const message = useApiErrorMessage();
@@ -38,6 +40,17 @@ function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[];
     shifts: [{ start: day.opens ?? "", end: day.closes ?? "", userId: null }],
   });
   const [duties, setDuties] = useState(() => snapshot.duties.length ? snapshot.duties : [fresh()]);
+  const [initial] = useState(duties);
+  const mark = useContext(ShiftDraft);
+  const dirty = JSON.stringify(initial) !== JSON.stringify(duties);
+  const attendance = useTranslations("Attendance.week");
+  useEffect(() => {
+    if (!dirty) return;
+    mark(true);
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => { mark(false); window.removeEventListener("beforeunload", warn); };
+  }, [dirty, mark]);
   const [error, setError] = useState("");
   const changed = snapshot.revision !== day.editor?.revision;
 
@@ -75,10 +88,11 @@ function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[];
               <IconButton size="xs" variant="ghost" aria-label={t("removeDuty")}
                 onClick={() => { setError(""); setDuties(duties.filter((_, index) => index !== i)); }}><LuTrash2 /></IconButton>
             </HStack>
-            <HStack as="label" cursor="pointer">
-              <input type="checkbox" checked={d.continuous} onChange={e => update(i, { continuous: e.target.checked })} />
-              {t("continuous")}
-            </HStack>
+            <Checkbox.Root size="sm" checked={d.continuous} onCheckedChange={e => update(i, { continuous: e.checked === true })}>
+                <Checkbox.HiddenInput />
+                <Checkbox.Control />
+                <Checkbox.Label>{t("continuous")}</Checkbox.Label>
+              </Checkbox.Root>
             {d.continuous && !day.opens && <Text color="fg.muted" fontSize="xs">{t("untimed")}</Text>}
             {d.shifts.map((s, j) => <Stack key={j} gap={1} borderTopWidth="1px" pt={2}>
               <HStack gap={2}>
@@ -88,15 +102,13 @@ function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[];
                 </Stack>)}
               </HStack>
               <HStack>
-                <NativeSelect.Root size="sm" minW={0}>
-                  <NativeSelect.Field aria-label={t("member")} value={s.userId ?? ""}
-                    onChange={e => patchShift(j, { userId: e.target.value || null })}>
-                    <option value="">{t("vacant")}</option>
-                    {s.userId && !members.some(m => m.id === s.userId) && <option disabled value={s.userId}>{t("missing")}</option>}
-                    {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-                  </NativeSelect.Field>
-                  <NativeSelect.Indicator />
-                </NativeSelect.Root>
+                <Stack flex={1} minW={0} gap={1}>
+                  <MemberCombobox members={members} value={s.userId ? [s.userId] : []}
+                    placeholder={t("vacant")} onValueChange={e => patchShift(j, { userId: e.value[0] ?? null })} />
+                  {s.userId && !members.some(m => m.id === s.userId) && <Text color="orange.fg">{t("missing")}</Text>}
+                </Stack>
+                {s.userId && <IconButton size="xs" variant="ghost" aria-label={t("vacant")}
+                  onClick={() => patchShift(j, { userId: null })}><LuX /></IconButton>}
                 {d.shifts.length > 1 && <IconButton variant="ghost" size="xs" aria-label={t("removeShift")}
                   onClick={() => update(i, { shifts: d.shifts.filter((_, index) => index !== j) })}><LuX /></IconButton>}
               </HStack>
@@ -115,7 +127,7 @@ function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[];
     </fieldset>
     {(changed || error) && <Text role="alert" color="fg.error">{changed ? t("changed") : error}</Text>}
     <HStack justify="end">
-      <Button size="xs" variant="ghost" onClick={close} disabled={pending}>{t("cancel")}</Button>
+      <Button size="xs" variant="ghost" onClick={() => { if (!dirty || window.confirm(attendance("unsavedBody"))) close(); }} disabled={pending}>{t("cancel")}</Button>
       <Button size="xs" colorPalette="brand" loading={pending} disabled={changed || outdated} onClick={save}>{t("save")}</Button>
     </HStack>
   </Stack>;

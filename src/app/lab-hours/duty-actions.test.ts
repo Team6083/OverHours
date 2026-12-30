@@ -114,3 +114,13 @@ it("does not replay a conflicting write over a simultaneous claim", async () => 
   expect(await changeDuty(claim)).toBe("changed");
   expect(db.labSession.update).toHaveBeenCalledTimes(1);
 });
+
+it("prevents claiming an unnecessary opener and keeps the closer mandatory", async () => {
+  db.role = "admin";
+  const exempt = { ...vacant, policy: "NOT_REQUIRED" } as const;
+  expect(await manage(exempt)).toBe("saved");
+  db.labSession.findUnique.mockResolvedValue({ ...row, opener: exempt, closer: all });
+  expect(await changeDuty({ ...claim, expected: exempt })).toBe("changed");
+  expect(await changeDuty({ ...claim, key: "closer", action: { type: "manage", next: exempt } })).toBe("invalid");
+  expect(db.labSession.update).toHaveBeenCalledTimes(1);
+});

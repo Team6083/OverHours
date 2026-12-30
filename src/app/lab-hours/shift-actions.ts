@@ -1,5 +1,6 @@
 "use server";
 
+import { rosterKey } from "@/lib/roster-key";
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
@@ -18,7 +19,7 @@ export async function saveRoster(input: RosterInput) {
   try {
     return await prisma.$transaction(async tx => {
       const row = await tx.labSession.findUnique({ where: { id } });
-      if (!row || row.updatedAt.getTime() !== revision || row.date < getToday()) return "changed";
+      if (!row || (!row.status && !row.period && !row.regular) || rosterKey(row) !== revision || row.date < getToday()) return "changed";
       const day = resolveDay(row);
       if (day.status !== "OPEN") return "changed";
       if (!withinHours(day, duties)) return "outside";
