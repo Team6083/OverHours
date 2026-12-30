@@ -9,9 +9,10 @@ import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
+import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import type { ClosingSnapshot } from "@/generated/prisma";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
-import type { LabDay } from "@/lib/lab-hours";
+import type { LabDay, PlanSummary } from "@/lib/lab-hours";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
