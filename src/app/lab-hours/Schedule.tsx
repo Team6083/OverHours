@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton, Portal, Stack, Text } from "@chakra-ui/react";
 import { PageColumn } from "@team6083/ui";
-import { LuChevronLeft, LuCheck, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
+import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
 import MonthGrid from "@/components/common/MonthGrid";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
