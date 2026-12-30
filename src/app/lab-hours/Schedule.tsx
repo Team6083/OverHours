@@ -62,6 +62,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
 
   const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
+    onCancel={() => calendar ? select(null) : close()}
     onDone={date => {
       select(null);
       if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
