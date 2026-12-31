@@ -18,7 +18,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 const date = "2027-01-04";
 const at = (time: string) => new Date(date + "T" + time + ":00+08:00");
 const snapshot = { date, id: "2".repeat(24), revision: "" };
-const row = { ...snapshot, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as LabSession;
+const row = { ...snapshot, opener: { userId: "member", teamId: null, policy: "ADMIN", anyoneCanOpen: false }, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as LabSession;
 vi.mock("@/lib/data/closing-checklist", () => ({
   getChecklist: () => ({ version: 1, labels: ["Power", "Windows"], block: false }),
 }));
@@ -74,6 +74,22 @@ it("uses reminders only for untimed sessions and never infers an early close fro
   expect(state("11:00", day)).toBe("lateOpen");
   expect(state("22:00", { ...day, reports: [opened] })).toBe("lateClose");
   expect(state("22:00", { ...day, reports: [opened, closed] })).toBe("closed");
+});
+
+it("checks the current opener even when the plan and reports have not changed", async () => {
+  const other = { ...row.opener!, userId: "someone-else" };
+  db.labSession.findUnique.mockResolvedValue({ ...row, opener: other });
+  expect(await submit({ kind: "open" })).toBe("forbidden");
+  useRow({ ...row, opener: null });
+  expect(await submit({ kind: "open" })).toBe("forbidden");
+  expect(db.labSession.update).not.toHaveBeenCalled();
+  db.role = "admin";
+  expect(await submit({ kind: "open" })).toBe("saved");
+  db.role = "user";
+  useRow({ ...row, opener: { ...other, anyoneCanOpen: true } });
+  expect(await submit({ kind: "open" })).toBe("saved");
+  useRow({ ...row, opener: other, reports: [{ ...opened, actorId: "someone-else" }] });
+  expect(await submit(close)).toBe("saved");
 });
 
 it("allows a member to report once and rejects stale or out-of-order actions", async () => {

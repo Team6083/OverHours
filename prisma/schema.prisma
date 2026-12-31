@@ -50,6 +50,7 @@ model LabSession {
 
 // Stored on the session so assignments follow a move. Missing duties are admin-only.
 type LabDuty {
+  anyoneCanOpen Boolean?
   policy LabDutyPolicy
   teamId String?       @db.ObjectId
   userId String?       @db.ObjectId

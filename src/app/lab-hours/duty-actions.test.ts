@@ -124,3 +124,13 @@ it("prevents claiming an unnecessary opener and keeps the closer mandatory", asy
   expect(await changeDuty({ ...claim, key: "closer", action: { type: "manage", next: exempt } })).toBe("invalid");
   expect(db.labSession.update).toHaveBeenCalledTimes(1);
 });
+
+it("lets only admins change the opening report rule and rejects stale settings", async () => {
+  const enabled = { ...all, anyoneCanOpen: true };
+  expect(await manage(enabled)).toBe("forbidden");
+  db.role = "admin";
+  expect(await manage(enabled)).toBe("saved");
+  db.labSession.findUnique.mockResolvedValue({ ...row, opener: enabled });
+  expect(await manage(all)).toBe("changed");
+  expect(db.labSession.update).toHaveBeenCalledTimes(1);
+});
