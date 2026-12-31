@@ -20,7 +20,7 @@ export default function ChecklistSettings({ template }: { template: ChecklistTem
   return <Dialog.Root open={open} onOpenChange={e => { if (!pending) setOpen(e.open); }}
     placement="center" size="sm" lazyMount unmountOnExit scrollBehavior="inside">
     <Dialog.Trigger asChild>
-      <Button size="xs" variant="ghost" disabled={busy}><LuListChecks />{t("settings")}</Button>
+      <Button size="sm" variant="outline" disabled={busy}><LuListChecks />{t("settings")}</Button>
     </Dialog.Trigger>
     <Portal>
       <Dialog.Backdrop />

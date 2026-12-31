@@ -95,7 +95,7 @@ it("takes a closing until 04:00 the next morning in the lab zone", async () => {
   expect(labStatus({ ...row, reports: [opened] }, night, "Asia/Taipei")).toMatchObject({ status: "lateClose", next: "close" });
   expect(labStatus({ ...row, opens: null, closes: null, reports: [opened] }, night, "Asia/Taipei").status).toBe("open");
   expect(labStatus(row, night, "Asia/Taipei")).toMatchObject({ status: "unopened", next: null });
-  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  expect(await submit(close)).toBe("saved");
   db.labSession.update.mockClear();
   const afterMidnight = new Date("2027-01-05T04:00:00+08:00");
   vi.setSystemTime(afterMidnight);

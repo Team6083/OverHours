@@ -31,10 +31,11 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 type Props = {
   canManage: boolean; plans: PlanSummary[];
   reporting?: React.ReactNode;
+  settings?: React.ReactNode;
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ reporting, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ reporting, settings, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -75,6 +76,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
   return <PageColumn><Stack gap="6">
     {reporting}
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
+      {settings}
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
       <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
         {t(admin ? "viewMember" : "viewAdmin")}
