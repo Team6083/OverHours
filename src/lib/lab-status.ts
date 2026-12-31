@@ -19,6 +19,9 @@ export const reportSchema = z.object({
 });
 export type ReportInput = z.infer<typeof reportSchema>;
 
+/** Until when the next morning a closing can still be reported, for a lab that closes after midnight. */
+const CLOSE_CUTOFF = "04:00";
+
 export function labTime(date: Date, zone: string) {
   const { hour, minute } = toWallTime(date, zone);
   return [hour, minute].map(n => String(n).padStart(2, "0")).join(":");
@@ -54,7 +57,8 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
   const [opened, closed] = activeReports(row.reports);
   const today = calendarDateInZone(now, zone);
   const past = row.date < today;
-  const time = row.date === today ? labTime(now, zone) : "";
+  const time = labTime(now, zone);
+  const overnight = addDays(row.date, 1) === today && time < CLOSE_CUTOFF;
   const start = day.opens ?? row.remindOpen;
   const end = day.closes ?? row.remindClose;
   const cancelled = day.status === "CLOSED" && day.layer === "single" &&
@@ -63,13 +67,14 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
   const status = closed
     ? day.closes && closedDate === row.date && labTime(closed.at, zone) < day.closes ? "early" : "closed"
     : opened
-      ? past ? "unclosed" : end && time >= end ? "lateClose" : "open"
+      ? past && !overnight ? "unclosed" : end && (overnight || row.date === today && time >= end) ? "lateClose" : "open"
       : cancelled ? "cancelled" : day.status === "CLOSED" ? "off"
         : day.status === "ON_REQUEST" ? "onRequest"
         : day.status === "PENDING" ? "pending"
-          : past ? "unopened" : start && time >= start ? "lateOpen" : "scheduled";
+          : row.opener?.policy === "NOT_REQUIRED" ? "scheduled"
+            : past ? "unopened" : start && row.date === today && time >= start ? "lateOpen" : "scheduled";
   const next = closed ? null
-    : opened ? (row.date === today ? "close" : null)
+    : opened ? (row.date === today || overnight ? "close" : null)
       : row.date === today && (day.status === "OPEN" || day.status === "ON_REQUEST" || day.status === "PENDING") ? "open" : null;
   return { status, next, opened, closed } as const;
 }
