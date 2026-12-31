@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { Alert, Box, Button, Checkbox, Flex, Input, SegmentGroup, Slider, Stack, Text } from "@chakra-ui/react";
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
+import DeleteDialog from "@/components/common/DeleteDialog";
 import { LabDay, layers, planKey, statuses } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
@@ -28,6 +29,7 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
   const message = useApiErrorMessage();
   const [pending, transition] = useTransition();
   const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<FormData | null>(null);
   const [layer, setLayer] = useState<typeof layers[number]>("regular");
   const [state, setState] = useState<LabDay["status"]>(row?.status ?? "OPEN");
   const [timed, setTimed] = useState(!!row?.opens);
@@ -37,13 +39,28 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
   const sliderLabels = { "aria-label": [t("opens"), t("closes")] };
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
 
+  async function submit(data: FormData) {
+    setError("");
+    try {
+      const saved = await saveHours(row?.id ?? null, data);
+      if (saved === "invalid" || saved === "failed" || saved === "conflict") {
+        setError(t(saved));
+        return;
+      }
+      const href = onDone(saved);
+      if (href) router.push(href);
+      toaster.create({ type: "success", title: t("saved") });
+    } catch (e) {
+      setError(message(e));
+    }
+  }
+
   return <form onSubmit={event => {
     event.preventDefault();
     if (pending || outdated) return;
     const data = new FormData(event.currentTarget);
     const button = (event.nativeEvent as SubmitEvent).submitter;
     if (button instanceof HTMLButtonElement && button.name) data.set(button.name, button.value);
-    if (data.has("remove") && !window.confirm(t("removeConfirm"))) return;
     data.set("layer", series ? layer : "single");
     data.set("status", state);
     if (state === "OPEN" && timed) {
@@ -57,21 +74,8 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
     } else if (expected) {
       data.set("expected", expected);
     }
-    setError("");
-    transition(async () => {
-      try {
-        const saved = await saveHours(row?.id ?? null, data);
-        if (saved === "invalid" || saved === "failed" || saved === "conflict") {
-          setError(t(saved));
-          return;
-        }
-        const href = onDone(saved);
-        if (href) router.push(href);
-        toaster.create({ type: "success", title: t("saved") });
-      } catch (e) {
-        setError(message(e));
-      }
-    });
+    if (data.has("remove")) setRemoving(data);
+    else transition(() => submit(data));
   }}>
     <Stack gap="4">
       {series && <>
@@ -149,5 +153,7 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
         {t("restore", { layer: t(row.fallback) })}
       </Button>}
     </Stack>
+    <DeleteDialog open={!!removing} onOpenChange={open => { if (!open) setRemoving(null); }}
+      message={t("removeConfirm")} onDelete={async () => { if (removing) await submit(removing); }} />
   </form>;
 }

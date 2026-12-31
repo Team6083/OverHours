@@ -511,6 +511,15 @@
     "summary": "{count} 人還沒填 {span} 的可出席時間",
     "days": "{span}（{count} 天）",
     "link": "去填可出席時間",
+    "lab": {
+      "tomorrow": "明日實驗室安排",
+      "late": "實驗室逾時未回報開門",
+      "link": "查看場次",
+      "OPEN": "會開",
+      "ON_REQUEST": "可開（需預約）",
+      "CLOSED": "不開",
+      "PENDING": "待確認"
+    },
     "weekday": {
       "1": "一",
       "2": "二",
