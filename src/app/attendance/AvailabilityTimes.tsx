@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Button, CloseButton, Dialog, HStack, Input, Portal, Stack, Table, Text } from "@chakra-ui/react";
 import { LuClock } from "react-icons/lu";
 
+import Disclosure from "@/components/common/Disclosure";
 import { availabilityTime, type AvailabilityTime, coverage, type Plan } from "@/lib/availability-times";
 import type { BoardDay } from "@/lib/data/attendance-dto";
 import { teamDisplayName } from "@/lib/team-names";
@@ -90,8 +91,7 @@ export function TeamCoverage({ day }: { day: BoardDay }) {
     }
   }
   if (!groups.size) return null;
-  return <details>
-    <summary style={{ cursor: "pointer", fontSize: "0.875rem" }}>{t("coverage")}</summary>
+  return <Disclosure label={t("coverage")}>
     <Stack gap={4} mt={3}>
       {[...groups].map(([id, { name, plans }]) => {
         const { intervals, unknown } = coverage(plans);
@@ -115,5 +115,5 @@ export function TeamCoverage({ day }: { day: BoardDay }) {
         </Table.Root>;
       })}
     </Stack>
-  </details>;
+  </Disclosure>;
 }
