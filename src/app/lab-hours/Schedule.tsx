@@ -39,6 +39,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
   const attendance = useTranslations("Attendance");
   const locale = useLocale();
   const [selected, select] = useState<string | null>(linked ?? null);
+  const [editing, setEditing] = useState<PlanSummary>();
   const byDate = new Map(rows.map(row => [row.date, row]));
   const current = selected ? byDate.get(selected) : undefined;
   const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -59,7 +60,10 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
     <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   const status = (row?: LabDay) => badge(row?.status ?? "PENDING");
 
-  const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} series={selected === "series"}
+  const repeat = selected === "repeat" ? editing : current?.seriesId && current.layer !== "single"
+    ? plans.find(plan => plan.layer === current.layer && plan.seriesId === current.seriesId && plan.dates.includes(current.date))
+    : undefined;
+  const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} repeat={repeat} today={today} series={selected === "series" || selected === "repeat"}
     start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
     onCancel={() => calendar ? select(null) : close()}
     onDone={date => {
@@ -79,7 +83,11 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
       </Button>
     </Flex>}
     {admin && <PlanList plans={plans} today={today} status={badge}
-      open={plan => leave(() => router.push(`${url(plan.date)}&session=${plan.id}`))} />}
+      open={plan => {
+        if (plan.layer === "single") return leave(() => router.push(`${url(plan.date)}&session=${plan.id}`));
+        setEditing(plan);
+        select("repeat");
+      }} />}
     <LabWeek setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}
       go={date => router.push(url(date), { scroll: false })}
@@ -100,8 +108,8 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
                   onClick={() => selected ? select(null) : close()}>
                   <LuChevronLeft />
                 </IconButton>}
-                <Dialog.Title>{!selected ? t("month") : selected === "series" ? t("create") : full(selected)}</Dialog.Title>
-                {selected && selected !== "series" && status(current)}
+                <Dialog.Title>{!selected ? t("month") : selected === "series" ? t("create") : selected === "repeat" ? t("whole") : full(selected)}</Dialog.Title>
+                {selected && selected !== "series" && selected !== "repeat" && status(current)}
               </HStack>
             </Dialog.Header>
             <Dialog.Body pb={6}>

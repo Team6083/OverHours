@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth, Role } from "@/auth";
 import { calendarDateInZone } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
+import { canReportOpening } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
 import { canUndoReport, labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
@@ -38,6 +39,7 @@ export async function reportLab(input: ReportInput) {
           if (!last || !canUndoReport(row.date, opened, closed, at, zone)) return "changed";
           if (!admin && last.actorId !== actorId) return "forbidden";
         } else if (action.kind !== next) return "changed";
+        if (action.kind === "open" && !canReportOpening(row.opener, actorId, admin)) return "forbidden";
         const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
         await tx.labSession.update({ where: { id }, data: { reports: { set: [...row.reports, report] } } });
       }

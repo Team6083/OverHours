@@ -9,7 +9,7 @@ import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
 import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
-import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
+import { canReportOpening, type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { listPlans, resolveDay, sessionId } from "@/lib/lab-hours";
 import { canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
@@ -95,7 +95,7 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       ? { start: item.remindOpen, end: item.remindClose } : null;
     const undo = !admin && last && canUndoReport(item.date, opened, closed, now, zone) && (isAdmin || last.actorId === viewer)
       ? closed ? "close" as const : "open" as const : null;
-    const activeNext = admin ? null : next;
+    const activeNext = admin || (next === "open" && !canReportOpening(item.opener, viewer, isAdmin)) ? null : next;
     if (admin ? !reminders : item.date !== today && (!opened || (closed && !undo))) return [];
     return [{ item, status, next: activeNext, undo, reminders }];
   });

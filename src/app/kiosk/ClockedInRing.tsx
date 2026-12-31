@@ -96,6 +96,10 @@ export default function ClockedInRing(props: { people: KioskClockedInDTO[]; chil
       aspectRatio={1}
       touchAction="none"
       cursor="grab"
+      // A long press would offer an image or web search, which leaves the kiosk.
+      userSelect="none"
+      css={{ WebkitTouchCallout: "none" }}
+      onContextMenu={e => e.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
