@@ -31,7 +31,7 @@ export type RuleContext = {
 const LOCALES = { en, "zh-TW": zhTW } as const;
 
 /** In `REMINDER_LOCALE` (`en` or `zh-TW`, default `en`). */
-function translator() {
+export function translator() {
   const locale = process.env.REMINDER_LOCALE === "zh-TW" ? "zh-TW" : "en";
   return createTranslator({ locale, messages: LOCALES[locale], namespace: "TeamReminder" });
 }

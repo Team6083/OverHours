@@ -8,7 +8,7 @@ import { labStatus, labTime } from "../lab-status";
 import { objectIdSchema } from "../objectid";
 import prisma from "../prisma";
 import { canDeliver, ClaimedRun, claimRun, deliver, failRun, finishRun, MAX_FAILURES, recordReminded } from "../reminders/delivery";
-import { evaluateRule, findUnanswered } from "../reminders/rules";
+import { evaluateRule, findUnanswered, translator } from "../reminders/rules";
 import {
     isReminderDue, parseRuleChannel, parseRuleCondition, ReminderSettings, reminderSettingsSchema, slackWebhookTargetSchema,
 } from "../team-reminders";
@@ -156,16 +156,11 @@ async function labNotice(kind: LabNotice, date: string, now: Date, zone: string,
   if (!row || !(row.status || row.regular || row.period)) return null;
   const day = resolveDay(row);
   const end = day.closes ?? row.remindClose;
-  if (late && (labStatus(row, now, zone).status !== "lateOpen" || row.opener?.policy === "NOT_REQUIRED"
-    || (end && labTime(now, zone) >= end))) return null;
-  const zh = process.env.REMINDER_LOCALE === "zh-TW";
-  const labels = zh
-    ? { OPEN: "會開", CLOSED: "不開", ON_REQUEST: "可開（需預約）", PENDING: "待確認" }
-    : { OPEN: "Open", CLOSED: "Closed", ON_REQUEST: "By request", PENDING: "Pending" };
-  const summary = late ? (zh ? "實驗室逾時未回報開門" : "Lab opening report overdue")
-    : [zh ? "明日實驗室安排" : "Tomorrow’s lab plan", labels[day.status], day.opens && day.opens + "–" + day.closes].filter(Boolean).join(" · ");
+  if (late && (labStatus(row, now, zone).status !== "lateOpen" || (end && labTime(now, zone) >= end))) return null;
+  const t = translator();
+  const summary = late ? t("lab.late") : [t("lab.tomorrow"), t(`lab.${day.status}`), day.opens && day.opens + "–" + day.closes].filter(Boolean).join(" · ");
   return { title, summary: row.date + " · " + summary, groups: [],
-    link: { label: zh ? "查看場次" : "View lab session", url: appUrl + "/lab-hours?session=" + row.id } };
+    link: { label: t("lab.link"), url: appUrl + "/lab-hours?session=" + row.id } };
 }
 
 export type ReminderRun = { ruleId: string; teamId: string; result: "sent" | "nobodyMissing" | "noWebhook" | "failed" | "gaveUp" };
