@@ -134,8 +134,8 @@ describe("GET /api/admin/lab-hours", () => {
     const first = makeSession({
       id: SESSION_ID,
       date: "2027-01-11",
-      opener: { policy: "ALL", teamId: null, userId: OPENER_ID },
-      closer: { policy: "ADMIN", teamId: null, userId: null },
+      opener: { anyoneCanOpen: null, policy: "ALL", teamId: null, userId: OPENER_ID },
+      closer: { anyoneCanOpen: null, policy: "ADMIN", teamId: null, userId: null },
       note: "Morning build",
     });
     const second = makeSession({
@@ -146,7 +146,7 @@ describe("GET /api/admin/lab-hours", () => {
       remindOpen: "10:00",
       remindClose: "18:00",
       opener: null,
-      closer: { policy: "TEAM", teamId: TEAM_ID, userId: missingUserId },
+      closer: { anyoneCanOpen: null, policy: "TEAM", teamId: TEAM_ID, userId: missingUserId },
     });
     db.labSession.findMany.mockResolvedValue([first, second]);
     db.user.findMany.mockResolvedValue([{ id: OPENER_ID, name: "Alex" }]);
@@ -266,8 +266,8 @@ describe("GET /api/admin/lab-hours", () => {
         closes: "19:00",
         note: "period-private-note",
       },
-      opener: { policy: "TEAM", teamId: TEAM_ID, userId: OPENER_ID },
-      closer: { policy: "ADMIN", teamId: null, userId: null },
+      opener: { anyoneCanOpen: null, policy: "TEAM", teamId: TEAM_ID, userId: OPENER_ID },
+      closer: { anyoneCanOpen: null, policy: "ADMIN", teamId: null, userId: null },
       reports,
     });
     vi.setSystemTime(taipei("2027-01-11", "10:00"));

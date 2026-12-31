@@ -28,7 +28,7 @@ export async function changeDuty(input: DutyChange) {
       if (action.type !== "manage" && date < getToday()) return "changed";
       const current = row[key] ?? vacant;
       if (current.userId !== expected.userId || current.policy !== expected.policy ||
-          current.teamId !== expected.teamId) return "changed";
+          current.teamId !== expected.teamId || !!current.anyoneCanOpen !== !!expected.anyoneCanOpen) return "changed";
       const open = resolveDay(row).status === "OPEN";
       let next = { ...current };
       if (action.type === "release") {
@@ -44,7 +44,7 @@ export async function changeDuty(input: DutyChange) {
         next.userId = viewer;
       } else {
         next = action.next;
-        if (key !== "opener" && next.policy === "NOT_REQUIRED") return "invalid";
+        if (key !== "opener" && (next.policy === "NOT_REQUIRED" || next.anyoneCanOpen)) return "invalid";
         if (!open && next.userId && next.userId !== current.userId) return "changed";
         if (next.teamId && !await tx.team.findUnique({ where: { id: next.teamId }, select: { id: true } })) return "invalid";
         if (next.userId && !await tx.user.findUnique({ where: { id: next.userId }, select: { id: true } })) return "invalid";

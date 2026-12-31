@@ -39,41 +39,44 @@ export function resolveDay(row: StoredDay): LabDay {
 }
 
 export type PlanSummary = {
-  key: string; id: string; date: string; end: string; weekdays: number[]; count: number; layer: Layer;
+  key: string; dates: string[]; seriesId?: string | null; id: string; date: string; end: string; weekdays: number[]; count: number; layer: Layer;
   status: Plan["status"]; opens: string | null; closes: string | null; note: string;
 };
 
-/** One entry per repeated schedule and per one-day change, from rows in date order. `id` is a day where the plan applies, if any. */
+/** One entry per repeated schedule and per one-day change, from rows in date order. Keep the first date even when a higher layer covers it. */
 export function listPlans(rows: StoredDay[]): PlanSummary[] {
-  const series = new Map<string, PlanSummary & { active: boolean }>();
+  const series = new Map<string, PlanSummary>();
   const single: PlanSummary[] = [];
   for (const row of rows) {
     const { id, date } = row;
     if (row.status) {
       const { status, opens, closes, note } = row;
-      single.push({ key: id, id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer: "single", status, opens, closes, note });
+      single.push({ key: id, dates: [date], id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer: "single", status, opens, closes, note });
     }
     for (const layer of layers) {
       const plan = row[layer];
       if (!plan) continue;
       const { status, opens, closes, note } = plan;
       const key = JSON.stringify([layer, plan.seriesId ?? id, status, opens, closes, note]);
-      const active = !row.status && (layer === "period" || !row.period);
       const found = series.get(key);
       if (!found) {
-        series.set(key, { key, id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer, status, opens, closes, note, active });
+        series.set(key, { key, seriesId: plan.seriesId, dates: [date], id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer, status, opens, closes, note });
         continue;
       }
       found.end = date;
       found.count++;
+      found.dates.push(date);
       if (!found.weekdays.includes(weekdayOf(date))) found.weekdays.push(weekdayOf(date));
-      if (active && !found.active) Object.assign(found, { id, date, active });
     }
   }
   return [...series.values(), ...single].map(plan => ({
     ...plan, weekdays: plan.weekdays.sort(),
     ...(plan.status !== "OPEN" && { opens: null, closes: null }),
   }));
+}
+
+export function repeatKey(plan: PlanSummary) {
+  return JSON.stringify([plan.key, plan.dates]);
 }
 
 // Duties share the session document, so edits compare the plan instead of updatedAt.

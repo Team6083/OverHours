@@ -7,6 +7,7 @@ import { calendarDateInZone } from "@/lib/attendance";
 import { closingSnapshot } from "@/lib/closing-checklist";
 import { getTimeZone } from "@/lib/config";
 import { getChecklist } from "@/lib/data/closing-checklist";
+import { canReportOpening } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
 import { canUndoReport, labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
@@ -40,6 +41,7 @@ export async function reportLab(input: ReportInput) {
           if (!last || !canUndoReport(row.date, opened, closed, at, zone)) return "changed";
           if (!admin && last.actorId !== actorId) return "forbidden";
         } else if (action.kind !== next) return "changed";
+        if (action.kind === "open" && !canReportOpening(row.opener, actorId, admin)) return "forbidden";
         const checklist = action.kind === "close" ? closingSnapshot(await getChecklist(tx), action) : null;
         if (typeof checklist === "string") return checklist;
         const report = { checklist, kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
