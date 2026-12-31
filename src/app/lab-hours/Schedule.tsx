@@ -8,6 +8,7 @@ import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton
 import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
+import Disclosure from "@/components/common/Disclosure";
 import MonthGrid from "@/components/common/MonthGrid";
 import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
@@ -118,10 +119,9 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
                 </Flex>
               </MonthGrid>}
               {current && <DutiesPanel key={current.id} day={current} context={context} />}
-              {current && admin ? <details key={selected}>
-                <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
+              {current && admin ? <Disclosure key={selected} label={duty("edit")}>
                 <Box pt="4">{form}</Box>
-              </details> : form}
+              </Disclosure> : form}
               {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>
