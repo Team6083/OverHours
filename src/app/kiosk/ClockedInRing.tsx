@@ -1,19 +1,25 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { PointerEvent, ReactNode, useEffect, useMemo, useRef } from "react";
+import { memo, PointerEvent, ReactNode, RefObject, useEffect, useRef } from "react";
 
 import { Box, Center, Text } from "@chakra-ui/react";
 
 import UserAvatar from "@/components/user/UserAvatar";
-import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
-import { angleBetween, BOX, circleAngles, dialPath, HOLE, pattern, stopAngle, wavesPath } from "./ring-layout";
+import { KioskMemberDTO } from "@/lib/data/kiosk-dto";
+import { angleBetween, BOX, circleAngles, dialPath, HOLE, keepOrder, seats, Spot, stopAngle, SWELL, wavesPath } from "./ring-layout";
 
-/** `people` as they were when the draw started, so someone tapping in or out meanwhile changes nothing. */
-export type Draw = { people: KioskClockedInDTO[]; winner: number; startedAt: number };
+const TURN_MS = 90_000;
+const SWELL_MS = 7000;
+// While nothing but the slow turn is going on, the browser glides everything to where it will be GLIDE_MS from now, which stays
+// smooth on a slow tablet, and gets the next goal before it arrives.
+const GLIDE_MS = 1000;
+const GOAL_MS = 500;
+
+/** Everyone and the `people` to draw from, as they were when the draw started, so a tap meanwhile changes nothing. */
+export type Draw = { members: KioskMemberDTO[]; people: KioskMemberDTO[]; winner: number; startedAt: number };
 
 const TURN = 2 * Math.PI;
 const UP = -TURN / 4;
-const TURN_MS = 90_000;
 const GATHER_MS = 1300;
 const SPIN_MS = 6200;
 const WINNER_MS = 4500;
@@ -25,6 +31,8 @@ const SPINS = 7;
 const CIRCLE_RADIUS = 250;
 // The avatar is drawn at its own `2xl` size, 4rem, with its rank halo and medal, and scaled to fit.
 const AVATAR_REM = 4;
+const NAME_REM = 5.6;
+const NAME_HEIGHT = 20;
 const PROMPT_ICON = 72;
 const HUB = 42;
 const WINNER_HUB = 134;
@@ -33,48 +41,99 @@ const POINTER = 189;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => (n < 0.5 ? 4 * n ** 3 : 1 - (2 - 2 * n) ** 3 / 2);
 
-export const personKey = (person: KioskClockedInDTO) => `${person.name}-${person.inTime.toISOString()}`;
+type Parts = RefObject<Map<string, HTMLDivElement>>;
+
+/** One avatar and its name. Its props are plain values, so a new list renders only the people who changed in it. */
+const Person = memo(function Person(props: { id: string; name: string; image: string | null; present: boolean; rank?: number; avatars: Parts; labels: Parts }) {
+  const { id, name, image, present, rank, avatars, labels } = props;
+  const keep = (parts: Parts) => (element: HTMLDivElement | null) => {
+    if (element) parts.current.set(id, element);
+    else parts.current.delete(id);
+  };
+  return <>
+    <Box ref={keep(avatars)} position="absolute" left="50%" top="50%" w={`${AVATAR_REM}rem`} willChange="transform" cursor="grab" data-person={id}
+      style={{ opacity: 0.01 }}>
+      <Box filter={present ? "none" : "grayscale(1) opacity(0.5)"} transition="filter 0.6s">
+        <UserAvatar name={name} image={image} size="2xl" rank={present ? rank : undefined} />
+      </Box>
+      <Box position="absolute" inset="-6px" rounded="full" borderWidth="4px" borderColor="colorPalette.solid" opacity={0} />
+    </Box>
+    {present && (
+      <Box ref={keep(labels)} position="absolute" left="50%" top="50%" maxW={`${NAME_REM}rem`} truncate fontSize="sm" lineHeight={`${NAME_HEIGHT}px`}
+        willChange="transform" pointerEvents="none" transition="opacity 0.25s" style={{ opacity: 0 }}>
+        {name}
+      </Box>
+    )}
+  </>;
+});
 
 /**
- * Everyone clocked in, on a slowly turning pattern of dots around `children`. During a `draw` they gather into an even
- * circle, and the NFC icon becomes a dial that spins and stops at the winner.
+ * Everyone who was here lately, slowly turning around `children`: those clocked in large and in colour, the others small and grey. A
+ * bubble can be dragged away and drifts back. During a `draw` its people gather into an even circle, and the
+ * NFC icon becomes a dial that spins and stops at the winner.
  */
 export default function ClockedInRing(props: {
-  people: KioskClockedInDTO[];
+  members: KioskMemberDTO[];
   draw: Draw | null;
   onDrawEnd: () => void;
   children: ReactNode;
 }) {
   const { draw, onDrawEnd, children } = props;
   const t = useTranslations("Kiosk");
-  const people = draw?.people ?? props.people;
-  const count = people.length;
-  const { spots, dots, angles } = useMemo(() => {
-    const { people: spots, dots } = pattern(count);
-    return { spots, dots, angles: circleAngles(spots) };
-  }, [count]);
+  const members = draw?.members ?? props.members;
 
   const ring = useRef<HTMLDivElement>(null);
   const icon = useRef<HTMLDivElement>(null);
   const dial = useRef<SVGPathElement>(null);
   const waves = useRef<SVGPathElement>(null);
   const pivot = useRef<SVGCircleElement>(null);
-  const filler = useRef<SVGGElement>(null);
   const prompt = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const avatars = useRef(new Map<string, HTMLDivElement>());
+  const labels = useRef(new Map<string, HTMLDivElement>());
+  const names = useRef(new Set<string>());
   const places = useRef(new Map<string, { x: number; y: number; size: number }>());
+  const order = useRef({ present: [] as string[], absent: [] as string[] });
   const rotation = useRef(0);
-  const grab = useRef<{ id: number; angle: number } | null>(null);
+  const turnedAt = useRef(0);
+  /** The bubble under each finger, where it is, and how far the finger is from its middle. */
+  const grabs = useRef(new Map<number, { id: string; x: number; y: number; dx: number; dy: number }>());
+  /** Let go, and still on the way back to the circle. */
+  const loose = useRef(new Set<string>());
+  /** How long the winner stays. A tap while they show ends it. */
+  const stay = useRef({ ms: WINNER_MS, tapped: false });
+  const wake = useRef(() => { });
 
   useEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const keys = people.map(personKey);
-    const circleSize = Math.min(76, (TURN * CIRCLE_RADIUS / count) * 0.62);
+    const keys = members.map(person => person.id);
+    const present = members.filter(person => person.inTime).map(person => person.id);
+    const absent = members.filter(person => !person.inTime).map(person => person.id);
+    const { large, small } = seats(present.length, absent.length);
+    order.current = { present: keepOrder(order.current.present, present), absent: keepOrder(order.current.absent, absent) };
+    const spots = new Map<string, Spot>([
+      ...order.current.present.map((id, i) => [id, large[i]] as const),
+      ...order.current.absent.map((id, i) => [id, small[i]] as const),
+    ]);
+    const drawn = draw?.people.map(person => person.id) ?? [];
+    const drawnAt = new Map(drawn.map((id, i) => [id, i]));
+    const count = Math.max(1, drawn.length);
+    const angles = circleAngles(drawn.map(id => spots.get(id)!));
+    const circleSize = Math.min(64, (TURN * CIRCLE_RADIUS / count) * 0.62);
+    let nameWidths: Map<string, number> | undefined;
+    let namesAt = 0;
+    // What the icon last looked like: it is drawn again only when that changes.
+    let shape = "", placed = "";
     for (const key of places.current.keys()) if (!keys.includes(key)) places.current.delete(key);
 
+    if (draw) {
+      for (const { id } of grabs.current.values()) loose.current.add(id);
+      grabs.current.clear();
+    }
+
     // A card's result covers the circle for a moment. The draw goes on by the clock, but its winner waits to be seen.
+    if (!draw) stay.current = { ms: WINNER_MS, tapped: false };
     const mountedAt = performance.now();
     const revealAt = draw && (revealed.get(draw) ?? (still.matches ? mountedAt : Math.max(draw.startedAt + REVEAL_MS, mountedAt)));
     const target = draw ? angles[draw.winner] : 0;
@@ -82,29 +141,41 @@ export default function ClockedInRing(props: {
     let last = mountedAt;
     let frame = 0;
     let timer = 0;
+    let settled = false;
+    let gliding: boolean | undefined;
+    // Most of a draw most people stand still, and a style that is not written costs nothing.
+    const written = new Map<HTMLElement, Partial<Record<"transform" | "opacity" | "zIndex", string>>>();
+    const put = (element: HTMLElement, name: "transform" | "opacity" | "zIndex", value: string) => {
+      const styles = written.get(element) ?? {};
+      if (styles[name] === value) return;
+      written.set(element, { ...styles, [name]: value });
+      element.style[name] = value;
+    };
 
     const step = (now: number) => {
-      frame = requestAnimationFrame(step);
+      frame = 0;
       const elapsed = Math.min(50, now - last);
       last = now;
       const box = ring.current;
-      if (!box?.clientWidth) {
-        // Hidden on a phone: only look now and then whether it shows.
-        cancelAnimationFrame(frame);
-        timer = window.setTimeout(() => { frame = requestAnimationFrame(step); }, 500);
-        return;
-      }
+      // Hidden on a phone. The observer below wakes it once it shows.
+      if (!box?.clientWidth) return;
+      // Everything is read before anything is written, so the page is never laid out in the middle of a frame.
       const unit = box.clientWidth / BOX;
+      nameWidths ??= new Map(keys.map(key => [key, labels.current.get(key)?.offsetWidth ?? 0]));
+      const iconY = icon.current && prompt.current
+        ? (prompt.current.offsetTop + icon.current.offsetTop + icon.current.offsetHeight / 2 - box.clientHeight / 2) / unit : 0;
 
       let circle = 0, morph = 0, open = 0, promptOpacity = 1, resultOpacity = 0, spinning = false, won = 0;
-      let turn = 0; // The pointer's angle on the circle, so it stays true while the circle turns or is dragged.
+      let turn = 0; // The pointer's angle on the circle, so it stays true while the circle turns.
       if (draw && revealAt !== null) {
         const ms = Math.max(now - revealAt + REVEAL_MS, still.matches ? REVEAL_MS : 0);
-        const spin = ms - GATHER_MS, winner = spin - SPIN_MS, back = still.matches && winner > WINNER_MS ? SCATTER_MS : winner - WINNER_MS;
+        const spin = ms - GATHER_MS, winner = spin - SPIN_MS;
+        if (stay.current.tapped && winner > 600) stay.current.ms = Math.min(stay.current.ms, winner);
+        stay.current.tapped = false;
+        const left = winner - stay.current.ms, back = still.matches && left >= 0 ? SCATTER_MS : left;
         if (winner > 2000 && !revealed.has(draw)) revealed.set(draw, revealAt);
         if (back >= SCATTER_MS) {
           onDrawEnd();
-          cancelAnimationFrame(frame);
           return;
         }
         if (spin < 0) {
@@ -136,26 +207,68 @@ export default function ClockedInRing(props: {
         }
       }
 
-      if (!still.matches && !grab.current && !won) rotation.current += (elapsed / TURN_MS) * TURN;
+      if (!still.matches && !won && !spinning) rotation.current += (Math.min(2000, now - (turnedAt.current || now)) / TURN_MS) * TURN;
+      turnedAt.current = now;
+      const glide = settled && !draw && !still.matches && !grabs.current.size;
+      const ahead = glide ? GLIDE_MS : 0;
+      const turned = rotation.current + (ahead / TURN_MS) * TURN;
+      if (gliding !== glide) {
+        gliding = glide;
+        for (const element of avatars.current.values()) element.style.transition = glide ? `transform ${GLIDE_MS}ms linear` : "none";
+        for (const element of labels.current.values()) element.style.transition = `opacity 0.25s${glide ? `, transform ${GLIDE_MS}ms linear` : ""}`;
+      }
+      settled = true;
       const follow = still.matches ? 1 : 1 - 0.004 ** (elapsed / 1000);
+      const drift = still.matches ? 1 : 1 - 0.08 ** (elapsed / 1000);
 
-      keys.forEach((key, i) => {
-        const element = avatars.current.get(key);
+      const grabbed = [...grabs.current.values()];
+      const checkNames = now - namesAt > 100 || still.matches;
+      let moving = !!draw || !still.matches;
+      const bubbles: { key: string; label?: HTMLDivElement; x: number; y: number; radius: number; width: number; named: number }[] = [];
+      keys.forEach((key, n) => {
+        const i = drawnAt.get(key) ?? -1;
+        const element = avatars.current.get(key), label = labels.current.get(key);
         if (!element) return;
-        const spot = spots[i];
-        const place = places.current.get(key) ?? { x: spot.x * 1.3, y: spot.y * 1.3, size: 0 };
-        place.x += (spot.x - place.x) * follow;
-        place.y += (spot.y - place.y) * follow;
+        const spot = spots.get(key)!;
+        const place = places.current.get(key);
+        if (!place) {
+          // Painted once at full size, nearly invisible: the browser keeps that picture, and one made at size 0 stays blurred.
+          places.current.set(key, { x: spot.x * 1.3, y: spot.y * 1.3, size: 0 });
+          moving = true;
+          settled = false;
+          return;
+        }
+        const held = grabbed.find(grab => grab.id === key);
+        if (held) {
+          settled = false;
+          const at = Math.atan2(held.y, held.x) - rotation.current, out = Math.hypot(held.x, held.y);
+          place.x = out * Math.cos(at);
+          place.y = out * Math.sin(at);
+        } else {
+          const part = loose.current.has(key) ? drift : follow;
+          place.x += (spot.x - place.x) * part;
+          place.y += (spot.y - place.y) * part;
+          const left = Math.hypot(spot.x - place.x, spot.y - place.y);
+          if (left < 1) loose.current.delete(key);
+          if (left + Math.abs(spot.size - place.size) > 0.2) {
+            moving = true;
+            settled = false;
+          }
+        }
         place.size += (spot.size - place.size) * follow;
-        places.current.set(key, place);
 
         const angle = Math.atan2(place.y, place.x);
-        const out = Math.max(HOLE + place.size / 2, Math.hypot(place.x, place.y));
-        const distance = out + (CIRCLE_RADIUS - out) * circle;
-        const at = angle + angleBetween(angles[i], angle) * circle + rotation.current;
-        let size = place.size + (circleSize - place.size) * circle;
-        let ringed = 0, opacity = 1, named = 1;
-        if (spinning) {
+        const out = Math.max(held || loose.current.has(key) ? 0 : HOLE + place.size / 2, Math.hypot(place.x, place.y));
+        // Those who can't be drawn stay where they are and fade away.
+        const gather = i < 0 ? 0 : circle;
+        const distance = out + (CIRCLE_RADIUS - out) * gather;
+        const at = angle + (i < 0 ? 0 : angleBetween(angles[i], angle)) * gather + turned;
+        const base = place.size + (circleSize - place.size) * gather;
+        let size = still.matches ? base : base * (1 + SWELL * (1 - gather) * Math.sin(((now + ahead) / SWELL_MS) * TURN + n * 2.4));
+        let ringed = 0, opacity = i < 0 ? 1 - circle : 1, named = 1;
+        if (i < 0) {
+          // Not in the draw.
+        } else if (spinning) {
           const near = clamp(1 - Math.abs(angleBetween(turn, angles[i])) / ((TURN / count) * 0.75));
           size *= 1 + 0.18 * near;
           ringed = near > 0.45 ? 1 : 0;
@@ -167,62 +280,114 @@ export default function ClockedInRing(props: {
           } else opacity = 1 - 0.6 * won;
         }
         const scale = Math.max(0.01, (size * unit) / (AVATAR_REM * rem));
-        element.style.transform = `translate(-50%, -50%) translate(${(distance * Math.cos(at) * unit).toFixed(2)}px, ${(distance * Math.sin(at) * unit).toFixed(2)}px) scale(${scale.toFixed(4)})`;
-        element.style.opacity = String(opacity);
-        element.style.setProperty("--scale", scale.toFixed(4));
-        element.style.setProperty("--ringed", String(ringed));
-        // Names need room: only under the larger avatars.
-        element.style.setProperty("--name", String(clamp((size - 40) / 4) * named));
+        const x = distance * Math.cos(at) * unit, y = distance * Math.sin(at) * unit;
+        put(element, "transform", `translate(-50%, -50%) translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale.toFixed(4)})`);
+        put(element, "opacity", String(opacity));
+        put(element, "zIndex", held ? "1" : "");
+        put(element.lastElementChild as HTMLElement, "opacity", String(ringed));
+        if (label) put(label, "transform", `translate(-50%, 0) translate(${x.toFixed(2)}px, ${(y + size * unit / 2).toFixed(2)}px)`);
+        const width = nameWidths!.get(key)!;
+        if (checkNames) bubbles.push({ key, label, x, y, radius: opacity < 0.05 ? -NAME_HEIGHT : size * unit / 2, width, named: label && base >= 35 ? named * opacity : 0 });
       });
 
-      if (icon.current && prompt.current) {
-        const y = (prompt.current.offsetTop + icon.current.offsetTop + icon.current.offsetHeight / 2 - box.clientHeight / 2) / unit;
-        const angle = won === 1 || spinning ? turn + rotation.current
-          : (draw && from !== null ? angleBetween(target + rotation.current, 0) : UP) * morph;
-        const place = `translate(0 ${(y * (1 - morph)).toFixed(2)}) rotate(${(angle * 360 / TURN).toFixed(2)})`;
-        // The icon's arcs stretch into the pointer, its hub grows around their ends, and opens up at the end for the winner.
-        const body = ease(clamp((morph - 0.45) / 0.55));
-        const hub = HUB * body + (WINNER_HUB - HUB) * open;
-        const tip = hub + (POINTER - hub) * body;
+      // Names need room: only under the larger avatars, and only while no avatar or larger person's name is in the way.
+      // One that is hidden needs a little more room to come back, so it does not flicker. They fade, so now and then is enough.
+      const shown: { x: number; y: number; width: number }[] = [];
+      for (const person of bubbles.sort((a, b) => b.radius - a.radius)) {
+        namesAt = now;
+        const { key, label, x, width } = person;
+        const y = person.y + person.radius + NAME_HEIGHT / 2;
+        const gap = names.current.has(key) ? 0 : 5;
+        const free = person.named > 0
+          && shown.every(o => Math.abs(o.x - x) > (o.width + width) / 2 + gap || Math.abs(o.y - y) > NAME_HEIGHT + gap)
+          && bubbles.every(o => o === person || Math.hypot(
+            Math.max(0, Math.abs(o.x - x) - width / 2), Math.max(0, Math.abs(o.y - y) - NAME_HEIGHT / 2)) > o.radius + gap);
+        if (free) {
+          names.current.add(key);
+          shown.push({ x, y, width });
+        } else names.current.delete(key);
+        if (label) put(label, "opacity", free ? String(person.named) : "0");
+      }
+
+      const angle = won === 1 || spinning ? turn + rotation.current
+        : (draw && from !== null ? angleBetween(target + rotation.current, 0) : UP) * morph;
+      const place = `translate(0 ${(iconY * (1 - morph)).toFixed(2)}) rotate(${(angle * 360 / TURN).toFixed(2)})`;
+      // The icon's arcs stretch into the pointer, its hub grows around their ends, and opens up at the end for the winner.
+      const body = ease(clamp((morph - 0.45) / 0.55));
+      const hub = HUB * body + (WINNER_HUB - HUB) * open;
+      const tip = hub + (POINTER - hub) * body;
+      if (placed !== place) {
+        placed = place;
         dial.current?.setAttribute("transform", place);
-        dial.current?.setAttribute("d", dialPath(hub, tip));
         pivot.current?.setAttribute("transform", place);
-        pivot.current?.setAttribute("r", String(11 * body * (1 - open)));
         waves.current?.setAttribute("transform", place);
+      }
+      if (shape !== `${morph} ${open}`) {
+        shape = `${morph} ${open}`;
+        dial.current?.setAttribute("d", dialPath(hub, tip));
+        pivot.current?.setAttribute("r", String(11 * body * (1 - open)));
         waves.current?.setAttribute("d", wavesPath(morph, HUB, POINTER));
         waves.current?.setAttribute("visibility", morph === 1 ? "hidden" : "visible");
         waves.current?.style.setProperty("--dial", `${morph * 100}%`);
       }
-      filler.current?.setAttribute("transform", `rotate(${(rotation.current * 360 / TURN).toFixed(3)}) scale(${(1 - 0.3 * circle).toFixed(3)})`);
-      filler.current?.setAttribute("opacity", String(1 - circle));
-      if (prompt.current) prompt.current.style.opacity = String(promptOpacity);
-      if (result.current) result.current.style.opacity = String(resultOpacity);
+      if (prompt.current) put(prompt.current, "opacity", String(promptOpacity));
+      if (result.current) put(result.current, "opacity", String(resultOpacity));
+      // With reduced motion there is nothing left to move once all are in place: rest until something changes.
+      if (glide) timer = window.setTimeout(wakeUp, GOAL_MS);
+      else if (moving) wakeUp();
     };
-    frame = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(frame);
+    const wakeUp = () => {
       clearTimeout(timer);
+      frame ||= requestAnimationFrame(step);
     };
-  }, [people, count, spots, angles, draw, onDrawEnd]);
+    wake.current = wakeUp;
+    wake.current();
+    const observer = new ResizeObserver(() => wake.current());
+    observer.observe(ring.current!);
+    window.addEventListener("resize", wakeUp);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("resize", wakeUp);
+    };
+  }, [members, draw, onDrawEnd]);
 
-  // Drag the circle to turn it by hand, one finger at a time.
-  const angleOf = (e: PointerEvent) => {
+  // The icon's place depends on the lines under it, which may have changed.
+  useEffect(() => wake.current());
+
+  // Drag a bubble away, one per finger; let go, it drifts back to the circle.
+  const pointAt = (e: Pick<PointerEvent, "currentTarget" | "clientX" | "clientY">) => {
     const box = e.currentTarget.getBoundingClientRect();
-    return Math.atan2(e.clientY - box.top - box.height / 2, e.clientX - box.left - box.width / 2);
+    const unit = box.width / BOX;
+    return { x: (e.clientX - box.left - box.width / 2) / unit, y: (e.clientY - box.top - box.height / 2) / unit };
   };
   const onPointerDown = (e: PointerEvent) => {
-    if (grab.current) return;
+    if (draw) stay.current.tapped = true;
+    const id = (e.target as Element).closest<HTMLElement>("[data-person]")?.dataset.person;
+    if (!id || !places.current.has(id) || draw || [...grabs.current.values()].some(grab => grab.id === id)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    grab.current = { id: e.pointerId, angle: angleOf(e) };
+    const finger = pointAt(e);
+    // Where it is on screen: it may be gliding.
+    const bubble = avatars.current.get(id)!.getBoundingClientRect();
+    const { x, y } = pointAt({ currentTarget: e.currentTarget, clientX: bubble.left + bubble.width / 2, clientY: bubble.top + bubble.height / 2 });
+    grabs.current.set(e.pointerId, { id, x, y, dx: x - finger.x, dy: y - finger.y });
+    wake.current();
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (grab.current?.id !== e.pointerId) return;
-    const angle = angleOf(e);
-    rotation.current += angleBetween(angle, grab.current.angle);
-    grab.current.angle = angle;
+    const grab = grabs.current.get(e.pointerId);
+    if (!grab) return;
+    const { x, y } = pointAt(e);
+    grab.x = x + grab.dx;
+    grab.y = y + grab.dy;
+    wake.current();
   };
   const onPointerUp = (e: PointerEvent) => {
-    if (grab.current?.id === e.pointerId) grab.current = null;
+    const grab = grabs.current.get(e.pointerId);
+    if (!grab) return;
+    grabs.current.delete(e.pointerId);
+    loose.current.add(grab.id);
+    wake.current();
   };
 
   return (
@@ -234,56 +399,24 @@ export default function ClockedInRing(props: {
       aspectRatio={1}
       containerType="inline-size"
       touchAction="none"
-      cursor="grab"
       // A long press would offer an image or web search, which leaves the kiosk.
       userSelect="none"
       css={{ WebkitTouchCallout: "none" }}
       onContextMenu={e => e.preventDefault()}
+      onDragStart={e => e.preventDefault()}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onLostPointerCapture={onPointerUp}
     >
-      {people.map(person => {
-        const key = personKey(person);
-        return (
-          <Box
-            key={key}
-            ref={(element: HTMLDivElement | null) => {
-              if (element) avatars.current.set(key, element);
-              else avatars.current.delete(key);
-            }}
-            position="absolute"
-            left="50%"
-            top="50%"
-            w={`${AVATAR_REM}rem`}
-            style={{ transform: "scale(0)" }}
-          >
-            <UserAvatar name={person.name} image={person.image} size="2xl" rank={person.rank} />
-            <Box position="absolute" inset="-6px" rounded="full" borderWidth="4px" borderColor="colorPalette.solid" opacity="var(--ringed)" />
-            <Text
-              position="absolute"
-              left="50%"
-              top="100%"
-              transform="translateX(-50%) scale(calc(1 / var(--scale)))"
-              transformOrigin="top"
-              maxW="calc(var(--scale) * 5.6rem)"
-              truncate
-              fontSize="sm"
-              opacity="var(--name)"
-            >
-              {person.name}
-            </Text>
-          </Box>
-        );
-      })}
+      {members.map(person => (
+        <Person key={person.id} id={person.id} name={person.name} image={person.image} present={!!person.inTime} rank={person.rank}
+          avatars={avatars} labels={labels} />
+      ))}
 
       <Box asChild position="absolute" inset={0} color="fg.muted" pointerEvents="none">
         <svg viewBox={`${-BOX / 2} ${-BOX / 2} ${BOX} ${BOX}`} aria-hidden>
-          <Box asChild fill="border.emphasized">
-            <g ref={filler}>{dots.map(dot => <circle key={`${dot.x} ${dot.y}`} cx={dot.x} cy={dot.y} r={dot.size / 2} />)}</g>
-          </Box>
           <Box asChild fill="colorPalette.solid"><path ref={dial} /></Box>
           <Box asChild fill="bg"><circle ref={pivot} /></Box>
           <Box asChild stroke="color-mix(in srgb, {colors.colorPalette.solid} var(--dial), currentColor)">
@@ -291,11 +424,11 @@ export default function ClockedInRing(props: {
           </Box>
         </svg>
       </Box>
-      <Center ref={prompt} position="absolute" inset="29%" flexDirection="column" gap="1.6cqw" textAlign="center">
+      <Center ref={prompt} pointerEvents="none" position="absolute" inset="29%" flexDirection="column" gap="1.6cqw" textAlign="center">
         <Box ref={icon} boxSize={`${PROMPT_ICON / BOX * 100}cqw`} flexShrink={0} />
         {children}
       </Center>
-      <Center ref={result} position="absolute" inset="31%" flexDirection="column" textAlign="center" color="colorPalette.contrast" aria-live="polite" style={{ opacity: 0 }}>
+      <Center ref={result} pointerEvents="none" position="absolute" inset="31%" flexDirection="column" textAlign="center" color="colorPalette.contrast" aria-live="polite" style={{ opacity: 0 }}>
         {draw && <>
           <Text fontSize="3.4cqw" mb="1.4cqw">{t("draw.winner")}</Text>
           <UserAvatar name={draw.people[draw.winner].name} image={draw.people[draw.winner].image} size="2xl" rank={draw.people[draw.winner].rank} />

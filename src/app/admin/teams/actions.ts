@@ -46,6 +46,10 @@ export async function setAutoJoinRolesAction(id: string, roles: string) {
   return run(async () => { await updateTeam(id, { autoJoinRoles: roles }); });
 }
 
+export async function setSkipDrawsAction(id: string, skipDraws: boolean) {
+  return run(async () => { await updateTeam(id, { skipDraws }); });
+}
+
 export async function deleteTeamAction(id: string) {
   return run(async () => { await deleteTeam(id); });
 }

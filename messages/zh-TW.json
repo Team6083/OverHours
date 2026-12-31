@@ -440,6 +440,9 @@
     "clockedInNow": "目前在場 {count} 人",
     "draw": {
       "start": "抽獎",
+      "who": "從哪一組抽？",
+      "everyone": "所有人",
+      "subTeams": "{team}的子隊伍",
       "winner": "抽中"
     },
     "personalPair": "你已登入，這支手機會成為你個人的讀卡機，只有你登入時能用。請另一位管理員掃描，或到網址輸入下面的代碼來授權。",

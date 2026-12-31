@@ -172,6 +172,9 @@ model Team {
   // as-is, client roles as `client:role`.
   autoJoinRoles String[] @default([])
 
+  // Members, those of sub-teams included, are left out of the kiosk's lucky draws, e.g. a mentors team
+  skipDraws Boolean @default(false)
+
   reminderRuleLock ReminderRuleLock?
 }
 

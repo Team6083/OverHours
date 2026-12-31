@@ -103,7 +103,7 @@ export default function TeamsTree(props: { teams: TeamDTO[] }) {
       name: "",
       localizedNames: {},
       memberCount: 0,
-      autoJoinRoles: [],
+      autoJoinRoles: [], skipDraws: false,
       createdAt: new Date(0),
       updatedAt: new Date(0),
       children: buildTeamTree(teams),

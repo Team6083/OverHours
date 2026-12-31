@@ -7,9 +7,10 @@ import { IconType } from "react-icons";
 import { Badge, Box, Button, Center, Flex, Heading, HStack, Spinner, Stack, Text } from "@chakra-ui/react";
 import { LuCircleAlert, LuDices, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
-import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
-import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
+import { KioskMemberDTO } from "@/lib/data/kiosk-dto";
+import { kioskBindCodeActive, kioskMembers, KioskTap, kioskTap } from "./actions";
 import ClockedInRing, { Draw } from "./ClockedInRing";
+import DrawMenu from "./DrawMenu";
 import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
@@ -18,7 +19,7 @@ import { useHasWebNfc } from "./useHasWebNfc";
 const RESULT_MS = 5000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
-const CLOCKED_IN_POLL_MS = 30_000;
+const MEMBERS_POLL_MS = 30_000;
 const WAIT_MS = 2000;
 
 type Shown = Exclude<KioskTap, { result: "unbound" }> | { result: "noWebNfc" };
@@ -79,6 +80,13 @@ function beep(result?: KioskTap["result"] | "wait") {
   }
 }
 
+const newDraw = (members: KioskMemberDTO[], people: KioskMemberDTO[]): Draw => ({
+  members,
+  people,
+  winner: Math.floor(Math.random() * people.length),
+  startedAt: performance.now(),
+});
+
 type NdefReader = {
   scan: (options?: { signal?: AbortSignal }) => Promise<void>;
   onreading: ((event: { serialNumber: string }) => void) | null;
@@ -92,6 +100,13 @@ const onFullscreenChange = (callback: () => void) => {
 const useCanGoFullscreen = () =>
   useSyncExternalStore(onFullscreenChange, () => document.fullscreenEnabled && !document.fullscreenElement, () => false);
 
+/** On its own, so the whole screen does not render again every second. */
+function Clock() {
+  const format = useFormatter();
+  const now = useNow({ updateInterval: 1000 });
+  return <span suppressHydrationWarning>{format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>;
+}
+
 /**
  * The card reader screen. A USB reader that types the UID followed by Enter works as is; on Android Chrome with NFC,
  * the "Use this device's NFC" button reads cards with Web NFC instead. Use one kind of reader: the two may report the
@@ -101,7 +116,6 @@ export default function KioskScreen() {
   const t = useTranslations("Kiosk");
   const router = useRouter();
   const format = useFormatter();
-  const now = useNow({ updateInterval: 1000 });
 
   const [shown, setShown] = useState<Shown | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -109,9 +123,10 @@ export default function KioskScreen() {
   const [askPin, setAskPin] = useState<AskPin | null>(null);
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(false);
-  const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
+  const [members, setMembers] = useState<KioskMemberDTO[]>([]);
   const [draw, setDraw] = useState<Draw | null>(null);
-  const loadClockedIn = useRef(() => { });
+  const [choosing, setChoosing] = useState(false);
+  const loadMembers = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
   const reading = useRef<string | null>(null);
@@ -145,6 +160,7 @@ export default function KioskScreen() {
     reading.current = raw;
     clearTimeout(waitTimer.current);
     setWait(false);
+    setChoosing(false);
     // Clear the last member's result, so the new one never reads as theirs while the server answers.
     clearTimeout(resultTimer.current);
     setShown(null);
@@ -155,7 +171,7 @@ export default function KioskScreen() {
       // This device was revoked or expired: show the pairing screen again.
       if (tap.result === "forbidden") router.refresh();
 
-      if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadClockedIn.current();
+      if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadMembers.current();
       beep(tap.result);
       if (tap.result === "pinRequired" || tap.result === "wrongPin") {
         setAskPin(current => ({
@@ -192,23 +208,28 @@ export default function KioskScreen() {
 
   const cancelPin = useCallback(() => setAskPin(null), []);
 
-  const startDraw = () => setDraw({
-    people: clockedIn,
-    winner: Math.floor(Math.random() * clockedIn.length),
-    startedAt: performance.now(),
-  });
+  const clockedIn = members.filter(person => person.inTime);
+  const drawable = clockedIn.filter(person => person.drawTeams);
+  // The draw runs on the circle, so it is offered only while the circle shows.
+  const canDraw = drawable.length > 1 && !draw && !shown && !askPin && !pending.length;
+  if (choosing && !canDraw) setChoosing(false);
+
+  const startDraw = (people: KioskMemberDTO[]) => {
+    setChoosing(false);
+    setDraw(newDraw(members, people));
+  };
   const endDraw = useCallback(() => setDraw(null), []);
 
-  // Who is in, for the idle screen; also refreshed right after each tap that changes it. A failed load keeps the last
+  // Who is in or was lately, for the idle screen; also refreshed right after each tap that changes it. A failed load keeps the last
   // list, and an answer older than one already shown is dropped.
   useEffect(() => {
     let latest = 0;
-    loadClockedIn.current = () => {
+    loadMembers.current = () => {
       const request = ++latest;
-      kioskClockedIn().then(list => { if (list && request === latest) setClockedIn(list); }).catch(() => { });
+      kioskMembers().then(list => { if (list && request === latest) setMembers(list); }).catch(() => { });
     };
-    loadClockedIn.current();
-    const timer = setInterval(() => loadClockedIn.current(), CLOCKED_IN_POLL_MS);
+    loadMembers.current();
+    const timer = setInterval(() => loadMembers.current(), MEMBERS_POLL_MS);
     return () => {
       latest++;
       clearInterval(timer);
@@ -296,7 +317,8 @@ export default function KioskScreen() {
   const ResultIcon = style?.icon;
 
   return (
-    <Box position="fixed" inset={0} zIndex="overlay" bg="bg" overflow="hidden" onClick={() => input.current?.focus()}>
+    <Box position="fixed" inset={0} zIndex="overlay" bg="bg" overflow="hidden"
+      onClick={() => { input.current?.focus(); setChoosing(false); }}>
       <input
         ref={input}
         aria-label={t("readerInput")}
@@ -342,25 +364,24 @@ export default function KioskScreen() {
               )}
               {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
             </>) : (() => {
-              const time = format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
               const present = clockedIn.length > 0 && t("clockedInNow", { count: clockedIn.length });
               const idle = <>
-                <Box color="fg.muted"><LuNfc size={clockedIn.length ? 72 : 96} /></Box>
-                <Heading size={{ base: "3xl", md: clockedIn.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
-                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>{time}</Text>
+                <Box color="fg.muted"><LuNfc size={members.length ? 72 : 96} /></Box>
+                <Heading size={{ base: "3xl", md: members.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
+                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
                 {present && <Text fontWeight="semibold" color="fg.muted">{present}</Text>}
                 {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
               </>;
               // On a narrow screen a new card's QR code needs the room.
-              if (!(clockedIn.length || draw) || pending.length) return idle;
+              if (!(members.length || draw) || pending.length) return idle;
               // The circle needs a tablet's room; a phone shows the count only.
               return <>
                 <Box display={{ base: "contents", md: "none" }}>{idle}</Box>
                 <Box display={{ base: "none", md: "block" }}>
-                  <ClockedInRing people={clockedIn} draw={draw} onDrawEnd={endDraw}>
+                  <ClockedInRing members={members} draw={draw} onDrawEnd={endDraw}>
                     <Heading fontSize="6cqw" lineHeight="1.2">{t("prompt")}</Heading>
-                    <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>{time}</Text>
-                    <Text fontSize="max(2.6cqw, 0.75rem)" fontWeight="semibold" color="fg.muted">{present}</Text>
+                    <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
+                    {present && <Text fontSize="max(2.6cqw, 0.75rem)" fontWeight="semibold" color="fg.muted">{present}</Text>}
                     {linked && <Text fontSize="max(2.6cqw, 0.75rem)" color="green.fg">{t("linked", { card: linked })}</Text>}
                   </ClockedInRing>
                 </Box>
@@ -412,11 +433,15 @@ export default function KioskScreen() {
         </Button>
       )}
       <HStack position="absolute" bottom={4} right={4}>
-        {/* The draw runs on the circle, so it is offered only while the circle shows. */}
-        {clockedIn.length > 1 && !draw && !shown && !askPin && !pending.length && (
-          <Button display={{ base: "none", md: "inline-flex" }} size="sm" variant="outline" onClick={startDraw}>
-            <LuDices />{t("draw.start")}
-          </Button>
+        {canDraw && (
+          <Box display={{ base: "none", md: "block" }} position="relative"
+            onClick={event => { event.stopPropagation(); input.current?.focus(); }}>
+            {choosing && <DrawMenu people={drawable} onSelect={startDraw} />}
+            <Button size="sm" variant="outline" aria-expanded={choosing}
+              onClick={() => drawable.some(person => person.drawTeams?.length) ? setChoosing(open => !open) : startDraw(drawable)}>
+              <LuDices />{t("draw.start")}
+            </Button>
+          </Box>
         )}
         {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
         {canGoFullscreen && (

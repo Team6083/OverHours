@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { auth, Role } from "@/auth";
 import prisma from "../prisma";
 import { shortCode } from "../short-code";
+import { LocalizedNames, parseLocalizedNames } from "../team-names";
+import { getTeamAncestors } from "../team-tree";
 import { getLeaderboard } from "./leaderboard-dto";
 
 export const KIOSK_COOKIE = "overhours-kiosk";
@@ -149,22 +151,49 @@ export async function approvePairing(code: string, name: string, now = new Date(
   });
 }
 
-/** `rank`: their place on the all-time leaderboard, as on the home page. */
-export type KioskClockedInDTO = { name: string; image: string | null; inTime: Date; rank?: number };
+export type DrawTeamDTO = { id: string; name: string; localizedNames: LocalizedNames; parentTeamId?: string };
 
-/** Who is clocked in now, for a kiosk's idle screen. */
-export async function getKioskClockedIn(now = new Date()): Promise<KioskClockedInDTO[]> {
+/**
+ * `inTime`: since when they are clocked in, or null.
+ * `rank`: their place on the all-time leaderboard, as on the home page.
+ * `drawTeams`: the teams they can be drawn from, those above their own included; null when a team leaves them out.
+ */
+export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
+
+const RECENT_MS = 30 * DAY_MS;
+
+/** Everyone who is clocked in now or clocked in during the last 30 days, for a kiosk's idle screen. */
+export async function getKioskMembers(now = new Date()): Promise<KioskMemberDTO[]> {
   if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
-  const logs = await prisma.timeLog.findMany({
-    where: { status: "CurrentlyIn" },
-    select: { inTime: true, user: { select: { id: true, name: true, image: true } } },
-    orderBy: { inTime: "asc" },
+  const [open, recent] = await Promise.all([
+    prisma.timeLog.findMany({ where: { status: "CurrentlyIn" }, select: { userId: true, inTime: true } }),
+    prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: new Date(now.getTime() - RECENT_MS) } } }),
+  ]);
+  const inTimes = new Map(open.map(log => [log.userId, log.inTime]));
+  const ids = [...new Set([...inTimes.keys(), ...recent.map(log => log.userId)])];
+  if (ids.length === 0) return [];
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, image: true, teamIds: true },
+    orderBy: { name: "asc" },
   });
-  if (logs.length === 0) return [];
-  const ranking = await allTimeRanking(now);
-  return logs.map(({ inTime, user: { id, ...user } }) => {
-    const place = ranking.indexOf(id);
-    return { ...user, inTime, rank: place >= 0 ? place + 1 : undefined };
+  const [ranking, teams] = await Promise.all([
+    allTimeRanking(now),
+    prisma.team.findMany({ select: { id: true, name: true, localizedNames: true, parentTeamId: true, skipDraws: true }, orderBy: { name: "asc" } }),
+  ]);
+  const tree = teams.map(team => ({ ...team, parentTeamId: team.parentTeamId ?? undefined }));
+  return users.map(({ teamIds, ...user }) => {
+    const place = ranking.indexOf(user.id);
+    const memberOf = new Set(teamIds.flatMap(teamId => [teamId, ...getTeamAncestors(tree, teamId).map(team => team.id)]));
+    const mine = tree.filter(team => memberOf.has(team.id));
+    return {
+      ...user,
+      inTime: inTimes.get(user.id) ?? null,
+      rank: place >= 0 ? place + 1 : undefined,
+      drawTeams: mine.some(team => team.skipDraws)
+        ? null
+        : mine.map(({ id, name, localizedNames, parentTeamId }) => ({ id, name, localizedNames: parseLocalizedNames(localizedNames), parentTeamId })),
+    };
   });
 }
 

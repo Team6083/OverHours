@@ -440,6 +440,9 @@
     "clockedInNow": "{count, plural, one {# person} other {# people}} in now",
     "draw": {
       "start": "Lucky draw",
+      "who": "Draw from",
+      "everyone": "Everyone",
+      "subTeams": "Sub-teams of {team}",
       "winner": "Winner"
     },
     "personalPair": "You are signed in, so this phone becomes your own card reader and works only while you are signed in. Ask another admin to scan this, or enter the code below at the address shown.",

@@ -6,64 +6,69 @@ export const BOX = 640;
 export const HOLE = 138;
 
 const TURN = 2 * Math.PI;
-const PER_RING = 16;
-// Four staggered rings, like a halftone: the middle two carry the large dots, the inner and outer ones the small.
-const INNER = { radius: 152, size: 24, dot: 15 };
-const MIDDLE = [{ radius: 196, size: 56, dot: 32 }, { radius: 254, size: 52, dot: 28 }];
-const OUTER = { radius: 298, size: 34, dot: 9 };
+/** How much a bubble grows and shrinks around its size. The places leave room for it. */
+export const SWELL = 0.08;
 
-/** The same number for the same seed, so the pattern does not change on every render. */
-function vary(seed: number) {
-  const n = Math.sin(seed * 127.1 + 11.7) * 43758.5453;
-  return n - Math.floor(n);
-}
-
-type Site = Spot & { dot: number };
-
-function ringSites(ring: typeof INNER, index: number, density: number): Site[] {
-  const sites = Math.ceil(PER_RING * density);
-  return Array.from({ length: sites }, (_, i) => {
-    const angle = TURN * (i + (index % 2) / 2) / sites;
-    const size = (0.84 + 0.16 * vary(index * 100 + i)) / density;
-    return {
-      x: ring.radius * Math.cos(angle),
-      y: ring.radius * Math.sin(angle),
-      size: ring.size * size,
-      dot: ring.dot * size * (0.6 + 0.4 * vary(index * 100 + i + 50)),
-    };
-  });
-}
-
-/** The rings by turns, each time the site least crowded by those before it, so a few people are spread all around. */
-function spread(...rings: Site[][]): Site[] {
-  const rest = rings.map(ring => ring.map(site => ({ site, crowd: 0 })));
-  const order: Site[] = [];
-  for (let turn = 0; rest.some(ring => ring.length); turn++) {
-    const ring = rest[turn % rest.length];
-    if (!ring.length) continue;
-    const next = ring.reduce((best, r, i) => (r.crowd < ring[best].crowd - 1e-9 ? i : best), 0);
-    const [{ site }] = ring.splice(next, 1);
-    order.push(site);
-    rest.flat().forEach(r => { r.crowd += 1 / ((r.site.x - site.x) ** 2 + (r.site.y - site.y) ** 2); });
-  }
-  return order;
+/** The same numbers from 0 to 1 every time, so that nobody jumps around when the page loads again. */
+function randoms() {
+  let state = 6083;
+  return () => {
+    state = (state * 48271) % 2147483647;
+    return state / 2147483647;
+  };
 }
 
 /**
- * Where `count` people go on the pattern, and the plain dots that fill the rest. The large places fill first, and
- * someone new takes the next place without moving the others.
+ * Loose circles around each other: large places in the middle ones for the `present` people who are in, and small ones on
+ * the inner and outer circle for the `absent`. Sizes and gaps vary a little, so that it does not look like beads.
  */
-export function pattern(count: number): { people: Spot[]; dots: Spot[] } {
-  const density = Math.max(1, count / (PER_RING * 4));
-  const sites = [
-    ...spread(ringSites(MIDDLE[0], 1, density), ringSites(MIDDLE[1], 2, density)),
-    ...spread(ringSites(OUTER, 3, density)),
-    ...spread(ringSites(INNER, 0, density)),
-  ];
-  return {
-    people: sites.slice(0, count).map(({ x, y, size }) => ({ x, y, size })),
-    dots: sites.slice(count).map(({ x, y, dot }) => ({ x, y, size: dot })),
-  };
+export function seats(present: number, absent: number): { large: Spot[]; small: Spot[] } {
+  // The radii of the circles, then the largest size on them.
+  const [large, small, largest, smallest] = present <= 20
+    ? [[229], [159, 294], 64, 28]
+    : present <= 44
+      ? [[196, 258], [152, 305], 56, 22]
+      : [[181, 229, 277], [148, 310], 40, 18];
+
+  for (let scale = 1; ; scale *= 0.96) {
+    const random = randoms();
+    const circles = (radii: number[], count: number, min: number, max: number) => {
+      const around = radii.reduce((sum, radius) => sum + radius, 0);
+      let left = count;
+      return radii.flatMap((radius, i) => {
+        const sites = i === radii.length - 1 ? left : Math.round(count * radius / around);
+        left -= sites;
+        const step = TURN / sites, start = TURN * random();
+        const loose = Math.max(0, 1 - max * scale * (1 + SWELL) / (step * radius)) * 0.8;
+        return Array.from({ length: sites }, (_, j) => {
+          const angle = start + step * (j + loose * (random() - 0.5));
+          const out = radius + (large.length === 1 ? 10 : 3) * (random() - 0.5);
+          return { x: out * Math.cos(angle), y: out * Math.sin(angle), size: (min + (max - min) * random()) * scale };
+        });
+      });
+    };
+    const spots = { large: circles(large, present, largest * 0.78, largest), small: circles(small, absent, smallest * 0.7, smallest) };
+    const all = [...spots.large, ...spots.small];
+    const reach = (s: Spot) => (s.size / 2) * (1 + SWELL);
+    const fits = all.every((s, i) => {
+      const radius = Math.hypot(s.x, s.y);
+      return radius - reach(s) >= HOLE && radius + reach(s) <= BOX / 2
+        && all.slice(i + 1).every(o => Math.hypot(o.x - s.x, o.y - s.y) >= reach(s) + reach(o));
+    });
+    if (fits) return spots;
+  }
+}
+
+/** `ids` in the order `before` had them, so they keep their places: newcomers take those of the people who left. */
+export function keepOrder(before: string[], ids: string[]): string[] {
+  const newcomers = ids.filter(id => !before.includes(id));
+  const order = before.map(id => (ids.includes(id) ? id : newcomers.shift()));
+  order.push(...newcomers);
+  for (let i = 0; i < order.length; i++) {
+    while (order.length > i && order.at(-1) === undefined) order.pop();
+    if (i < order.length && order[i] === undefined) order[i] = order.pop();
+  }
+  return order as string[];
 }
 
 /** Each spot's angle on an even circle, in the order they already sit around the middle, so nobody crosses over. */

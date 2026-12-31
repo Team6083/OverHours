@@ -1,28 +1,43 @@
 import { describe, expect, it } from "vitest";
 
-import { angleBetween, BOX, circleAngles, HOLE, pattern, stopAngle } from "./ring-layout";
+import { angleBetween, BOX, circleAngles, HOLE, keepOrder, seats, stopAngle, SWELL } from "./ring-layout";
 
-describe("pattern", () => {
-  it.each([1, 2, 6, 12, 24, 40, 64, 65, 90])("gives %i people a place around the middle without overlaps", count => {
-    const { people, dots } = pattern(count);
-    expect(people).toHaveLength(count);
-    const all = [...people, ...dots];
+describe("seats", () => {
+  it.each([[0, 5], [1, 0], [16, 54], [17, 30], [36, 60], [37, 20], [35, 9], [60, 80], [100, 100]])("has room for %i in and %i not in, around the middle without overlaps", (present, absent) => {
+    const { large, small } = seats(present, absent);
+    expect(large).toHaveLength(present);
+    expect(small).toHaveLength(absent);
+    const all = [...large, ...small].map(s => ({ ...s, size: s.size * (1 + SWELL) }));
     all.forEach((s, i) => {
       const distance = Math.hypot(s.x, s.y);
       expect(distance - s.size / 2).toBeGreaterThanOrEqual(HOLE);
       expect(distance + s.size / 2).toBeLessThanOrEqual(BOX / 2);
-      all.slice(i + 1).forEach(o => expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThan((s.size + o.size) / 2));
+      all.slice(i + 1).forEach(o => expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThanOrEqual((s.size + o.size) / 2));
     });
+    if (present && absent) expect(Math.min(...large.map(s => s.size))).toBeGreaterThan(Math.max(...small.map(s => s.size)));
   });
 
-  it("keeps everyone in place when someone joins", () => {
-    expect(pattern(13).people.slice(0, 12)).toEqual(pattern(12).people);
+  it("gives the same places every time", () => expect(seats(14, 26)).toEqual(seats(14, 26)));
+});
+
+describe("keepOrder", () => {
+  it.each([
+    [["a", "b", "c"], ["d", "a", "b", "c"], ["a", "b", "c", "d"]],
+    [["a", "b", "c"], ["a", "c", "d"], ["a", "d", "c"]],
+    [["a", "b", "c", "d"], ["b", "c", "d"], ["d", "b", "c"]],
+    [["a", "b", "c", "d"], ["b"], ["b"]],
+    [["a", "b"], [], []],
+  ])("turns %j with %j into %j", (before, ids, after) => expect(keepOrder(before, ids).toSorted()).toEqual(after.toSorted()));
+
+  it("moves only who has to", () => {
+    expect(keepOrder(["a", "b", "c"], ["d", "a", "c"])).toEqual(["a", "d", "c"]);
+    expect(keepOrder(["a", "b", "c", "d"], ["b", "c", "d"])).toEqual(["d", "b", "c"]);
   });
 });
 
 describe("circleAngles", () => {
   it("spaces everyone evenly", () => {
-    const angles = circleAngles(pattern(9).people).sort((a, b) => a - b);
+    const angles = circleAngles(seats(9, 0).large).sort((a, b) => a - b);
     angles.slice(1).forEach((a, i) => expect(a - angles[i]).toBeCloseTo(2 * Math.PI / 9));
   });
 });

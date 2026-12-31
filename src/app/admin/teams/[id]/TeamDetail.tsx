@@ -6,7 +6,7 @@ import { useMemo, useState, useTransition } from "react";
 
 import {
     Badge, Button, ButtonGroup, Card, CloseButton, DataList, Dialog, Editable, Field, Heading, HStack, IconButton,
-    Input, NativeSelect, Portal, Stack, Table, Text,
+    Input, NativeSelect, Portal, Stack, Switch, Table, Text,
 } from "@chakra-ui/react";
 import { InfoTip, MemberAvatar, toaster, useAppOutdated } from "@team6083/ui";
 import { LuCheck, LuLanguages, LuPencilLine, LuTrash2, LuUserMinus, LuUserPlus, LuX } from "react-icons/lu";
@@ -19,7 +19,7 @@ import { parseAutoJoinRoles } from "@/lib/team-roles";
 import { getTeamAncestors, wouldCreateCycle } from "@/lib/team-tree";
 import ReminderForm from "./ReminderForm";
 import { addTeamMembersAction, deleteTeamAction, moveTeamAction, removeTeamMemberAction, renameTeamAction,
-    setAutoJoinRolesAction, setTeamLocalizedNamesAction, setTeamReminderWebhookAction,
+    setAutoJoinRolesAction, setSkipDrawsAction, setTeamLocalizedNamesAction, setTeamReminderWebhookAction,
     type TeamActionResult,
 } from "../actions";
 
@@ -224,6 +224,26 @@ function TeamInfo(props: { team: TeamDTO; teams: TeamDTO[] }) {
               </Editable.SubmitTrigger>
             </Editable.Control>
           </Editable.Root>
+        </DataList.ItemValue>
+      </DataList.Item>
+
+      <DataList.Item>
+        <DataList.ItemLabel>
+          Lucky draws
+          <InfoTip contentProps={{ maxW: "xs" }} buttonProps={{ "aria-label": "About lucky draws" }}>
+            <Text>
+              For people who shouldn&apos;t win on the kiosk, such as mentors. Members of its sub-teams are left out too,
+              also when they are in another team.
+            </Text>
+          </InfoTip>
+        </DataList.ItemLabel>
+        <DataList.ItemValue>
+          <Switch.Root size="sm" checked={team.skipDraws} disabled={pending || outdated}
+            onCheckedChange={e => run(() => setSkipDrawsAction(team.id, e.checked))}>
+            <Switch.HiddenInput />
+            <Switch.Control />
+            <Switch.Label>Leave members out</Switch.Label>
+          </Switch.Root>
         </DataList.ItemValue>
       </DataList.Item>
 
