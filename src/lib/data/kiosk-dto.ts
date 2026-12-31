@@ -161,18 +161,33 @@ export type DrawTeamDTO = { id: string; name: string; localizedNames: LocalizedN
  */
 export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; outTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
 
-const RECENT_MS = 30 * DAY_MS;
+const SHOWN_MEMBERS = 50;
+const LATELY_MS = 30 * DAY_MS;
 
-/** Everyone who is clocked in now or clocked in during the last 30 days, for a kiosk's idle screen. */
+const lastCame = (since?: Date) =>
+  prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: since } }, _max: { inTime: true, outTime: true }, orderBy: { _max: { inTime: "desc" } }, take: SHOWN_MEMBERS });
+
+const EVER_CAME_MS = 5 * 60 * 1000;
+let everCameCache: { at: number; logs: Awaited<ReturnType<typeof lastCame>> } | undefined;
+
+/** Reads every log, so it is kept for a few minutes: only a quiet month needs it, and anyone newer is in `lastCame`. */
+async function everCame(now: Date) {
+  if (!everCameCache || now.getTime() - everCameCache.at > EVER_CAME_MS) everCameCache = { at: now.getTime(), logs: await lastCame() };
+  return everCameCache.logs;
+}
+
+/** Everyone who is clocked in now, and those who came last until there are `SHOWN_MEMBERS`, for a kiosk's idle screen. */
 export async function getKioskMembers(now = new Date()): Promise<KioskMemberDTO[]> {
   if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
-  const [open, recent] = await Promise.all([
+  const [open, lately] = await Promise.all([
     prisma.timeLog.findMany({ where: { status: "CurrentlyIn" }, select: { userId: true, inTime: true } }),
-    prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: new Date(now.getTime() - RECENT_MS) } }, _max: { outTime: true } }),
+    lastCame(new Date(now.getTime() - LATELY_MS)),
   ]);
+  const latelyIds = new Set(lately.map(log => log.userId));
+  const recent = lately.length < SHOWN_MEMBERS ? [...lately, ...(await everCame(now)).filter(log => !latelyIds.has(log.userId))] : lately;
   const inTimes = new Map(open.map(log => [log.userId, log.inTime]));
   const outTimes = new Map(recent.map(log => [log.userId, log._max.outTime]));
-  const ids = [...new Set([...inTimes.keys(), ...recent.map(log => log.userId)])];
+  const ids = [...new Set([...inTimes.keys(), ...recent.map(log => log.userId)])].slice(0, Math.max(SHOWN_MEMBERS, inTimes.size));
   if (ids.length === 0) return [];
   const users = await prisma.user.findMany({
     where: { id: { in: ids } },

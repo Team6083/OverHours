@@ -11,6 +11,8 @@ const db = vi.hoisted(() => ({
   now: new Date(),
   teams: [] as { id: string; name: string; parentTeamId: string | null; skipDraws: boolean }[],
   teamIds: [] as string[],
+  cameBefore: ["a", "b"],
+  cameLately: null as string[] | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -62,7 +64,8 @@ vi.mock("../prisma", () => {
     },
     timeLog: {
       findMany: async () => [{ userId: "a", inTime: db.now }],
-      groupBy: async () => [{ userId: "a", _max: { outTime: null } }, { userId: "b", _max: { outTime: db.now } }],
+      groupBy: async ({ where, take }: { where: { inTime: { gte?: Date } }; take: number }) =>
+        ((where.inTime.gte && db.cameLately) || db.cameBefore).slice(0, take).map(userId => ({ userId, _max: { outTime: userId === "a" ? null : db.now } })),
     },
     team: { findMany: async () => db.teams },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
@@ -100,6 +103,8 @@ beforeEach(() => {
   db.requests = [];
   db.teams = [];
   db.teamIds = [];
+  db.cameBefore = ["a", "b"];
+  db.cameLately = null;
   db.now = NOW;
 });
 
@@ -239,6 +244,22 @@ describe("getKioskMembers", () => {
       { id: "a", name: "A", image: null, inTime: NOW, outTime: null, rank: 2, drawTeams: [] },
       { id: "b", name: "B", image: null, inTime: null, outTime: NOW, rank: undefined, drawTeams: [] },
     ]);
+  });
+
+  it("stops at 50 people, whoever is in included", async () => {
+    await pairDevice();
+    db.cameBefore = Array.from({ length: 80 }, (_, i) => `m${i}`);
+    const ids = (await getKioskMembers(NOW)).map(member => member.id);
+    expect(ids).toEqual(["a", ...db.cameBefore.slice(0, 49)]);
+  });
+
+  it("fills a quiet month with those who came before it, newest first", async () => {
+    await pairDevice();
+    const later = new Date(NOW.getTime() + 10 * 60_000);
+    db.cameLately = ["new"];
+    db.cameBefore = Array.from({ length: 50 }, (_, i) => `m${i}`);
+    const ids = (await getKioskMembers(later)).map(member => member.id);
+    expect(ids).toEqual(["a", "new", ...db.cameBefore.slice(0, 48)]);
   });
 
   it("gives each person the teams to draw them from, unless one leaves its members out", async () => {

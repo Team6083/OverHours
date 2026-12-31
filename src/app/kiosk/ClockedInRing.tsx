@@ -17,6 +17,8 @@ const GOAL_MS = 500;
 const GREET_MS = 1800;
 /** How large those who left are next to those who are in. */
 const LEFT_SIZE = 0.78;
+/** How far the ring of the top three, or of someone picked, reaches past the avatar. */
+const HALO = 0.2;
 
 /** Everyone and the `people` to draw from, as they were when the draw started, so a tap meanwhile changes nothing. */
 export type Draw = { members: KioskMemberDTO[]; people: KioskMemberDTO[]; winner: number; startedAt: number };
@@ -120,6 +122,7 @@ export default function ClockedInRing(props: {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const keys = members.map(person => person.id);
     const present = new Set(members.filter(person => person.inTime).map(person => person.id));
+    const ranked = new Set(members.filter(person => person.inTime && person.rank && person.rank <= 3).map(person => person.id));
     const inner = keepOrder(order.current.inner, keys.filter(id => large.has(id)));
     const outer = keepOrder(order.current.outer, keys.filter(id => !large.has(id)));
     order.current = { inner, outer };
@@ -315,9 +318,11 @@ export default function ClockedInRing(props: {
         put(element.firstElementChild as HTMLElement, "filter", place.light === 1 ? "none"
           : `grayscale(${(1 - place.light).toFixed(2)}) opacity(${(0.5 + 0.5 * place.light).toFixed(2)})`);
         put(element.lastElementChild as HTMLElement, "opacity", String(ringed));
-        if (label) put(label, "transform", `translate(-50%, 0) translate(${x.toFixed(2)}px, ${(y + size * unit / 2).toFixed(2)}px)`);
+        // The name goes under the ring, not across it.
+        const radius = size * unit / 2 * (1 + HALO * Math.max(ranked.has(key) ? 1 : 0, ringed));
+        if (label) put(label, "transform", `translate(-50%, 0) translate(${x.toFixed(2)}px, ${(y + radius).toFixed(2)}px)`);
         const width = nameWidths!.get(key)!;
-        if (checkNames) bubbles.push({ key, label, x, y, radius: opacity < 0.05 ? -NAME_HEIGHT : size * unit / 2, width, named: label && base >= 35 ? named * opacity : 0 });
+        if (checkNames) bubbles.push({ key, label, x, y, radius: opacity < 0.05 ? -NAME_HEIGHT : radius, width, named: label && base >= 35 ? named * opacity : 0 });
       });
 
       // Names need room: only under the larger avatars, and only while no avatar or larger person's name is in the way.
