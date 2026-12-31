@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-import { planKey, resolveDay } from "@/lib/lab-hours";
+import { listPlans, planKey, repeatKey, resolveDay } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 const db = vi.hoisted(() => ({
@@ -14,6 +14,7 @@ vi.mock("@/lib/prisma", () => ({
     $transaction: (run: (tx: { labSession: typeof db }) => Promise<boolean>) => run({ labSession: db }),
   },
 }));
+vi.mock("@/lib/data/attendance-dto", () => ({ getToday: () => "2027-01-04" }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 function form(fields: Record<string, string | undefined>, weekdays: string[] = []) {
@@ -230,3 +231,42 @@ it.each([{ period: camp }, { status: "CLOSED" }, { regular: { ...term, seriesId:
     expect(db.updateMany).not.toHaveBeenCalled();
     expect(db.deleteMany).not.toHaveBeenCalled();
   });
+
+it("deletes only standalone days with a current snapshot", async () => {
+  expect(await saveHours(first, form({ ...rev, remove: "1" }))).toBe(range.start);
+  expect(db.deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { id: first } });
+  db.findUnique.mockResolvedValueOnce(layered);
+  expect(await saveHours(first, form({ ...seen(layered), remove: "1" }))).toBe("conflict");
+  expect(db.deleteMany).toHaveBeenCalledTimes(1);
+});
+
+const covered = [day(first, { status: "CLOSED" }), day(second, { date: "2027-01-06" })];
+const whole = { whole: "regular", expected: repeatKey(listPlans(covered)[0]) };
+
+it("edits the whole repeat under an override, retains other layers and changes weekdays", async () => {
+  db.findUnique.mockResolvedValueOnce(covered[0]);
+  db.findMany.mockResolvedValueOnce(covered).mockResolvedValueOnce([day("third", { date: "2027-01-05", regular: null, period: camp })]);
+  expect(await saveHours(first, form({ ...whole, ...range, end: "2027-01-12" }, ["0", "1"]))).toBe(range.start);
+  expect(db.updateMany).toHaveBeenCalledWith({ where: { id: { in: ["third", first] } }, data: {
+    regular: { ...term, note: hours.note },
+  } });
+  expect(db.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [second] } } });
+  expect(db.createMany.mock.calls[0][0].data.map((r: { date: string }) => r.date)).toEqual(["2027-01-11", "2027-01-12"]);
+});
+
+it("deletes a repeat without deleting an overridden day or querying past days", async () => {
+  db.findUnique.mockResolvedValueOnce(covered[0]);
+  db.findMany.mockResolvedValueOnce(covered);
+  expect(await saveHours(first, form({ ...whole, remove: "1" }))).toBe(range.start);
+  expect(db.findMany.mock.calls[0][0].where.date).toEqual({ gte: range.start });
+  expect(db.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [second] } } });
+});
+
+it("rejects collisions and stale whole-repeat edits before writing", async () => {
+  db.findUnique.mockResolvedValue(covered[0]);
+  db.findMany.mockResolvedValueOnce(covered).mockResolvedValueOnce([day("third")]).mockResolvedValueOnce(covered.slice(0, 1));
+  expect(await saveHours(first, form({ ...whole, ...range }, ["1"]))).toBe("conflict");
+  expect(await saveHours(first, form({ ...whole, remove: "1" }))).toBe("conflict");
+  expect(db.updateMany).not.toHaveBeenCalled();
+  expect(db.deleteMany).not.toHaveBeenCalled();
+});

@@ -8,7 +8,7 @@ import { Alert, Box, Button, Checkbox, Flex, Input, SegmentGroup, Slider, Stack,
 import { toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 
 import DeleteDialog from "@/components/common/DeleteDialog";
-import { LabDay, layers, planKey, statuses } from "@/lib/lab-hours";
+import { LabDay, layers, planKey, PlanSummary, repeatKey, statuses } from "@/lib/lab-hours";
 import { saveHours } from "./actions";
 
 function minutes(value: string) {
@@ -19,9 +19,22 @@ function time(value: number) {
   return [Math.floor(value / 60), value % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
-type Props = { start: string; row?: LabDay; series: boolean; onDone: (date: string) => string | undefined; onCancel: () => void };
+type Props = { today: string; repeat?: PlanSummary; start: string; row?: LabDay; series: boolean; onDone: (date: string) => string | undefined; onCancel: () => void };
 
-export default function HoursForm({ start, row, series, onDone, onCancel }: Props) {
+export default function HoursForm(props: Props) {
+  const t = useTranslations("LabHours");
+  const [whole, setWhole] = useState(props.series && !!props.repeat);
+  return <Stack gap={4}>
+    {props.row && props.repeat && <Button size="sm" variant="outline" onClick={() => setWhole(!whole)}>
+      {t(whole ? "oneDay" : "whole")}
+    </Button>}
+    <Editor key={String(whole)} {...props} series={props.series || whole} repeat={whole ? props.repeat : undefined} />
+  </Stack>;
+}
+
+function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) {
+  const source = repeat ?? row;
+  const standalone = row?.layer === "single" && !row.fallback && row.date >= today;
   const t = useTranslations("LabHours");
   const router = useRouter();
   const locale = useLocale();
@@ -31,18 +44,18 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<FormData | null>(null);
   const [layer, setLayer] = useState<typeof layers[number]>("regular");
-  const [state, setState] = useState<LabDay["status"]>(row?.status ?? "OPEN");
-  const [timed, setTimed] = useState(!!row?.opens);
-  const [range, setRange] = useState([minutes(row?.opens ?? "09:00"), minutes(row?.closes ?? "21:00")]);
+  const [state, setState] = useState<LabDay["status"]>(source?.status ?? "OPEN");
+  const [timed, setTimed] = useState(!!source?.opens);
+  const [range, setRange] = useState([minutes(source?.opens ?? "09:00"), minutes(source?.closes ?? "21:00")]);
   const [following, setFollowing] = useState(false);
-  const [expected] = useState(row && planKey(row));
+  const [expected] = useState(repeat ? repeatKey(repeat) : row && planKey(row));
   const sliderLabels = { "aria-label": [t("opens"), t("closes")] };
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
 
   async function submit(data: FormData) {
     setError("");
     try {
-      const saved = await saveHours(row?.id ?? null, data);
+      const saved = await saveHours(source?.id ?? null, data);
       if (saved === "invalid" || saved === "failed" || saved === "conflict") {
         setError(t(saved));
         return;
@@ -62,6 +75,7 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
     const button = (event.nativeEvent as SubmitEvent).submitter;
     if (button instanceof HTMLButtonElement && button.name) data.set(button.name, button.value);
     data.set("layer", series ? layer : "single");
+    if (repeat) data.set("whole", repeat.layer);
     data.set("status", state);
     if (state === "OPEN" && timed) {
       data.set("opens", time(range[0]));
@@ -79,6 +93,10 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
   }}>
     <Stack gap="4">
       {series && <>
+        {repeat ? <Stack gap={1}>
+          <Text fontWeight="medium">{t(repeat.layer)}</Text>
+          <Text fontSize="sm" color="fg.muted">{t("wholeHint")}</Text>
+        </Stack> : <>
         <SegmentGroup.Root value={layer} onValueChange={e => {
           const next = layers.find(value => value === e.value);
           if (next) setLayer(next);
@@ -89,14 +107,15 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
           </SegmentGroup.Item>)}
         </SegmentGroup.Root>
         <Text fontSize="sm" color="fg.muted">{layer === "regular" ? t("regularHint") : t("periodHint")}</Text>
+        </>}
         <Flex gap="3" wrap="wrap">
-          <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" defaultValue={start} /></Stack>
-          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input required name="end" type="date" defaultValue={start} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" min={repeat ? today : undefined} defaultValue={repeat?.date ?? start} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input required name="end" type="date" min={repeat ? today : undefined} defaultValue={repeat?.end ?? start} /></Stack>
         </Flex>
         <fieldset>
           <legend>{t("repeat")}</legend>
           <Flex gap="3" wrap="wrap" mt="2">
-            {Array.from({ length: 7 }, (_, i) => <Checkbox.Root key={i} name="weekdays" value={String(i)} defaultChecked>
+            {Array.from({ length: 7 }, (_, i) => <Checkbox.Root key={i} name="weekdays" value={String(i)} defaultChecked={repeat?.weekdays.includes(i) ?? true}>
               <Checkbox.HiddenInput /><Checkbox.Control />
               <Checkbox.Label>{weekday.format(Date.UTC(2024, 0, 1 + i))}</Checkbox.Label>
             </Checkbox.Root>)}
@@ -106,11 +125,11 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
       {!series && <Text fontSize="sm" color="fg.muted">
         {row && t("source", { layer: t(row.layer) })} {t(following ? "followingHint" : "singleHint")}
       </Text>}
-      {row && row.layer !== "single" && <Checkbox.Root name="following" value={row.layer} checked={following}
+      {!series && row && row.date >= today && row.layer !== "single" && <Checkbox.Root name="following" value={row.layer} checked={following}
         onCheckedChange={e => setFollowing(e.checked === true)}>
         <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label>{t("applyLater")}</Checkbox.Label>
       </Checkbox.Root>}
-      {row && !following && <Stack as="label" gap={2}>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></Stack>}
+      {!series && row && !following && <Stack as="label" gap={2}>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></Stack>}
       <Stack gap="2">
         <Text>{t("status")}</Text>
         <SegmentGroup.Root value={state} onValueChange={e => {
@@ -138,22 +157,22 @@ export default function HoursForm({ start, row, series, onDone, onCancel }: Prop
           </Slider.Control>
         </Slider.Root>
       </Box>}
-      <Stack as="label" gap={2}>{t("note")}<Input name="note" maxLength={200} placeholder={t("hint")} defaultValue={row?.note} /></Stack>
+      <Stack as="label" gap={2}>{t("note")}<Input name="note" maxLength={200} placeholder={t("hint")} defaultValue={source?.note} /></Stack>
       {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
       <Flex justify="end" gap="2">
         <Button variant="outline" type="button" disabled={pending} onClick={onCancel}>{t("dismiss")}</Button>
-        <Button type="submit" disabled={outdated || state === "PENDING"} loading={pending}>{row ? t("save") : t("add")}</Button>
+        <Button type="submit" disabled={outdated || state === "PENDING"} loading={pending}>{source ? t("save") : t("add")}</Button>
       </Flex>
-      {following && <Button variant="outline" colorPalette="red" type="submit" name="remove" value="1"
+      {(following || repeat || standalone) && <Button variant="outline" colorPalette="red" type="submit" name="remove" value="1"
         formNoValidate disabled={outdated} loading={pending}>
-        {t("remove")}
+        {t(repeat ? "removeWhole" : standalone ? "removeDay" : "remove")}
       </Button>}
-      {row?.fallback && !following && <Button variant="outline" type="submit" name="restore" value={row.layer}
+      {!series && row?.fallback && !following && <Button variant="outline" type="submit" name="restore" value={row.layer}
         formNoValidate disabled={outdated} loading={pending}>
         {t("restore", { layer: t(row.fallback) })}
       </Button>}
     </Stack>
     <DeleteDialog open={!!removing} onOpenChange={open => { if (!open) setRemoving(null); }}
-      message={t("removeConfirm")} onDelete={async () => { if (removing) await submit(removing); }} />
+      message={t(repeat ? "wholeConfirm" : standalone ? "dayConfirm" : "removeConfirm")} onDelete={async () => { if (removing) await submit(removing); }} />
   </form>;
 }
