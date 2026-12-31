@@ -18,6 +18,7 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
 }) {
   const t = useTranslations("LabDuties");
   const [expected] = useState(current);
+  const [anyoneCanOpen, setAnyoneCanOpen] = useState(current.anyoneCanOpen ?? false);
   const [policy, setPolicy] = useState(current.policy);
   const [team, setTeam] = useState(context.teams.some(item => item.id === current.teamId) ? current.teamId : null);
   const [userId, setUser] = useState(current.userId);
@@ -40,13 +41,23 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
         {context.teams.map(item => <option key={item.id} value={item.id}>{t("group", { team: item.name })}</option>)}
       </NativeSelect.Field><NativeSelect.Indicator />
     </NativeSelect.Root>}
+    {opener && <Stack as="label" gap={2}>
+      <Text fontSize="sm">{t("reportPolicy")}</Text>
+      <NativeSelect.Root>
+        <NativeSelect.Field value={anyoneCanOpen ? "all" : "assigned"} onChange={e => setAnyoneCanOpen(e.target.value === "all")}>
+          <option value="assigned">{t("assignedOnly")}</option>
+          <option value="all">{t("allReporters")}</option>
+        </NativeSelect.Field><NativeSelect.Indicator />
+      </NativeSelect.Root>
+      {!anyoneCanOpen && !userId && <Text fontSize="xs" color="fg.muted">{t("adminOnly")}</Text>}
+    </Stack>}
     {open && policy !== "NOT_REQUIRED" && <MemberCombobox members={context.members} value={userId ? [userId] : []}
       placeholder={t("member")} onValueChange={e => setUser(e.value[0] ?? null)} />}
     <Flex gap="2" justify="end" wrap="wrap">
       {userId && <Button variant="ghost" size="xs" me="auto" onClick={() => setUser(null)}>{t("clear")}</Button>}
       <Button variant="ghost" size="xs" disabled={busy} onClick={cancel}>{t("cancel")}</Button>
       <Button variant="outline" size="xs" loading={saving} disabled={busy || (policy === "TEAM" && !teamId)}
-        onClick={() => save({ policy, teamId, userId }, expected)}>{t("save")}</Button>
+        onClick={() => save({ policy, teamId, userId, ...(opener && { anyoneCanOpen }) }, expected)}>{t("save")}</Button>
     </Flex>
   </Stack>;
 }

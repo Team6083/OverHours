@@ -12,13 +12,13 @@ describe("listPlans", () => {
     expect(plans).toMatchObject([{ id: "d0", layer: "regular", end: "2027-01-11", weekdays: [0, 2], count: 3 }]);
   });
 
-  it("keeps a schedule covered by another one, and opens it on a day where it applies", () => {
+  it("keeps a schedule covered by another one, and includes its first overridden day", () => {
     const plans = listPlans([
       { ...none, id: "d0", date: "2027-01-04", regular: plan("a"), period: plan("b") },
       { ...none, id: "d1", date: "2027-01-05", regular: plan("a"), status: "CLOSED" as const },
       { ...none, id: "d2", date: "2027-01-06", regular: plan("a") },
     ]);
-    expect(plans.map(({ layer, id, count }) => [layer, id, count])).toEqual([["regular", "d2", 3], ["period", "d0", 1], ["single", "d1", 1]]);
+    expect(plans.map(({ layer, id, count }) => [layer, id, count])).toEqual([["regular", "d0", 3], ["period", "d0", 1], ["single", "d1", 1]]);
   });
 
   it("splits a schedule whose later days were edited, and skips days without a plan", () => {
