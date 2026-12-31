@@ -5,11 +5,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { IconType } from "react-icons";
 
 import { Badge, Box, Button, Center, Flex, Heading, HStack, Spinner, Stack, Text } from "@chakra-ui/react";
-import { LuCircleAlert, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
+import { LuCircleAlert, LuDices, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
 import { KioskClockedInDTO } from "@/lib/data/kiosk-dto";
 import { kioskBindCodeActive, kioskClockedIn, KioskTap, kioskTap } from "./actions";
-import ClockedInRing from "./ClockedInRing";
+import ClockedInRing, { Draw } from "./ClockedInRing";
 import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
@@ -110,6 +110,7 @@ export default function KioskScreen() {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(false);
   const [clockedIn, setClockedIn] = useState<KioskClockedInDTO[]>([]);
+  const [draw, setDraw] = useState<Draw | null>(null);
   const loadClockedIn = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
   const busyRef = useRef(false);
@@ -190,6 +191,13 @@ export default function KioskScreen() {
   };
 
   const cancelPin = useCallback(() => setAskPin(null), []);
+
+  const startDraw = () => setDraw({
+    people: clockedIn,
+    winner: Math.floor(Math.random() * clockedIn.length),
+    startedAt: performance.now(),
+  });
+  const endDraw = useCallback(() => setDraw(null), []);
 
   // Who is in, for the idle screen; also refreshed right after each tap that changes it. A failed load keeps the last
   // list, and an answer older than one already shown is dropped.
@@ -334,21 +342,28 @@ export default function KioskScreen() {
               )}
               {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
             </>) : (() => {
+              const time = format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+              const present = clockedIn.length > 0 && t("clockedInNow", { count: clockedIn.length });
               const idle = <>
                 <Box color="fg.muted"><LuNfc size={clockedIn.length ? 72 : 96} /></Box>
                 <Heading size={{ base: "3xl", md: clockedIn.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
-                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>
-                  {format.dateTime(now, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
-                </Text>
-                {clockedIn.length > 0 && <Text fontWeight="semibold" color="fg.muted">{t("clockedInNow", { count: clockedIn.length })}</Text>}
+                <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>{time}</Text>
+                {present && <Text fontWeight="semibold" color="fg.muted">{present}</Text>}
                 {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
               </>;
               // On a narrow screen a new card's QR code needs the room.
-              if (!clockedIn.length || pending.length) return idle;
+              if (!(clockedIn.length || draw) || pending.length) return idle;
               // The circle needs a tablet's room; a phone shows the count only.
               return <>
                 <Box display={{ base: "contents", md: "none" }}>{idle}</Box>
-                <Box display={{ base: "none", md: "block" }}><ClockedInRing people={clockedIn}>{idle}</ClockedInRing></Box>
+                <Box display={{ base: "none", md: "block" }}>
+                  <ClockedInRing people={clockedIn} draw={draw} onDrawEnd={endDraw}>
+                    <Heading fontSize="6cqw" lineHeight="1.2">{t("prompt")}</Heading>
+                    <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted" suppressHydrationWarning>{time}</Text>
+                    <Text fontSize="max(2.6cqw, 0.75rem)" fontWeight="semibold" color="fg.muted">{present}</Text>
+                    {linked && <Text fontSize="max(2.6cqw, 0.75rem)" color="green.fg">{t("linked", { card: linked })}</Text>}
+                  </ClockedInRing>
+                </Box>
               </>;
             })()}
             {/* Always takes its room, so the screen doesn't jump when it shows. */}
@@ -396,13 +411,20 @@ export default function KioskScreen() {
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
       )}
-      {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
-      {canGoFullscreen && (
-        <Button position="absolute" bottom={4} right={4} size="sm" variant="outline"
-          onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}>
-          <LuMaximize />{t("fullscreen")}
-        </Button>
-      )}
+      <HStack position="absolute" bottom={4} right={4}>
+        {/* The draw runs on the circle, so it is offered only while the circle shows. */}
+        {clockedIn.length > 1 && !draw && !shown && !askPin && !pending.length && (
+          <Button display={{ base: "none", md: "inline-flex" }} size="sm" variant="outline" onClick={startDraw}>
+            <LuDices />{t("draw.start")}
+          </Button>
+        )}
+        {/* Hides the browser's bars on a tablet; Back leaves full screen. */}
+        {canGoFullscreen && (
+          <Button size="sm" variant="outline" onClick={() => void document.documentElement.requestFullscreen().catch(() => {})}>
+            <LuMaximize />{t("fullscreen")}
+          </Button>
+        )}
+      </HStack>
     </Box>
   );
 }
