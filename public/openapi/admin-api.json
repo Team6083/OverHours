@@ -768,7 +768,7 @@
       "LabHoursStatus": {
         "type": "string",
         "enum": ["scheduled", "lateOpen", "open", "lateClose", "closed", "early", "unclosed", "unopened", "cancelled", "off", "pending", "onRequest"],
-        "description": "Computed session status at `asOf` in `timeZone`. Active reports take precedence over schedule changes, including cancellation. `scheduled`: planned OPEN and not yet overdue; `lateOpen`: planned OPEN, not yet opened, at or past `opens` (or `remindOpen` when untimed); `open`: opened and before `closes` (or `remindClose` when untimed); `lateClose`: opened and at or past `closes` (or `remindClose` when untimed); `closed`: opened and closed (on/after `closes`, after midnight, or untimed); `early`: timed session closed on the same day before `closes`; `unclosed`: past session that was opened without a closing report; `unopened`: past planned OPEN session with no opening report; `cancelled`: single-day CLOSED override of an OPEN period/regular schedule; `off`: planned CLOSED without cancelling an OPEN schedule; `pending`: legacy PENDING. `onRequest`: advance request needed. New closing reports are accepted only on the session date."
+        "description": "Computed session status at `asOf` in `timeZone`. Active reports take precedence over schedule changes, including cancellation. `scheduled`: planned OPEN and not yet overdue, or any planned OPEN session without active reports when `openerRequired` is false (even on past dates); `lateOpen`: planned OPEN with a required opener, not yet opened, at or past `opens` (or `remindOpen` when untimed); `open`: opened and before `closes` (or `remindClose` when untimed); `lateClose`: opened and at or past `closes` (or `remindClose` when untimed); `closed`: opened and closed (on/after `closes`, after midnight, or untimed); `early`: timed session closed on the same day before `closes`; `unclosed`: opened without a closing report at or after 04:00 the next day; `unopened`: past planned OPEN session with a required opener and no opening report; `cancelled`: single-day CLOSED override of an OPEN period/regular schedule; `off`: planned CLOSED without cancelling an OPEN schedule; `pending`: legacy PENDING. `onRequest`: advance request needed. Closing reports are accepted on the session date and until, but not including, 04:00 the next morning in `timeZone`. During that overnight window an opened session remains `lateClose` if a closing time or reminder exists, otherwise `open`."
       },
       "LabHoursAssignee": {
         "type": "object",
@@ -844,7 +844,7 @@
             "nullable": true,
             "description": "UTC ISO 8601 instant of the active close report, or null if not closed or retracted"
           },
-          "openerRequired": { "type": "boolean", "description": "An opening duty is needed for this planned day." },
+          "openerRequired": { "type": "boolean", "description": "Whether an opening duty is needed. This does not indicate who can submit the official opening report." },
           "opener": { "$ref": "#/components/schemas/LabHoursAssignee" },
           "closer": { "$ref": "#/components/schemas/LabHoursAssignee" },
           "updatedAt": {
