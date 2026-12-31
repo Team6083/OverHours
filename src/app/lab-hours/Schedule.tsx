@@ -8,6 +8,7 @@ import { Badge, Box, Button, CloseButton, Dialog, Flex, HStack, Icon, IconButton
 import { PageColumn } from "@team6083/ui";
 import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus } from "react-icons/lu";
 
+import Disclosure from "@/components/common/Disclosure";
 import MonthGrid from "@/components/common/MonthGrid";
 import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import type { ClosingSnapshot } from "@/generated/prisma";
@@ -32,10 +33,11 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 type Props = {
   canManage: boolean; plans: PlanSummary[];
   reporting?: React.ReactNode;
+  settings?: React.ReactNode;
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (ShiftDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ reporting, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ reporting, settings, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -79,6 +81,7 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
   return <PageColumn><Stack gap="6">
     {reporting}
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
+      {settings}
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
       <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
         {t(admin ? "viewMember" : "viewAdmin")}
@@ -128,10 +131,9 @@ export default function Schedule({ reporting, canManage, plans, dates, anchor, t
               </MonthGrid>}
               {current && <ShiftDraft.Provider value={markModal}><DutiesPanel key={current.id} day={current} context={context} /></ShiftDraft.Provider>}
               {current?.checklist && <ChecklistResult key={`checklist:${current.id}`} snapshot={current.checklist} />}
-              {current && admin ? <details key={selected} hidden={modalShift}>
-                <summary style={{ cursor: "pointer" }}>{duty("edit")}</summary>
+              {current && admin ? <Disclosure key={selected} label={duty("edit")} hidden={modalShift}>
                 <Box pt="4">{form}</Box>
-              </details> : form}
+              </Disclosure> : form}
               {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}
             </Dialog.Body>
             <Dialog.CloseTrigger asChild><CloseButton size="sm" /></Dialog.CloseTrigger>

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { Badge, Button, Grid, HStack, Stack, Text } from "@chakra-ui/react";
 
+import Disclosure from "@/components/common/Disclosure";
 import type { ClosingSnapshot } from "@/generated/prisma";
 import { type CheckState, states } from "@/lib/closing-checklist";
 
@@ -34,8 +35,7 @@ export function ClosingChecklist({ labels, answers, onChange, disabled }: {
 
 export function ChecklistResult({ snapshot }: { snapshot: ClosingSnapshot }) {
   const t = useTranslations("ClosingChecklist");
-  return <details>
-    <summary style={{ cursor: "pointer" }}>{t("result")}</summary>
+  return <Disclosure label={t("result")}>
     <Stack gap={2} py={3}>
       <Text color="fg.muted" fontSize="sm">{t(snapshot.block ? "block" : "warn")}</Text>
       {snapshot.labels.map((label, index) => {
@@ -46,5 +46,5 @@ export function ChecklistResult({ snapshot }: { snapshot: ClosingSnapshot }) {
         </HStack>;
       })}
     </Stack>
-  </details>;
+  </Disclosure>;
 }

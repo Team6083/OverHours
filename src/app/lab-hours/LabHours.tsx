@@ -133,10 +133,7 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       </HStack>)}
     </Stack>;
   }
-  const tools = admin && template ? <HStack wrap="wrap" justify="space-between">
-    <ChecklistSettings key={template.version} template={template} />
-    {reporting}
-  </HStack> : reporting;
-  return <Schedule reporting={tools} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  const settings = admin && template && <ChecklistSettings key={template.version} template={template} />;
+  return <Schedule reporting={reporting} settings={settings} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={zone} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }
