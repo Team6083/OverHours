@@ -62,7 +62,7 @@ vi.mock("../prisma", () => {
     },
     timeLog: {
       findMany: async () => [{ userId: "a", inTime: db.now }],
-      groupBy: async () => [{ userId: "a" }, { userId: "b" }],
+      groupBy: async () => [{ userId: "a", _max: { outTime: null } }, { userId: "b", _max: { outTime: db.now } }],
     },
     team: { findMany: async () => db.teams },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
@@ -236,8 +236,8 @@ describe("getKioskMembers", () => {
     await expect(getKioskMembers(NOW)).rejects.toThrow("Unauthorized");
     await pairDevice();
     await expect(getKioskMembers(NOW)).resolves.toEqual([
-      { id: "a", name: "A", image: null, inTime: NOW, rank: 2, drawTeams: [] },
-      { id: "b", name: "B", image: null, inTime: null, rank: undefined, drawTeams: [] },
+      { id: "a", name: "A", image: null, inTime: NOW, outTime: null, rank: 2, drawTeams: [] },
+      { id: "b", name: "B", image: null, inTime: null, outTime: NOW, rank: undefined, drawTeams: [] },
     ]);
   });
 

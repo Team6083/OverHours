@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { angleBetween, BOX, circleAngles, HOLE, keepOrder, seats, stopAngle, SWELL } from "./ring-layout";
+import { angleBetween, BOX, circleAngles, HOLE, innerCircle, keepOrder, seats, stopAngle, SWELL } from "./ring-layout";
 
 describe("seats", () => {
-  it.each([[0, 5], [1, 0], [16, 54], [17, 30], [36, 60], [37, 20], [35, 9], [60, 80], [100, 100]])("has room for %i in and %i not in, around the middle without overlaps", (present, absent) => {
+  it.each([[0, 5], [1, 0], [16, 54], [17, 30], [20, 40], [36, 60], [37, 20], [35, 9], [60, 80], [100, 100]])("has room for %i large and %i small, around the middle without overlaps", (present, absent) => {
     const { large, small } = seats(present, absent);
     expect(large).toHaveLength(present);
     expect(small).toHaveLength(absent);
@@ -18,6 +18,24 @@ describe("seats", () => {
   });
 
   it("gives the same places every time", () => expect(seats(14, 26)).toEqual(seats(14, 26)));
+
+  it("leaves everyone large where they are when one more comes in", () =>
+    expect(seats(17, 24).large.slice(0, 16)).toEqual(seats(16, 24).large));
+});
+
+describe("innerCircle", () => {
+  const person = (id: number, present = false) => ({ id: String(id), inTime: present ? new Date(1) : null, outTime: new Date(id) });
+
+  it("fills up with those who left last", () => {
+    const people = Array.from({ length: 30 }, (_, i) => person(i, i < 2));
+    expect([...innerCircle(people)].map(Number).sort((a, b) => a - b)).toEqual([0, 1, ...Array.from({ length: 14 }, (_, i) => 16 + i)]);
+  });
+
+  it("keeps everyone who is in, and a few who just left", () => {
+    const inner = innerCircle(Array.from({ length: 40 }, (_, i) => person(i, i < 25)));
+    expect(inner.size).toBe(29);
+    for (let i = 0; i < 25; i++) expect(inner).toContain(String(i));
+  });
 });
 
 describe("keepOrder", () => {

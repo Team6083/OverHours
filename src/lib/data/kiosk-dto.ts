@@ -155,10 +155,11 @@ export type DrawTeamDTO = { id: string; name: string; localizedNames: LocalizedN
 
 /**
  * `inTime`: since when they are clocked in, or null.
+ * `outTime`: when they last clocked out, or null.
  * `rank`: their place on the all-time leaderboard, as on the home page.
  * `drawTeams`: the teams they can be drawn from, those above their own included; null when a team leaves them out.
  */
-export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
+export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; outTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
 
 const RECENT_MS = 30 * DAY_MS;
 
@@ -167,9 +168,10 @@ export async function getKioskMembers(now = new Date()): Promise<KioskMemberDTO[
   if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
   const [open, recent] = await Promise.all([
     prisma.timeLog.findMany({ where: { status: "CurrentlyIn" }, select: { userId: true, inTime: true } }),
-    prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: new Date(now.getTime() - RECENT_MS) } } }),
+    prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: new Date(now.getTime() - RECENT_MS) } }, _max: { outTime: true } }),
   ]);
   const inTimes = new Map(open.map(log => [log.userId, log.inTime]));
+  const outTimes = new Map(recent.map(log => [log.userId, log._max.outTime]));
   const ids = [...new Set([...inTimes.keys(), ...recent.map(log => log.userId)])];
   if (ids.length === 0) return [];
   const users = await prisma.user.findMany({
@@ -189,6 +191,7 @@ export async function getKioskMembers(now = new Date()): Promise<KioskMemberDTO[
     return {
       ...user,
       inTime: inTimes.get(user.id) ?? null,
+      outTime: outTimes.get(user.id) ?? null,
       rank: place >= 0 ? place + 1 : undefined,
       drawTeams: mine.some(team => team.skipDraws)
         ? null

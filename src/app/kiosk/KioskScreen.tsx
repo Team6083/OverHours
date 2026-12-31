@@ -17,6 +17,8 @@ import PinPad from "./PinPad";
 import { useHasWebNfc } from "./useHasWebNfc";
 
 const RESULT_MS = 5000;
+/** For clocking in and out, which has nothing to do next. */
+const SHORT_RESULT_MS = 3000;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 const MEMBERS_POLL_MS = 30_000;
@@ -193,7 +195,7 @@ export default function KioskScreen() {
         show(tap, NO_PIN_MS);
       } else {
         setAskPin(null);
-        show(tap);
+        show(tap, tap.result === "clockedIn" || tap.result === "clockedOut" ? SHORT_RESULT_MS : RESULT_MS);
       }
     } catch {
       beep();
@@ -210,8 +212,13 @@ export default function KioskScreen() {
 
   const clockedIn = members.filter(person => person.inTime);
   const drawable = clockedIn.filter(person => person.drawTeams);
+  const hasCircle = members.length > 0 || !!draw;
+  const tapped = shown?.result === "clockedIn" || shown?.result === "clockedOut" ? shown : null;
+  // Clocking in or out shows in the middle of the circle where there is one, everything else instead of it.
+  const inCircle = hasCircle && !draw && !!tapped && !askPin && !pending.length;
+  const covered = (!!shown && !inCircle) || !!askPin || pending.length > 0;
   // The draw runs on the circle, so it is offered only while the circle shows.
-  const canDraw = drawable.length > 1 && !draw && !shown && !askPin && !pending.length;
+  const canDraw = drawable.length > 1 && !draw && !shown && !covered;
   if (choosing && !canDraw) setChoosing(false);
 
   const startDraw = (people: KioskMemberDTO[]) => {
@@ -313,8 +320,14 @@ export default function KioskScreen() {
       .catch(() => { });
   }, [hasWebNfc, startNfc]);
 
+  const present = clockedIn.length > 0 && t("clockedInNow", { count: clockedIn.length });
   const style = shown ? RESULT_STYLE[shown.result] : null;
   const ResultIcon = style?.icon;
+  const tappedAt = tapped?.at && format.dateTime(tapped.at, { hour: "2-digit", minute: "2-digit" });
+  const stayed = tapped?.result === "clockedOut" && tapped.seconds !== undefined && t("stayed", {
+    hours: Math.floor(tapped.seconds / 3600),
+    minutes: Math.floor(tapped.seconds % 3600 / 60),
+  });
 
   return (
     <Box position="fixed" inset={0} zIndex="overlay" bg="bg" overflow="hidden"
@@ -335,7 +348,7 @@ export default function KioskScreen() {
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
         {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
-        <Center flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg={style ? `${style.palette}.subtle` : "bg"} transition="background-color 0.2s">
+        <Center flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg={!style ? "bg" : inCircle ? { base: `${style.palette}.subtle`, md: "bg" } : `${style.palette}.subtle`} transition="background-color 0.2s">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
             {askPin ? (
               <PinPad
@@ -347,46 +360,42 @@ export default function KioskScreen() {
                 onCard={raw => void submit(raw, "keyboard")}
                 onCancel={cancelPin}
               />
-            ) : shown && ResultIcon ? (<>
+            ) : shown && ResultIcon ? (<Box display={inCircle ? { base: "contents", md: "none" } : "contents"}>
               <Box color={`${style!.palette}.fg`}><ResultIcon size={96} /></Box>
               {"name" in shown && <Heading size={{ base: "3xl", md: "5xl" }}>{shown.name}</Heading>}
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
                 {t(`results.${shown.result}`)}
               </Text>
-              {(shown.result === "clockedIn" || shown.result === "clockedOut") && shown.at && (
-                <Text fontSize={{ base: "lg", md: "2xl" }} color="fg.muted">
-                  {format.dateTime(shown.at, { hour: "2-digit", minute: "2-digit" })}
-                  {shown.result === "clockedOut" && shown.seconds !== undefined && <>{" · "}{t("stayed", {
-                    hours: Math.floor(shown.seconds / 3600),
-                    minutes: Math.floor(shown.seconds % 3600 / 60),
-                  })}</>}
-                </Text>
+              {tapped?.at && (
+                <Text fontSize={{ base: "lg", md: "2xl" }} color="fg.muted">{tappedAt}{stayed && <>{" · "}{stayed}</>}</Text>
               )}
               {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
-            </>) : (() => {
-              const present = clockedIn.length > 0 && t("clockedInNow", { count: clockedIn.length });
-              const idle = <>
+            </Box>) : (
+              // The circle needs a tablet's room; a phone shows the count only. On a narrow screen a new card's QR code needs the room.
+              <Box display={{ base: "contents", md: hasCircle && !covered ? "none" : "contents" }}>
                 <Box color="fg.muted"><LuNfc size={members.length ? 72 : 96} /></Box>
                 <Heading size={{ base: "3xl", md: members.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
                 <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
                 {present && <Text fontWeight="semibold" color="fg.muted">{present}</Text>}
                 {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
-              </>;
-              // On a narrow screen a new card's QR code needs the room.
-              if (!(members.length || draw) || pending.length) return idle;
-              // The circle needs a tablet's room; a phone shows the count only.
-              return <>
-                <Box display={{ base: "contents", md: "none" }}>{idle}</Box>
-                <Box display={{ base: "none", md: "block" }}>
-                  <ClockedInRing members={members} draw={draw} onDrawEnd={endDraw}>
+              </Box>
+            )}
+            {hasCircle && (
+              <Box display={{ base: "none", md: covered ? "none" : "block" }}>
+                <ClockedInRing members={members} draw={draw} hidden={covered} tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw}>
+                  {inCircle ? <>
+                    <Heading fontSize="7cqw" lineHeight="1.2" lineClamp={2}>{tapped.name}</Heading>
+                    <Text fontSize="4.4cqw" lineHeight="1.2" fontWeight="semibold" color={`${style!.palette}.fg`}>{t(`results.${tapped.result}`)}</Text>
+                    <Text fontSize="max(2.6cqw, 0.75rem)" color="fg.muted">{tappedAt}{stayed && <><br />{stayed}</>}</Text>
+                  </> : <>
                     <Heading fontSize="6cqw" lineHeight="1.2">{t("prompt")}</Heading>
                     <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
                     {present && <Text fontSize="max(2.6cqw, 0.75rem)" fontWeight="semibold" color="fg.muted">{present}</Text>}
                     {linked && <Text fontSize="max(2.6cqw, 0.75rem)" color="green.fg">{t("linked", { card: linked })}</Text>}
-                  </ClockedInRing>
-                </Box>
-              </>;
-            })()}
+                  </>}
+                </ClockedInRing>
+              </Box>
+            )}
             {/* Always takes its room, so the screen doesn't jump when it shows. */}
             <HStack fontSize={{ base: "lg", md: "2xl" }} visibility={wait || (busy && !askPin) ? "visible" : "hidden"}>
               {wait

@@ -9,54 +9,65 @@ const TURN = 2 * Math.PI;
 /** How much a bubble grows and shrinks around its size. The places leave room for it. */
 export const SWELL = 0.08;
 
-/** The same numbers from 0 to 1 every time, so that nobody jumps around when the page loads again. */
-function randoms() {
-  let state = 6083;
-  return () => {
+/** The same numbers from 0 to 1 for the same `seed` every time. */
+function randoms(seed: number) {
+  let state = 6083 + seed;
+  const next = () => {
     state = (state * 48271) % 2147483647;
     return state / 2147483647;
   };
+  // Neighbouring seeds start out alike.
+  for (let i = 0; i < 3; i++) next();
+  return next;
 }
 
-/**
- * Loose circles around each other: large places in the middle ones for the `present` people who are in, and small ones on
- * the inner and outer circle for the `absent`. Sizes and gaps vary a little, so that it does not look like beads.
- */
-export function seats(present: number, absent: number): { large: Spot[]; small: Spot[] } {
-  // The radii of the circles, then the largest size on them.
-  const [large, small, largest, smallest] = present <= 20
-    ? [[229], [159, 294], 64, 28]
-    : present <= 44
-      ? [[196, 258], [152, 305], 56, 22]
-      : [[181, 229, 277], [148, 310], 40, 18];
+const LARGEST = 72;
+const SMALLEST = 17;
+/** How much of the room the bubbles take at most. */
+const FILL = 0.34;
+const TRIES = 40;
+const SHRINK = 0.95;
+const SMALL_SEED = 5000;
 
-  for (let scale = 1; ; scale *= 0.96) {
-    const random = randoms();
-    const circles = (radii: number[], count: number, min: number, max: number) => {
-      const around = radii.reduce((sum, radius) => sum + radius, 0);
-      let left = count;
-      return radii.flatMap((radius, i) => {
-        const sites = i === radii.length - 1 ? left : Math.round(count * radius / around);
-        left -= sites;
-        const step = TURN / sites, start = TURN * random();
-        const loose = Math.max(0, 1 - max * scale * (1 + SWELL) / (step * radius)) * 0.8;
-        return Array.from({ length: sites }, (_, j) => {
-          const angle = start + step * (j + loose * (random() - 0.5));
-          const out = radius + (large.length === 1 ? 10 : 3) * (random() - 0.5);
-          return { x: out * Math.cos(angle), y: out * Math.sin(angle), size: (min + (max - min) * random()) * scale };
-        });
-      });
-    };
-    const spots = { large: circles(large, present, largest * 0.78, largest), small: circles(small, absent, smallest * 0.7, smallest) };
-    const all = [...spots.large, ...spots.small];
-    const reach = (s: Spot) => (s.size / 2) * (1 + SWELL);
-    const fits = all.every((s, i) => {
-      const radius = Math.hypot(s.x, s.y);
-      return radius - reach(s) >= HOLE && radius + reach(s) <= BOX / 2
-        && all.slice(i + 1).every(o => Math.hypot(o.x - s.x, o.y - s.y) >= reach(s) + reach(o));
-    });
-    if (fits) return spots;
+/**
+ * Places scattered around the middle, `inner` large ones and `outer` small ones in between. Each goes where the most room is left
+ * among a few random spots, so they keep apart without lining up. Each has its own random numbers, so that one place more or a page
+ * that loads again leaves the others where they are.
+ */
+export function seats(inner: number, outer: number): { large: Spot[]; small: Spot[] } {
+  const sizes = [
+    ...Array.from({ length: inner }, (_, i) => LARGEST * (0.62 + 0.38 * randoms(i)())),
+    ...Array.from({ length: outer }, (_, i) => SMALLEST * (1 + 0.7 * randoms(SMALL_SEED + i)())),
+  ];
+  const room = BOX ** 2 - (2 * HOLE) ** 2;
+  const fits = Math.sqrt(FILL * room / sizes.reduce((sum, size) => sum + size ** 2, 1));
+
+  for (let scale = 1; ; scale *= SHRINK) {
+    if (scale > fits) continue;
+    const spots: Spot[] = [];
+    for (const [n, full] of sizes.entries()) {
+      const random = randoms(10_000 + (n < inner ? n : SMALL_SEED + n - inner));
+      const size = full * scale, reach = (size / 2) * (1 + SWELL);
+      const from = HOLE + reach, to = BOX / 2 - reach;
+      let best: Spot | undefined, most = 0;
+      for (let i = 0; i < TRIES; i++) {
+        const angle = TURN * random(), radius = Math.sqrt(from ** 2 + (to ** 2 - from ** 2) * random());
+        const x = radius * Math.cos(angle), y = radius * Math.sin(angle);
+        const gap = Math.min(BOX, ...spots.map(o => Math.hypot(o.x - x, o.y - y) - (o.size / 2) * (1 + SWELL) - reach));
+        if (gap > most) [best, most] = [{ x, y, size }, gap];
+      }
+      if (!best) break;
+      spots.push(best);
+    }
+    if (spots.length === sizes.length) return { large: spots.slice(0, inner), small: spots.slice(inner) };
   }
+}
+
+/** Who gets a large place: everyone who is in, and those who left last, so the circle is never empty. */
+export function innerCircle(people: { id: string; inTime: Date | null; outTime: Date | null }[]): Set<string> {
+  const present = people.filter(person => person.inTime);
+  const left = people.filter(person => !person.inTime).sort((a, b) => (b.outTime?.getTime() ?? 0) - (a.outTime?.getTime() ?? 0));
+  return new Set([...present, ...left.slice(0, Math.max(4, 16 - present.length))].map(person => person.id));
 }
 
 /** `ids` in the order `before` had them, so they keep their places: newcomers take those of the people who left. */

@@ -1,12 +1,12 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { memo, PointerEvent, ReactNode, RefObject, useEffect, useRef } from "react";
+import { memo, PointerEvent, ReactNode, RefObject, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 
 import { Box, Center, Text } from "@chakra-ui/react";
 
 import UserAvatar from "@/components/user/UserAvatar";
 import { KioskMemberDTO } from "@/lib/data/kiosk-dto";
-import { angleBetween, BOX, circleAngles, dialPath, HOLE, keepOrder, seats, Spot, stopAngle, SWELL, wavesPath } from "./ring-layout";
+import { angleBetween, BOX, circleAngles, dialPath, HOLE, innerCircle, keepOrder, seats, Spot, stopAngle, SWELL, wavesPath } from "./ring-layout";
 
 const TURN_MS = 90_000;
 const SWELL_MS = 7000;
@@ -14,6 +14,9 @@ const SWELL_MS = 7000;
 // smooth on a slow tablet, and gets the next goal before it arrives.
 const GLIDE_MS = 1000;
 const GOAL_MS = 500;
+const GREET_MS = 1800;
+/** How large those who left are next to those who are in. */
+const LEFT_SIZE = 0.78;
 
 /** Everyone and the `people` to draw from, as they were when the draw started, so a tap meanwhile changes nothing. */
 export type Draw = { members: KioskMemberDTO[]; people: KioskMemberDTO[]; winner: number; startedAt: number };
@@ -41,11 +44,12 @@ const POINTER = 189;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => (n < 0.5 ? 4 * n ** 3 : 1 - (2 - 2 * n) ** 3 / 2);
 
+type StyleName = "transform" | "opacity" | "zIndex" | "filter";
 type Parts = RefObject<Map<string, HTMLDivElement>>;
 
 /** One avatar and its name. Its props are plain values, so a new list renders only the people who changed in it. */
-const Person = memo(function Person(props: { id: string; name: string; image: string | null; present: boolean; rank?: number; avatars: Parts; labels: Parts }) {
-  const { id, name, image, present, rank, avatars, labels } = props;
+const Person = memo(function Person(props: { id: string; name: string; image: string | null; present: boolean; large: boolean; rank?: number; avatars: Parts; labels: Parts }) {
+  const { id, name, image, present, large, rank, avatars, labels } = props;
   const keep = (parts: Parts) => (element: HTMLDivElement | null) => {
     if (element) parts.current.set(id, element);
     else parts.current.delete(id);
@@ -53,13 +57,13 @@ const Person = memo(function Person(props: { id: string; name: string; image: st
   return <>
     <Box ref={keep(avatars)} position="absolute" left="50%" top="50%" w={`${AVATAR_REM}rem`} willChange="transform" cursor="grab" data-person={id}
       style={{ opacity: 0.01 }}>
-      <Box filter={present ? "none" : "grayscale(1) opacity(0.5)"} transition="filter 0.6s">
+      <Box>
         <UserAvatar name={name} image={image} size="2xl" rank={present ? rank : undefined} />
       </Box>
       <Box position="absolute" inset="-6px" rounded="full" borderWidth="4px" borderColor="colorPalette.solid" opacity={0} />
     </Box>
-    {present && (
-      <Box ref={keep(labels)} position="absolute" left="50%" top="50%" maxW={`${NAME_REM}rem`} truncate fontSize="sm" lineHeight={`${NAME_HEIGHT}px`}
+    {large && (
+      <Box ref={keep(labels)} position="absolute" left="50%" top="50%" maxW={`${NAME_REM}rem`} truncate fontSize="sm" lineHeight={`${NAME_HEIGHT}px`} color={present ? "fg" : "fg.subtle"}
         willChange="transform" pointerEvents="none" transition="opacity 0.25s" style={{ opacity: 0 }}>
         {name}
       </Box>
@@ -68,19 +72,25 @@ const Person = memo(function Person(props: { id: string; name: string; image: st
 });
 
 /**
- * Everyone who was here lately, slowly turning around `children`: those clocked in large and in colour, the others small and grey. A
+ * Everyone who was here lately, slowly turning around `children`: those clocked in large and in colour, those who left last a little
+ * smaller and grey, the others small and grey. Clocking in lights a bubble up on its way to the middle, clocking out dims it. A
  * bubble can be dragged away and drifts back. During a `draw` its people gather into an even circle, and the
  * NFC icon becomes a dial that spins and stops at the winner.
  */
 export default function ClockedInRing(props: {
   members: KioskMemberDTO[];
   draw: Draw | null;
+  /** Something else covers the circle. It stays as it was, and what changed meanwhile moves once it shows again. */
+  hidden: boolean;
+  /** Colours the NFC icon while a result shows in the middle. */
+  tone?: string;
   onDrawEnd: () => void;
   children: ReactNode;
 }) {
-  const { draw, onDrawEnd, children } = props;
+  const { draw, hidden, tone, onDrawEnd, children } = props;
   const t = useTranslations("Kiosk");
   const members = draw?.members ?? props.members;
+  const large = useMemo(() => innerCircle(members), [members]);
 
   const ring = useRef<HTMLDivElement>(null);
   const icon = useRef<HTMLDivElement>(null);
@@ -92,8 +102,8 @@ export default function ClockedInRing(props: {
   const avatars = useRef(new Map<string, HTMLDivElement>());
   const labels = useRef(new Map<string, HTMLDivElement>());
   const names = useRef(new Set<string>());
-  const places = useRef(new Map<string, { x: number; y: number; size: number }>());
-  const order = useRef({ present: [] as string[], absent: [] as string[] });
+  const places = useRef(new Map<string, { x: number; y: number; size: number; lit: boolean; light: number; litAt: number }>());
+  const order = useRef({ inner: [] as string[], outer: [] as string[] });
   const rotation = useRef(0);
   const turnedAt = useRef(0);
   /** The bubble under each finger, where it is, and how far the finger is from its middle. */
@@ -104,17 +114,19 @@ export default function ClockedInRing(props: {
   const stay = useRef({ ms: WINNER_MS, tapped: false });
   const wake = useRef(() => { });
 
-  useEffect(() => {
+  // Before the browser paints: after being hidden, the circle still looks as it did then.
+  useLayoutEffect(() => {
     const still = window.matchMedia("(prefers-reduced-motion: reduce)");
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const keys = members.map(person => person.id);
-    const present = members.filter(person => person.inTime).map(person => person.id);
-    const absent = members.filter(person => !person.inTime).map(person => person.id);
-    const { large, small } = seats(present.length, absent.length);
-    order.current = { present: keepOrder(order.current.present, present), absent: keepOrder(order.current.absent, absent) };
+    const present = new Set(members.filter(person => person.inTime).map(person => person.id));
+    const inner = keepOrder(order.current.inner, keys.filter(id => large.has(id)));
+    const outer = keepOrder(order.current.outer, keys.filter(id => !large.has(id)));
+    order.current = { inner, outer };
+    const seat = seats(inner.length, outer.length);
     const spots = new Map<string, Spot>([
-      ...order.current.present.map((id, i) => [id, large[i]] as const),
-      ...order.current.absent.map((id, i) => [id, small[i]] as const),
+      ...inner.map((id, i) => [id, { ...seat.large[i], size: seat.large[i].size * (present.has(id) ? 1 : LEFT_SIZE) }] as const),
+      ...outer.map((id, i) => [id, seat.small[i]] as const),
     ]);
     const drawn = draw?.people.map(person => person.id) ?? [];
     const drawnAt = new Map(drawn.map((id, i) => [id, i]));
@@ -125,6 +137,7 @@ export default function ClockedInRing(props: {
     let namesAt = 0;
     // What the icon last looked like: it is drawn again only when that changes.
     let shape = "", placed = "";
+    const first = !places.current.size;
     for (const key of places.current.keys()) if (!keys.includes(key)) places.current.delete(key);
 
     if (draw) {
@@ -144,8 +157,8 @@ export default function ClockedInRing(props: {
     let settled = false;
     let gliding: boolean | undefined;
     // Most of a draw most people stand still, and a style that is not written costs nothing.
-    const written = new Map<HTMLElement, Partial<Record<"transform" | "opacity" | "zIndex", string>>>();
-    const put = (element: HTMLElement, name: "transform" | "opacity" | "zIndex", value: string) => {
+    const written = new Map<HTMLElement, Partial<Record<StyleName, string>>>();
+    const put = (element: HTMLElement, name: StyleName, value: string) => {
       const styles = written.get(element) ?? {};
       if (styles[name] === value) return;
       written.set(element, { ...styles, [name]: value });
@@ -154,7 +167,7 @@ export default function ClockedInRing(props: {
 
     const step = (now: number) => {
       frame = 0;
-      const elapsed = Math.min(50, now - last);
+      const elapsed = Math.max(0, Math.min(50, now - last));
       last = now;
       const box = ring.current;
       // Hidden on a phone. The observer below wakes it once it shows.
@@ -233,10 +246,22 @@ export default function ClockedInRing(props: {
         const place = places.current.get(key);
         if (!place) {
           // Painted once at full size, nearly invisible: the browser keeps that picture, and one made at size 0 stays blurred.
-          places.current.set(key, { x: spot.x * 1.3, y: spot.y * 1.3, size: 0 });
+          places.current.set(key, { x: spot.x * 1.3, y: spot.y * 1.3, size: 0, lit: first && present.has(key), light: first && present.has(key) ? 1 : 0, litAt: -Infinity });
           moving = true;
           settled = false;
           return;
+        }
+        if (place.lit !== present.has(key)) {
+          place.lit = !place.lit;
+          place.litAt = now;
+        }
+        const greet = still.matches ? 1 : clamp((now - place.litAt) / GREET_MS);
+        const light = place.lit ? 1 : 0;
+        place.light += (light - place.light) * drift;
+        if (Math.abs(light - place.light) < 0.01) place.light = light;
+        if (greet < 1 || place.light !== light) {
+          moving = true;
+          settled = false;
         }
         const held = grabbed.find(grab => grab.id === key);
         if (held) {
@@ -245,7 +270,7 @@ export default function ClockedInRing(props: {
           place.x = out * Math.cos(at);
           place.y = out * Math.sin(at);
         } else {
-          const part = loose.current.has(key) ? drift : follow;
+          const part = loose.current.has(key) || greet < 1 ? drift : follow;
           place.x += (spot.x - place.x) * part;
           place.y += (spot.y - place.y) * part;
           const left = Math.hypot(spot.x - place.x, spot.y - place.y);
@@ -265,7 +290,10 @@ export default function ClockedInRing(props: {
         const at = angle + (i < 0 ? 0 : angleBetween(angles[i], angle)) * gather + turned;
         const base = place.size + (circleSize - place.size) * gather;
         let size = still.matches ? base : base * (1 + SWELL * (1 - gather) * Math.sin(((now + ahead) / SWELL_MS) * TURN + n * 2.4));
-        let ringed = 0, opacity = i < 0 ? 1 - circle : 1, named = 1;
+        // Someone who just came in swells up and wears a ring for a moment.
+        const cheer = place.lit && greet < 1 ? Math.sin(greet * Math.PI) * (1 - gather) : 0;
+        size *= 1 + 0.45 * cheer;
+        let ringed = cheer, opacity = i < 0 ? 1 - circle : 1, named = 1;
         if (i < 0) {
           // Not in the draw.
         } else if (spinning) {
@@ -283,7 +311,9 @@ export default function ClockedInRing(props: {
         const x = distance * Math.cos(at) * unit, y = distance * Math.sin(at) * unit;
         put(element, "transform", `translate(-50%, -50%) translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) scale(${scale.toFixed(4)})`);
         put(element, "opacity", String(opacity));
-        put(element, "zIndex", held ? "1" : "");
+        put(element, "zIndex", held || cheer ? "1" : "");
+        put(element.firstElementChild as HTMLElement, "filter", place.light === 1 ? "none"
+          : `grayscale(${(1 - place.light).toFixed(2)}) opacity(${(0.5 + 0.5 * place.light).toFixed(2)})`);
         put(element.lastElementChild as HTMLElement, "opacity", String(ringed));
         if (label) put(label, "transform", `translate(-50%, 0) translate(${x.toFixed(2)}px, ${(y + size * unit / 2).toFixed(2)}px)`);
         const width = nameWidths!.get(key)!;
@@ -341,7 +371,7 @@ export default function ClockedInRing(props: {
       frame ||= requestAnimationFrame(step);
     };
     wake.current = wakeUp;
-    wake.current();
+    step(mountedAt);
     const observer = new ResizeObserver(() => wake.current());
     observer.observe(ring.current!);
     window.addEventListener("resize", wakeUp);
@@ -351,7 +381,7 @@ export default function ClockedInRing(props: {
       observer.disconnect();
       window.removeEventListener("resize", wakeUp);
     };
-  }, [members, draw, onDrawEnd]);
+  }, [members, large, draw, hidden, onDrawEnd]);
 
   // The icon's place depends on the lines under it, which may have changed.
   useEffect(() => wake.current());
@@ -394,6 +424,8 @@ export default function ClockedInRing(props: {
     <Box
       ref={ring}
       position="relative"
+      // Its bubbles stay under the draw menu.
+      isolation="isolate"
       flexShrink={0}
       w="min(640px, 86vw, 78vh)"
       aspectRatio={1}
@@ -411,11 +443,11 @@ export default function ClockedInRing(props: {
       onLostPointerCapture={onPointerUp}
     >
       {members.map(person => (
-        <Person key={person.id} id={person.id} name={person.name} image={person.image} present={!!person.inTime} rank={person.rank}
+        <Person key={person.id} id={person.id} name={person.name} image={person.image} present={!!person.inTime} large={large.has(person.id)} rank={person.rank}
           avatars={avatars} labels={labels} />
       ))}
 
-      <Box asChild position="absolute" inset={0} color="fg.muted" pointerEvents="none">
+      <Box asChild position="absolute" inset={0} color={tone ?? "fg.muted"} transition="color 0.2s" pointerEvents="none">
         <svg viewBox={`${-BOX / 2} ${-BOX / 2} ${BOX} ${BOX}`} aria-hidden>
           <Box asChild fill="colorPalette.solid"><path ref={dial} /></Box>
           <Box asChild fill="bg"><circle ref={pivot} /></Box>
