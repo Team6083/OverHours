@@ -84,8 +84,16 @@ it("allows a member to report once and rejects stale or out-of-order actions", a
   expect(db.labSession.update).toHaveBeenCalledTimes(2);
 });
 
-it("rejects closing at midnight in the lab zone", async () => {
-  const afterMidnight = new Date("2027-01-05T00:00:00+08:00");
+it("takes a closing until 04:00 the next morning in the lab zone", async () => {
+  const night = new Date("2027-01-05T03:59:00+08:00");
+  vi.setSystemTime(night);
+  useRow({ ...row, reports: [opened] });
+  expect(labStatus({ ...row, reports: [opened] }, night, "Asia/Taipei")).toMatchObject({ status: "lateClose", next: "close" });
+  expect(labStatus({ ...row, opens: null, closes: null, reports: [opened] }, night, "Asia/Taipei").status).toBe("open");
+  expect(labStatus(row, night, "Asia/Taipei")).toMatchObject({ status: "unopened", next: null });
+  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  db.labSession.update.mockClear();
+  const afterMidnight = new Date("2027-01-05T04:00:00+08:00");
   vi.setSystemTime(afterMidnight);
   useRow({ ...row, reports: [opened] });
   expect(labStatus({ ...row, reports: [opened] }, afterMidnight, "Asia/Taipei")).toMatchObject({
@@ -112,6 +120,13 @@ it("returns terminal statuses for past sessions", () => {
   expect(labStatus({ ...row, reports: [opened] }, daysLater, "Asia/Taipei")).toMatchObject({ status: "unclosed", next: null });
   expect(labStatus({ ...row, status: "PENDING" }, daysLater, "Asia/Taipei")).toMatchObject({ status: "pending", next: null });
   expect(labStatus({ ...row, status: "CLOSED" }, daysLater, "Asia/Taipei")).toMatchObject({ status: "off", next: null });
+});
+
+it("does not wait for an opening nobody has to report", async () => {
+  const exempt = { ...row, opener: { policy: "NOT_REQUIRED", userId: null, teamId: null } } as LabSession;
+  expect(labStatus(exempt, at("10:00"), "Asia/Taipei")).toMatchObject({ status: "scheduled", next: "open" });
+  expect(labStatus(exempt, new Date("2027-01-07T10:00:00+08:00"), "Asia/Taipei")).toMatchObject({ status: "scheduled", next: null });
+  expect(labStatus({ ...exempt, reports: [opened] }, at("22:00"), "Asia/Taipei").status).toBe("lateClose");
 });
 
 it("allows reporting an opening on a pending day", async () => {
