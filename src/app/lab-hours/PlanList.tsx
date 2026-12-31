@@ -20,7 +20,7 @@ export default function PlanList({ plans, today, status, open }: {
   return <Card.Root size="sm">
     <Card.Header><Card.Title>{t("listing")}</Card.Title></Card.Header>
     <Card.Body>
-      <Stack gap={1} maxH="12rem" overflowY="auto">
+      <Stack gap={1} maxH="14rem" overflowY="auto">
         {!plans.length && <Text fontSize="sm" color="fg.muted">{t("none")}</Text>}
         {plans.map(plan => <Button key={plan.key} size="sm" variant="ghost" h="auto" py={2} px={2} gap={3}
           justifyContent="start" textAlign="start" flexShrink={0} onClick={() => open(plan)}>
