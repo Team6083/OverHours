@@ -4,6 +4,8 @@ export type Spot = { x: number; y: number; size: number };
 export const BOX = 640;
 /** Kept clear in the middle for the prompt. */
 export const HOLE = 138;
+/** The same while a QR code or the PIN pad needs more room. */
+export const WIDE_HOLE = { qr: 200, pad: 235 };
 
 const TURN = 2 * Math.PI;
 /** How much a bubble grows and shrinks around its size. The places leave room for it. */
@@ -29,12 +31,22 @@ const TRIES = 40;
 const SHRINK = 0.95;
 const SMALL_SEED = 5000;
 
+type Seats = { large: Spot[]; small: Spot[] };
+/** Finding places takes a slow tablet a while, and mostly the same numbers of people come again. */
+const found = new Map<string, Seats>();
+
 /**
  * Places scattered around the middle, `inner` large ones and `outer` small ones in between. Each goes where the most room is left
  * among a few random spots, so they keep apart without lining up. Each has its own random numbers, so that one place more or a page
  * that loads again leaves the others where they are.
  */
-export function seats(inner: number, outer: number): { large: Spot[]; small: Spot[] } {
+export function seats(inner: number, outer: number): Seats {
+  const key = `${inner} ${outer}`, known = found.get(key) ?? findSeats(inner, outer);
+  found.set(key, known);
+  return known;
+}
+
+function findSeats(inner: number, outer: number): Seats {
   const sizes = [
     ...Array.from({ length: inner }, (_, i) => LARGEST * (0.62 + 0.38 * randoms(i)())),
     ...Array.from({ length: outer }, (_, i) => SMALLEST * (1 + 0.7 * randoms(SMALL_SEED + i)())),
@@ -53,7 +65,11 @@ export function seats(inner: number, outer: number): { large: Spot[]; small: Spo
       for (let i = 0; i < TRIES; i++) {
         const angle = TURN * random(), radius = Math.sqrt(from ** 2 + (to ** 2 - from ** 2) * random());
         const x = radius * Math.cos(angle), y = radius * Math.sin(angle);
-        const gap = Math.min(BOX, ...spots.map(o => Math.hypot(o.x - x, o.y - y) - (o.size / 2) * (1 + SWELL) - reach));
+        let gap = BOX;
+        for (const o of spots) {
+          gap = Math.min(gap, Math.sqrt((o.x - x) ** 2 + (o.y - y) ** 2) - (o.size / 2) * (1 + SWELL) - reach);
+          if (gap <= most) break;
+        }
         if (gap > most) [best, most] = [{ x, y, size }, gap];
       }
       if (!best) break;
@@ -63,23 +79,48 @@ export function seats(inner: number, outer: number): { large: Spot[]; small: Spo
   }
 }
 
-/** Who gets a large place: everyone who is in, and those who left last, so the circle is never empty. */
-export function innerCircle(people: { id: string; inTime: Date | null; outTime: Date | null }[]): Set<string> {
-  const present = people.filter(person => person.inTime);
-  const left = people.filter(person => !person.inTime).sort((a, b) => (b.outTime?.getTime() ?? 0) - (a.outTime?.getTime() ?? 0));
-  return new Set([...present, ...left.slice(0, Math.max(4, 16 - present.length))].map(person => person.id));
+export type Seat = Spot & { large: boolean };
+
+/** Each of `ids` gets a spot, the one closest to where they were `before`, so few move and nobody far. */
+function settle(ids: string[], spots: Spot[], before: Map<string, Spot>): [string, Spot][] {
+  const pairs = ids.flatMap(id => {
+    const old = before.get(id);
+    return old ? spots.map(spot => ({ id, spot, way: Math.hypot(spot.x - old.x, spot.y - old.y) })) : [];
+  }).sort((a, b) => a.way - b.way);
+  const free = new Set(spots), placed = new Map<string, Spot>();
+  for (const { id, spot } of pairs) if (!placed.has(id) && free.delete(spot)) placed.set(id, spot);
+  const rest = [...free];
+  return ids.map(id => [id, placed.get(id) ?? rest.shift()!]);
 }
 
-/** `ids` in the order `before` had them, so they keep their places: newcomers take those of the people who left. */
-export function keepOrder(before: string[], ids: string[]): string[] {
-  const newcomers = ids.filter(id => !before.includes(id));
-  const order = before.map(id => (ids.includes(id) ? id : newcomers.shift()));
-  order.push(...newcomers);
-  for (let i = 0; i < order.length; i++) {
-    while (order.length > i && order.at(-1) === undefined) order.pop();
-    if (i < order.length && order[i] === undefined) order[i] = order.pop();
+/**
+ * Where everyone sits. Those who are in get a large place, and so do some of those who left last, so the circle is never empty.
+ * Clocking out moves nobody: they keep their place. Clocking in swaps with the closest one who left. There stay as many large
+ * places as `before` while that fits.
+ */
+export function arrange(people: { id: string; inTime: Date | null; outTime: Date | null }[], before = new Map<string, Seat>()): Map<string, Seat> {
+  const present = people.filter(person => person.inTime).map(person => person.id);
+  const left = people.filter(person => !person.inTime)
+    .sort((a, b) => (b.outTime?.getTime() ?? 0) - (a.outTime?.getTime() ?? 0)).map(person => person.id);
+  const had = [...before.values()].filter(seat => seat.large).length;
+  const wanted = Math.max(16, Math.ceil(present.length / 4) * 4 + 6);
+  const fits = had >= Math.max(present.length, Math.min(16, people.length)) && had <= wanted + 8;
+  const room = Math.min(people.length, fits ? had : wanted) - present.length;
+
+  const keep = left.filter(id => before.get(id)?.large);
+  for (const id of present) {
+    const old = before.get(id);
+    if (!old || old.large || keep.length <= room) continue;
+    const way = (other: string) => Math.hypot(before.get(other)!.x - old.x, before.get(other)!.y - old.y);
+    keep.splice(keep.indexOf(keep.reduce((a, b) => (way(b) < way(a) ? b : a))), 1);
   }
-  return order as string[];
+  const inner = [...present, ...[...keep, ...left.filter(id => !before.get(id)?.large)].slice(0, room)];
+  const outer = people.map(person => person.id).filter(id => !inner.includes(id));
+  const { large, small } = seats(inner.length, outer.length);
+  return new Map([
+    ...settle(inner, large, before).map(([id, spot]): [string, Seat] => [id, { ...spot, large: true }]),
+    ...settle(outer, small, before).map(([id, spot]): [string, Seat] => [id, { ...spot, large: false }]),
+  ]);
 }
 
 /** Each spot's angle on an even circle, in the order they already sit around the middle, so nobody crosses over. */
@@ -114,12 +155,68 @@ export function dialPath(hub: number, tip: number): string {
 // LuNfc's four arcs, three times its size: where the ends are, half the height, and how far the middle bulges.
 const WAVES = [[-18, 11, 3], [-7.6, 17.4, 4.6], [2.7, 23.7, 6.3], [13.1, 30, 8]];
 
-/** The NFC icon's arcs. As `morph` goes from 0 to 1 they fold and stretch into the pointer of `dialPath`. */
-export function wavesPath(morph: number, hub: number, tip: number): string {
+type Point = [number, number];
+/** What the icon in the middle can look like. */
+export type IconShape = "nfc" | "in" | "out" | "alert" | "timer" | "qr" | "pad";
+/** Four lines of the same number of points each, so any icon can turn into any other. */
+export type Strokes = Point[][];
+const STEPS = 32;
+/** The QR code's width. */
+export const QR_SIZE = 176;
+
+/** `points` as evenly spaced ones along the same line. */
+function along(points: Point[]): Point[] {
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  const total = lengths.reduce((sum, length) => sum + length, 0);
+  let i = 0, before = 0;
+  return Array.from({ length: STEPS + 1 }, (_, n) => {
+    const at = total * n / STEPS;
+    while (i < lengths.length - 1 && before + lengths[i] < at) before += lengths[i++];
+    const part = Math.min(1, (at - before) / lengths[i]);
+    return [points[i][0] + (points[i + 1][0] - points[i][0]) * part, points[i][1] + (points[i + 1][1] - points[i][1]) * part];
+  });
+}
+
+// Lucide's icons, 24 wide there and 72 here.
+const lucide = (...lines: Point[][]): Strokes => lines.map(line => along(line.map(([x, y]) => [(x - 12) * 3, (y - 12) * 3])));
+const square = (x: number, y: number, half: number): Point[] =>
+  along([[x - half, y - half], [x + half, y - half], [x + half, y + half], [x - half, y + half], [x - half, y - half]]);
+/** Half a circle, from `start` on. */
+const arc = (x: number, y: number, radius: number, start: number): Point[] =>
+  Array.from({ length: 17 }, (_, n) => [x + radius * Math.cos(start + n * Math.PI / 16), y + radius * Math.sin(start + n * Math.PI / 16)]);
+const SHAPES: Record<Exclude<IconShape, "nfc">, Strokes> = {
+  in: lucide([[3, 12], [15, 12]], [[10, 7], [15, 12]], [[10, 17], [15, 12]], [[15, 3], [19, 3], [20.4, 3.6], [21, 5], [21, 19], [20.4, 20.4], [19, 21], [15, 21]]),
+  out: lucide([[9, 3], [5, 3], [3.6, 3.6], [3, 5], [3, 19], [3.6, 20.4], [5, 21], [9, 21]], [[9, 12], [21, 12]], [[16, 7], [21, 12]], [[16, 17], [21, 12]]),
+  alert: lucide(arc(12, 12, 10, Math.PI / 2), arc(12, 12, 10, -Math.PI / 2), [[12, 8], [12, 12]], [[12, 16], [12.01, 16]]),
+  timer: lucide(arc(12, 14, 8, Math.PI / 2), arc(12, 14, 8, -Math.PI / 2), [[10, 2], [14, 2]], [[12, 14], [15, 11]]),
+  // The squares in a QR code's corners.
+  qr: [square(-62, -62, 15), square(-62, 62, 15), square(62, -62, 15), square(50, 50, 8)],
+  // Four of its keys.
+  pad: [square(-79, -40, 26), square(-79, 78, 26), square(79, -40, 26), square(79, 78, 26)],
+};
+
+/** The icon's lines. As `morph` goes from 0 to 1 the NFC icon's arcs fold and stretch into the pointer of `dialPath`. */
+export function iconStrokes(shape: IconShape, morph: number, hub: number, tip: number): Strokes {
+  if (shape !== "nfc") return SHAPES[shape];
   return WAVES.map(([x, height, bulge], i) => {
     const mix = (from: number, to: number) => from + (to - from) * morph;
     const end = mix(x, 0), half = mix(height, 2 + i * 2);
     const peak = mix(x + bulge, hub + (tip - 8 - hub) * (i + 1) / WAVES.length);
-    return `M${numbers(end, -half)}Q${numbers(2 * peak - end, 0)} ${numbers(end, half)}`;
-  }).join("");
+    return Array.from({ length: STEPS + 1 }, (_, n) => {
+      const t = n / STEPS;
+      return [end + (peak - end) * 4 * t * (1 - t), half * (2 * t - 1)];
+    });
+  });
+}
+
+export const mixStrokes = (from: Strokes, to: Strokes, part: number): Strokes =>
+  to.map((line, i) => line.map(([x, y], n) => [from[i][n][0] + (x - from[i][n][0]) * part, from[i][n][1] + (y - from[i][n][1]) * part]));
+
+export const strokesPath = (strokes: Strokes) => strokes.map(line => `M${line.map(([x, y]) => numbers(x, y)).join("L")}`).join("");
+
+/** The place further out and smaller, to keep `hole` clear in the middle. */
+export function pushedOut(spot: Spot, hole: number): Spot {
+  const scale = (BOX / 2 - hole) / (BOX / 2 - HOLE), radius = Math.hypot(spot.x, spot.y);
+  const out = (BOX / 2 - (BOX / 2 - radius) * scale) / radius;
+  return { x: spot.x * out, y: spot.y * out, size: spot.size * scale };
 }

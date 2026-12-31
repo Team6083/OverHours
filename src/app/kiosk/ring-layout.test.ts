@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { angleBetween, BOX, circleAngles, HOLE, innerCircle, keepOrder, seats, stopAngle, SWELL } from "./ring-layout";
+import { angleBetween, arrange, BOX, circleAngles, HOLE, iconStrokes, mixStrokes, pushedOut, QR_SIZE, seats, stopAngle, SWELL, WIDE_HOLE } from "./ring-layout";
 
 describe("seats", () => {
   it.each([[0, 5], [1, 0], [16, 54], [17, 30], [20, 40], [36, 60], [37, 20], [35, 9], [60, 80], [100, 100]])("has room for %i large and %i small, around the middle without overlaps", (present, absent) => {
@@ -23,33 +23,50 @@ describe("seats", () => {
     expect(seats(17, 24).large.slice(0, 16)).toEqual(seats(16, 24).large));
 });
 
-describe("innerCircle", () => {
-  const person = (id: number, present = false) => ({ id: String(id), inTime: present ? new Date(1) : null, outTime: new Date(id) });
+describe("arrange", () => {
+  const person = (id: number, present = false, outTime = id) => ({ id: String(id), inTime: present ? new Date(1) : null, outTime: new Date(outTime) });
+  const crowd = (present: number, all = 35) => Array.from({ length: all }, (_, i) => person(i, i < present));
+  const moved = (a: ReturnType<typeof arrange>, b: ReturnType<typeof arrange>) =>
+    [...b].filter(([id, seat]) => a.has(id) && Math.hypot(seat.x - a.get(id)!.x, seat.y - a.get(id)!.y) > 0).map(([id]) => id);
+  const large = (seating: ReturnType<typeof arrange>) => [...seating].filter(([, seat]) => seat.large).map(([id]) => Number(id));
 
-  it("fills up with those who left last", () => {
-    const people = Array.from({ length: 30 }, (_, i) => person(i, i < 2));
-    expect([...innerCircle(people)].map(Number).sort((a, b) => a - b)).toEqual([0, 1, ...Array.from({ length: 14 }, (_, i) => 16 + i)]);
+  it("fills up with those who left last", () =>
+    expect(large(arrange(crowd(2, 30))).sort((a, b) => a - b)).toEqual([0, 1, ...Array.from({ length: 14 }, (_, i) => 16 + i)]));
+
+  it("moves nobody when one clocks out", () => {
+    const before = arrange(crowd(14));
+    expect(moved(before, arrange(crowd(14).map(p => (p.id === "3" ? person(3, false, 99) : p)), before))).toEqual([]);
   });
 
-  it("keeps everyone who is in, and a few who just left", () => {
-    const inner = innerCircle(Array.from({ length: 40 }, (_, i) => person(i, i < 25)));
-    expect(inner.size).toBe(29);
-    for (let i = 0; i < 25; i++) expect(inner).toContain(String(i));
+  it("swaps with the closest one who left when one clocks in", () => {
+    const before = arrange(crowd(14));
+    const small = [...before].filter(([, seat]) => !seat.large).map(([id]) => id);
+    for (const id of small) {
+      const after = arrange(crowd(14).map(p => (p.id === id ? person(Number(id), true) : p)), before);
+      expect(after.get(id)!.large).toBe(true);
+      const others = moved(before, after).filter(other => other !== id);
+      expect(others).toHaveLength(1);
+      const from = before.get(id)!, way = (other: string) => Math.hypot(before.get(other)!.x - from.x, before.get(other)!.y - from.y);
+      for (const other of large(before).filter(n => n >= 14)) expect(way(others[0])).toBeLessThanOrEqual(way(String(other)));
+    }
   });
-});
 
-describe("keepOrder", () => {
-  it.each([
-    [["a", "b", "c"], ["d", "a", "b", "c"], ["a", "b", "c", "d"]],
-    [["a", "b", "c"], ["a", "c", "d"], ["a", "d", "c"]],
-    [["a", "b", "c", "d"], ["b", "c", "d"], ["d", "b", "c"]],
-    [["a", "b", "c", "d"], ["b"], ["b"]],
-    [["a", "b"], [], []],
-  ])("turns %j with %j into %j", (before, ids, after) => expect(keepOrder(before, ids).toSorted()).toEqual(after.toSorted()));
+  it("gives everyone who is in a large place, however many", () => {
+    let seating = arrange(crowd(0));
+    for (let n = 1; n <= 35; n++) {
+      seating = arrange(crowd(n), seating);
+      expect(seating.size).toBe(35);
+      expect(new Set([...seating.values()].map(seat => `${seat.x} ${seat.y}`)).size).toBe(35);
+      for (let i = 0; i < n; i++) expect(seating.get(String(i))!.large).toBe(true);
+    }
+  });
 
-  it("moves only who has to", () => {
-    expect(keepOrder(["a", "b", "c"], ["d", "a", "c"])).toEqual(["a", "d", "c"]);
-    expect(keepOrder(["a", "b", "c", "d"], ["b", "c", "d"])).toEqual(["d", "b", "c"]);
+  it("keeps up with people joining and leaving the list", () => {
+    let seating = arrange(crowd(0, 3));
+    expect(large(seating)).toHaveLength(3);
+    seating = arrange(crowd(1, 30), seating);
+    expect(large(seating)).toHaveLength(16);
+    expect(arrange([], seating).size).toBe(0);
   });
 });
 
@@ -66,5 +83,30 @@ describe("stopAngle", () => {
     expect(angleBetween(stop, target)).toBeCloseTo(0);
     expect(stop - from).toBeGreaterThanOrEqual(14 * Math.PI - 0.001);
     expect(stop - from).toBeLessThan(16 * Math.PI);
+  });
+});
+
+describe("iconStrokes", () => {
+  it("can turn any icon into any other", () => {
+    const icons = (["nfc", "in", "out", "alert", "timer", "qr", "pad"] as const).map(shape => iconStrokes(shape, 0, 42, 189));
+    for (const from of icons) for (const to of icons) {
+      expect(mixStrokes(from, to, 0)).toEqual(from);
+      const half = mixStrokes(from, to, 0.5).flat(2);
+      expect(half).toHaveLength(to.flat(2).length);
+      expect(half.every(Number.isFinite)).toBe(true);
+    }
+  });
+});
+
+describe("pushedOut", () => {
+  it.each([[WIDE_HOLE.qr, QR_SIZE], [WIDE_HOLE.pad, 215]])("leaves room up to %i and keeps everyone apart and inside", (hole, clear) => {
+    const { large, small } = seats(20, 15);
+    const spots = [...large, ...small].map(spot => pushedOut(spot, hole));
+    spots.forEach((a, i) => {
+      const out = Math.hypot(a.x, a.y);
+      expect(out - a.size / 2).toBeGreaterThan(clear);
+      expect(out + a.size / 2).toBeLessThan(BOX / 2);
+      for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.size + b.size) / 2);
+    });
   });
 });

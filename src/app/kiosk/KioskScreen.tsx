@@ -1,24 +1,25 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { IconType } from "react-icons";
 
-import { Badge, Box, Button, Center, Flex, Heading, HStack, Spinner, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Center, Flex, Heading, HStack, Spinner, Stack, Text, useBreakpointValue } from "@chakra-ui/react";
 import { LuCircleAlert, LuDices, LuLogIn, LuLogOut, LuMaximize, LuNfc, LuSmartphoneNfc, LuTimer } from "react-icons/lu";
 
 import { KioskMemberDTO } from "@/lib/data/kiosk-dto";
 import { kioskBindCodeActive, kioskMembers, KioskTap, kioskTap } from "./actions";
-import ClockedInRing, { Draw } from "./ClockedInRing";
+import ClockedInRing, { Draw, ICON_MS } from "./ClockedInRing";
 import DrawMenu from "./DrawMenu";
 import KioskQr from "./KioskQr";
 import ManualCode from "./ManualCode";
 import PinPad from "./PinPad";
+import { IconShape } from "./ring-layout";
 import { useHasWebNfc } from "./useHasWebNfc";
 
 const RESULT_MS = 5000;
-/** For clocking in and out, which has nothing to do next. */
-const SHORT_RESULT_MS = 3000;
+/** For clocking in and out, which has nothing to do next: 2 seconds with the icon turning back. */
+const SHORT_RESULT_MS = 2000 - ICON_MS;
 const NO_PIN_MS = 15000;
 const POLL_MS = 4000;
 const MEMBERS_POLL_MS = 30_000;
@@ -31,20 +32,23 @@ type Source = "nfc" | "keyboard";
 /** A card from a keyboard-style reader whose user still has to enter their PIN. */
 type AskPin = { raw: string; name: string; error?: string; attempt: number };
 
-const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType }> = {
-  clockedIn: { palette: "green", icon: LuLogIn },
-  clockedOut: { palette: "blue", icon: LuLogOut },
-  locked: { palette: "orange", icon: LuCircleAlert },
-  tooShort: { palette: "orange", icon: LuTimer },
-  pinRequired: { palette: "orange", icon: LuCircleAlert },
-  noPin: { palette: "orange", icon: LuCircleAlert },
-  wrongPin: { palette: "red", icon: LuCircleAlert },
-  pinLocked: { palette: "red", icon: LuCircleAlert },
-  invalid: { palette: "red", icon: LuCircleAlert },
-  forbidden: { palette: "red", icon: LuCircleAlert },
-  failed: { palette: "red", icon: LuCircleAlert },
-  noWebNfc: { palette: "orange", icon: LuSmartphoneNfc },
+const RESULT_STYLE: Record<Shown["result"], { palette: string; icon: IconType; shape: IconShape }> = {
+  clockedIn: { palette: "green", icon: LuLogIn, shape: "in" },
+  clockedOut: { palette: "blue", icon: LuLogOut, shape: "out" },
+  locked: { palette: "orange", icon: LuCircleAlert, shape: "alert" },
+  tooShort: { palette: "orange", icon: LuTimer, shape: "timer" },
+  pinRequired: { palette: "orange", icon: LuCircleAlert, shape: "alert" },
+  noPin: { palette: "orange", icon: LuCircleAlert, shape: "qr" },
+  wrongPin: { palette: "red", icon: LuCircleAlert, shape: "alert" },
+  pinLocked: { palette: "red", icon: LuCircleAlert, shape: "alert" },
+  invalid: { palette: "red", icon: LuCircleAlert, shape: "alert" },
+  forbidden: { palette: "red", icon: LuCircleAlert, shape: "alert" },
+  failed: { palette: "red", icon: LuCircleAlert, shape: "alert" },
+  noWebNfc: { palette: "orange", icon: LuSmartphoneNfc, shape: "alert" },
 };
+
+/** Each screen comes in on its own. In the circle the icon turns into the next one instead. */
+const APPEAR = { animationName: "scale-in, fade-in", animationDuration: "0.35s", _motionReduce: { animation: "none" } };
 
 let audio: AudioContext | undefined;
 
@@ -134,16 +138,22 @@ export default function KioskScreen() {
   const reading = useRef<string | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hasWebNfc = useHasWebNfc();
+  // The circle needs a tablet's room. A phone shows everything instead of the prompt.
+  const wide = useBreakpointValue({ base: false, md: true });
   const canGoFullscreen = useCanGoFullscreen();
   const [nfcOn, setNfcOn] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const nfcScan = useRef<AbortController>(undefined);
 
+  // What a tap changes on screen goes in transitions: the circle keeps moving while a slow tablet prepares it.
   const show = (next: Shown, ms = RESULT_MS) => {
-    setShown(next);
+    startTransition(() => {
+      setAskPin(null);
+      setShown(next);
+    });
     clearTimeout(resultTimer.current);
-    resultTimer.current = setTimeout(() => setShown(null), ms);
+    resultTimer.current = setTimeout(() => startTransition(() => setShown(null)), ms);
   };
 
   const submit = async (raw: string, source: Source, pin: string | null = null) => {
@@ -175,51 +185,55 @@ export default function KioskScreen() {
 
       if (tap.result === "clockedIn" || tap.result === "clockedOut" || tap.result === "locked" || tap.result === "tooShort") loadMembers.current();
       beep(tap.result);
-      if (tap.result === "pinRequired" || tap.result === "wrongPin") {
-        setAskPin(current => ({
-          raw,
-          name: tap.name,
-          error: tap.result === "wrongPin" ? t("pin.wrong") : undefined,
-          attempt: (current?.attempt ?? 0) + 1,
-        }));
-        setShown(null);
-      } else if (tap.result === "unbound") {
-        setAskPin(null);
-        // Newest first; the same card tapped again keeps one entry, with the code the server gave it.
-        const next = { card: tap.card, code: tap.code, url: tap.bindUrl, until: started + tap.msLeft };
-        setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
-        setLinked(null);
-        setShown(null);
-      } else if (tap.result === "noPin") {
-        setAskPin(null);
-        show(tap, NO_PIN_MS);
-      } else {
-        setAskPin(null);
-        show(tap, tap.result === "clockedIn" || tap.result === "clockedOut" ? SHORT_RESULT_MS : RESULT_MS);
-      }
+      startTransition(() => {
+        if (tap.result === "pinRequired" || tap.result === "wrongPin") {
+          setAskPin(current => ({
+            raw,
+            name: tap.name,
+            error: tap.result === "wrongPin" ? t("pin.wrong") : undefined,
+            attempt: (current?.attempt ?? 0) + 1,
+          }));
+          setShown(null);
+        } else if (tap.result === "unbound") {
+          setAskPin(null);
+          // Newest first; the same card tapped again keeps one entry, with the code the server gave it.
+          const next = { card: tap.card, code: tap.code, url: tap.bindUrl, until: started + tap.msLeft };
+          setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
+          setLinked(null);
+          setShown(null);
+        } else if (tap.result === "noPin") {
+          show(tap, NO_PIN_MS);
+        } else {
+          show(tap, tap.result === "clockedIn" || tap.result === "clockedOut" ? SHORT_RESULT_MS : RESULT_MS);
+        }
+      });
     } catch {
       beep();
-      setAskPin(null);
       show({ result: "failed" });
     } finally {
       busyRef.current = false;
       reading.current = null;
-      setBusy(false);
+      startTransition(() => setBusy(false));
     }
   };
 
-  const cancelPin = useCallback(() => setAskPin(null), []);
+  const cancelPin = useCallback(() => startTransition(() => setAskPin(null)), []);
 
   const clockedIn = members.filter(person => person.inTime);
   const drawable = clockedIn.filter(person => person.drawTeams);
-  const hasCircle = members.length > 0 || !!draw;
+  const hasCircle = !!wide && (members.length > 0 || !!draw);
   const tapped = shown?.result === "clockedIn" || shown?.result === "clockedOut" ? shown : null;
-  // Clocking in or out shows in the middle of the circle where there is one, everything else instead of it.
-  const inCircle = hasCircle && !draw && !!tapped && !askPin && !pending.length;
-  const covered = (!!shown && !inCircle) || !!askPin || pending.length > 0;
+  // A result, the PIN pad or a single QR code shows in the middle of the circle where there is one, everything else instead of it.
+  const roomInCircle = hasCircle && !draw && pending.length < 2;
+  const inCircle = roomInCircle && !!shown && !askPin;
+  const pinInCircle = roomInCircle && !!askPin;
+  const newCard = roomInCircle && !shown && !askPin ? pending[0] : undefined;
+  const covered = !roomInCircle && (!!askPin || !!shown || pending.length > 0);
   // The draw runs on the circle, so it is offered only while the circle shows.
-  const canDraw = drawable.length > 1 && !draw && !shown && !covered;
+  const canDraw = drawable.length > 1 && !draw && !shown && !covered && !askPin && !pending.length;
   if (choosing && !canDraw) setChoosing(false);
+  // Made too narrow for the circle, there is nothing left to end the draw.
+  if (draw && !wide) setDraw(null);
 
   const startDraw = (people: KioskMemberDTO[]) => {
     setChoosing(false);
@@ -233,7 +247,7 @@ export default function KioskScreen() {
     let latest = 0;
     loadMembers.current = () => {
       const request = ++latest;
-      kioskMembers().then(list => { if (list && request === latest) setMembers(list); }).catch(() => { });
+      kioskMembers().then(list => { if (list && request === latest) startTransition(() => setMembers(list)); }).catch(() => { });
     };
     loadMembers.current();
     const timer = setInterval(() => loadMembers.current(), MEMBERS_POLL_MS);
@@ -329,6 +343,19 @@ export default function KioskScreen() {
     minutes: Math.floor(tapped.seconds % 3600 / 60),
   });
 
+  const pinPad = askPin && (
+    <PinPad
+      key={askPin.attempt}
+      name={askPin.name}
+      error={askPin.error}
+      busy={busy}
+      inCircle={roomInCircle}
+      onSubmit={pin => void submit(askPin.raw, "keyboard", pin)}
+      onCard={raw => void submit(raw, "keyboard")}
+      onCancel={cancelPin}
+    />
+  );
+
   return (
     <Box position="fixed" inset={0} zIndex="overlay" bg="bg" overflow="hidden"
       onClick={() => { input.current?.focus(); setChoosing(false); }}>
@@ -347,20 +374,11 @@ export default function KioskScreen() {
       />
 
       <Flex h="full" direction={{ base: "column", lg: "row" }}>
-        {/* Always an opaque colour, so the fade never starts from transparent (which shows as a dark flash on some tablets). */}
-        <Center flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg={!style ? "bg" : inCircle ? { base: `${style.palette}.subtle`, md: "bg" } : `${style.palette}.subtle`} transition="background-color 0.2s">
+        <Center alignItems="safe center" flex="1" minH={0} overflowY="auto" p={{ base: 4, md: 8 }} bg="bg">
           <Stack align="center" textAlign="center" gap={6} maxW="xl">
-            {askPin ? (
-              <PinPad
-                key={askPin.attempt}
-                name={askPin.name}
-                error={askPin.error}
-                busy={busy}
-                onSubmit={pin => void submit(askPin.raw, "keyboard", pin)}
-                onCard={raw => void submit(raw, "keyboard")}
-                onCancel={cancelPin}
-              />
-            ) : shown && ResultIcon ? (<Box display={inCircle ? { base: "contents", md: "none" } : "contents"}>
+            {askPin && !roomInCircle ? (
+              <Box {...APPEAR}>{pinPad}</Box>
+            ) : shown && ResultIcon && !inCircle ? (<Stack key={shown.result} align="center" gap={6} {...APPEAR}>
               <Box color={`${style!.palette}.fg`}><ResultIcon size={96} /></Box>
               {"name" in shown && <Heading size={{ base: "3xl", md: "5xl" }}>{shown.name}</Heading>}
               <Text fontSize={{ base: "xl", md: "3xl" }} fontWeight="semibold" color={`${style!.palette}.fg`}>
@@ -370,23 +388,31 @@ export default function KioskScreen() {
                 <Text fontSize={{ base: "lg", md: "2xl" }} color="fg.muted">{tappedAt}{stayed && <>{" · "}{stayed}</>}</Text>
               )}
               {shown.result === "noPin" && <KioskQr value={`${window.location.origin}/cards`} w="56" />}
-            </Box>) : (
-              // The circle needs a tablet's room; a phone shows the count only. On a narrow screen a new card's QR code needs the room.
-              <Box display={{ base: "contents", md: hasCircle && !covered ? "none" : "contents" }}>
+            </Stack>) : (!hasCircle || covered) && (
+              <Stack key="prompt" align="center" gap={6} {...APPEAR}>
                 <Box color="fg.muted"><LuNfc size={members.length ? 72 : 96} /></Box>
                 <Heading size={{ base: "3xl", md: members.length ? "4xl" : "5xl" }}>{t("prompt")}</Heading>
                 <Text fontSize={{ base: "2xl", md: "4xl" }} fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
                 {present && <Text fontWeight="semibold" color="fg.muted">{present}</Text>}
                 {linked && <Text fontSize="lg" color="green.fg">{t("linked", { card: linked })}</Text>}
-              </Box>
+              </Stack>
             )}
             {hasCircle && (
-              <Box display={{ base: "none", md: covered ? "none" : "block" }}>
-                <ClockedInRing members={members} draw={draw} hidden={covered} tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw}>
-                  {inCircle ? <>
-                    <Heading fontSize="7cqw" lineHeight="1.2" lineClamp={2}>{tapped.name}</Heading>
-                    <Text fontSize="4.4cqw" lineHeight="1.2" fontWeight="semibold" color={`${style!.palette}.fg`}>{t(`results.${tapped.result}`)}</Text>
-                    <Text fontSize="max(2.6cqw, 0.75rem)" color="fg.muted">{tappedAt}{stayed && <><br />{stayed}</>}</Text>
+              <Box display={covered ? "none" : "block"}>
+                <ClockedInRing members={members} draw={draw} hidden={covered}
+                  icon={pinInCircle ? "pad" : inCircle ? style!.shape : newCard ? "qr" : "nfc"}
+                  card={pinInCircle ? pinPad : inCircle && shown.result === "noPin" ? <KioskQr value={`${window.location.origin}/cards`} w="full" /> : newCard && <KioskQr value={newCard.url} w="full" />}
+                  tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw}>
+                  {pinInCircle ? null : inCircle ? <>
+                    {"name" in shown && <Heading fontSize={style!.shape === "qr" ? "4.4cqw" : "7cqw"} lineHeight="1.2" lineClamp={2}>{shown.name}</Heading>}
+                    <Text fontSize={tapped ? "4.4cqw" : "max(3cqw, 0.875rem)"} lineHeight="1.3" fontWeight="semibold" color={`${style!.palette}.fg`} maxW="42cqw">
+                      {t(`results.${shown.result}`)}
+                    </Text>
+                    {tapped && <Text fontSize="max(2.6cqw, 0.75rem)" color="fg.muted">{tappedAt}{stayed && <><br />{stayed}</>}</Text>}
+                  </> : newCard ? <>
+                    <Text fontSize="max(3cqw, 0.875rem)" lineHeight="1.2" fontWeight="semibold">{t("newCard", { card: newCard.card })}</Text>
+                    <Text fontSize="xs" color="fg.muted" maxW="44cqw">{t("scanToLink")}</Text>
+                    <Box maxW="40cqw"><ManualCode code={newCard.code} url={newCard.url} compact /></Box>
                   </> : <>
                     <Heading fontSize="6cqw" lineHeight="1.2">{t("prompt")}</Heading>
                     <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
@@ -405,7 +431,7 @@ export default function KioskScreen() {
           </Stack>
         </Center>
 
-        {pending.length > 0 && (
+        {pending.length > 0 && covered && (
           <Stack
             w={{ base: "full", lg: "sm" }}
             maxH={{ base: "60%", lg: "full" }}
@@ -418,9 +444,11 @@ export default function KioskScreen() {
             borderTopWidth={{ base: "1px", lg: 0 }}
             borderLeftWidth={{ base: 0, lg: "1px" }}
             bg="bg.subtle"
+            animationName="fade-in"
+            animationDuration="0.35s"
           >
             {pending.map(p => (
-              <Stack key={p.code} align="center" textAlign="center" gap={2}>
+              <Stack key={p.code} align="center" textAlign="center" gap={2} {...APPEAR}>
                 <Text fontWeight="semibold" fontSize="lg">{t("newCard", { card: p.card })}</Text>
                 <KioskQr value={p.url} w={{ base: "56", lg: "64" }} />
                 <Text fontSize="sm" color="fg.muted">{t("scanToLink")}</Text>
@@ -437,7 +465,7 @@ export default function KioskScreen() {
         </Badge>
       ) : (
         <Button position="absolute" bottom={4} left={4} size="sm" variant="outline"
-          onClick={() => { if (hasWebNfc) return void startNfc(); setAskPin(null); show({ result: "noWebNfc" }); }}>
+          onClick={() => { if (hasWebNfc) return void startNfc(); show({ result: "noWebNfc" }); }}>
           <LuSmartphoneNfc />{t("useDeviceNfc")}
         </Button>
       )}
