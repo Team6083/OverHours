@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-import { Badge, Box, Button, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Collapsible, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { LuCalendarDays, LuChevronDown, LuUserRound } from "react-icons/lu";
 
 import UserAvatar from "@/components/user/UserAvatar";
@@ -42,20 +42,18 @@ export default async function TodayLab({ date, names, images }: Props) {
     </HStack>;
   }
 
-  return <Box as="details" mb={4} pb={3} borderBottomWidth="1px"
-    css={{ "&[open] .lab-chevron": { transform: "rotate(180deg)" } }}>
-    <HStack as="summary" gap={2} cursor="pointer" listStyleType="none" fontSize="sm" whiteSpace="nowrap"
-      css={{ "&::-webkit-details-marker": { display: "none" } }}>
+  return <Collapsible.Root mb={4} pb={3} borderBottomWidth="1px">
+    <Collapsible.Trigger display="flex" alignItems="center" w="full" gap={2} cursor="pointer" fontSize="sm" whiteSpace="nowrap">
       <Badge colorPalette={color}>{label}</Badge>
       <HStack ms="auto" gap={3}>
         {(day.status === "OPEN" || opened) && dutyKeys.map(key => <HStack key={key} gap={1}>
           <Text color="fg.muted">{duty(key)}</Text>
           {!reports[key] && row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(reports[key]?.actorId ?? row[key]?.userId)}
         </HStack>)}
-        <LuChevronDown className="lab-chevron" aria-hidden />
+        <Collapsible.Indicator _open={{ transform: "rotate(180deg)" }}><LuChevronDown aria-hidden /></Collapsible.Indicator>
       </HStack>
-    </HStack>
-    <Stack gap={2} pt={3} fontSize="sm">
+    </Collapsible.Trigger>
+    <Collapsible.Content><Stack gap={2} pt={3} fontSize="sm">
       <HStack>
         <Link href={`/lab-hours?session=${row.id}`}>{duty("todayPlan")}</Link>
         <Button asChild size="xs" variant="ghost" ms="auto">
@@ -78,6 +76,6 @@ export default async function TodayLab({ date, names, images }: Props) {
           {person(report.actorId, true)}
         </HStack>;
       })}
-    </Stack>
-  </Box>;
+    </Stack></Collapsible.Content>
+  </Collapsible.Root>;
 }

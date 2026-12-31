@@ -526,6 +526,15 @@
     "summary": "{count, plural, one {# member hasn't} other {# members haven't}} filled in their availability for {span}",
     "days": "{span} ({count} days)",
     "link": "Fill in your availability",
+    "lab": {
+      "tomorrow": "Tomorrow’s lab plan",
+      "late": "Lab opening report overdue",
+      "link": "View lab session",
+      "OPEN": "Open",
+      "ON_REQUEST": "By request",
+      "CLOSED": "Closed",
+      "PENDING": "Pending"
+    },
     "weekday": {
       "1": "Mon",
       "2": "Tue",
