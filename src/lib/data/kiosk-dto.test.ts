@@ -246,11 +246,11 @@ describe("getKioskMembers", () => {
     ]);
   });
 
-  it("stops at 50 people, whoever is in included", async () => {
+  it("stops at 40 people, whoever is in included", async () => {
     await pairDevice();
     db.cameBefore = Array.from({ length: 80 }, (_, i) => `m${i}`);
     const ids = (await getKioskMembers(NOW)).map(member => member.id);
-    expect(ids).toEqual(["a", ...db.cameBefore.slice(0, 49)]);
+    expect(ids).toEqual(["a", ...db.cameBefore.slice(0, 39)]);
   });
 
   it("fills a quiet month with those who came before it, newest first", async () => {
@@ -259,7 +259,7 @@ describe("getKioskMembers", () => {
     db.cameLately = ["new"];
     db.cameBefore = Array.from({ length: 50 }, (_, i) => `m${i}`);
     const ids = (await getKioskMembers(later)).map(member => member.id);
-    expect(ids).toEqual(["a", "new", ...db.cameBefore.slice(0, 48)]);
+    expect(ids).toEqual(["a", "new", ...db.cameBefore.slice(0, 38)]);
   });
 
   it("gives each person the teams to draw them from, unless one leaves its members out", async () => {

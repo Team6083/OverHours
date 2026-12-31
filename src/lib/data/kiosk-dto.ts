@@ -161,7 +161,7 @@ export type DrawTeamDTO = { id: string; name: string; localizedNames: LocalizedN
  */
 export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; outTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
 
-const SHOWN_MEMBERS = 50;
+const SHOWN_MEMBERS = 40;
 const LATELY_MS = 30 * DAY_MS;
 
 const lastCame = (since?: Date) =>
