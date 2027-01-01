@@ -29,7 +29,8 @@ vi.mock("../prisma", () => {
   const ruleMatches = (rule: RuleRow, where: Partial<RuleRow>) =>
     Object.entries(where).every(([key, value]) => rule[key as keyof RuleRow] === value);
   const prisma = {
-    labSession: { findUnique: db.lab },
+    labSchedule: { findMany: db.lab },
+    labSession: { findMany: async () => [] },
     team: {
       findMany: async () => db.teams,
       findUnique: async ({ where }: { where: { id: string } }) => db.teams.find(team => team.id === where.id) ?? null,
@@ -573,8 +574,8 @@ describe("setTeamReminderWebhook", () => {
 
 it("delivers the two opt-in lab notices independently, once each without attendance", async () => {
   await saveTeamReminder(PARENT, { enabled: false, time: "20:00", daysAhead: 7, weekdays: [], labTomorrow: true, labLate: true });
-  db.lab.mockImplementation(({ where }) => ({ date: where.date, id: "a".repeat(24), status: "OPEN",
-    reports: [], opens: "19:00", closes: "21:00" }));
+  db.lab.mockResolvedValue([{ start: "2020-01-01", end: null, layer: "regular", weekdays: [0, 1, 2, 3, 4, 5, 6], id: "a".repeat(24), status: "OPEN",
+    note: "", opens: "19:00", closes: "21:00" }]);
   const send = () => sendDueReminders(evening, "https://overhours.example.test");
   fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
   expect((await send()).map(run => run.result)).toEqual(["failed", "sent"]);

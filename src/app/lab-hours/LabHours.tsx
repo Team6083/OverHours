@@ -4,14 +4,15 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { HStack, Stack, Text } from "@chakra-ui/react";
 
 import { auth, Role } from "@/auth";
-import { addDays, isCalendarDate, isMonth, monthDates, shortDate, weekDates, weekStartOf } from "@/lib/attendance";
+import { addDays, isMonth, monthDates, shortDate, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
 import { getChecklist } from "@/lib/data/closing-checklist";
+import { readCalendar } from "@/lib/data/lab-schedules";
 import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { canReportOpening, type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
-import { listPlans, resolveDay, sessionId } from "@/lib/lab-hours";
+import { listPlans, validDate } from "@/lib/lab-hours";
 import { activeReports, canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { reportKey } from "@/lib/report-key";
@@ -31,27 +32,19 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
   const viewer = session.user.id;
   const isAdmin = session.user.role === Role.ADMIN;
   const admin = manage === "1" && isAdmin;
-  let linked: string | undefined;
-  if (target !== undefined) {
-    if (!sessionId.safeParse(target).success) notFound();
-    const day = await prisma.labSession.findUnique({ where: { id: target }, select: { date: true } });
-    // An admin may have just deleted this day from its own link.
-    if (!day && !admin) notFound();
-    linked = day?.date;
-  }
-  const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start >= "0001-01-08" && start < "9999-12-01" ? start : today);
+  if (target !== undefined && (typeof target !== "string" || !validDate(target))) notFound();
+  const linked = target;
+  const anchor = linked ?? (typeof start === "string" && validDate(start) ? start : today);
   const calendar = !linked && view === "month"
     ? (typeof month === "string" && isMonth(month) && month < "9999-12" ? month : anchor.slice(0, 7))
     : null;
   const dates = weekDates(weekStartOf(anchor));
   const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
-  const plans = admin ? listPlans(await prisma.labSession.findMany({
-    where: { date: { gte: today } }, orderBy: { date: "asc" },
-  })) : [];
-  const rows = await prisma.labSession.findMany({
-    where: { date: { in: requested } },
-  });
-
+  const yesterday = addDays(today, -1);
+  const { rules, rows, sessions } = await readCalendar([...requested, today, yesterday], admin ? today : undefined);
+  const editableFrom = sessions.some(s => s.date === today && s.reports.length) ? addDays(today, 1) : today;
+  const plans = admin ? listPlans(rules, editableFrom) : [];
+  if (linked && !admin && !rows.some(row => row.date === linked)) notFound();
   const ids = rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? []));
   const [members, groups, user, locale] = await Promise.all([
     prisma.user.findMany({
@@ -74,23 +67,14 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.filter(row => row.status || row.period || row.regular).map(row => ({
-    ...resolveDay(row), checklist: activeReports(row.reports)[1]?.checklist, duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+  const days = rows.filter(row => requested.includes(row.date)).map(({ id, date, layer, fallback, status, opens, closes, note, reports, opener, closer }) => ({
+    id, date, layer, fallback, status, opens, closes, note, checklist: activeReports(reports)[1]?.checklist, duties: { opener: dutyView(opener), closer: dutyView(closer) },
   }));
   const now = new Date();
   const zone = getTimeZone();
-  const yesterday = addDays(today, -1);
-  const candidates = [];
-  if (dates.includes(today)) {
-    if (!admin) {
-      const prev = rows.find(item => item.date === yesterday) ?? await prisma.labSession.findUnique({ where: { date: yesterday } });
-      if (prev && (prev.status || prev.period || prev.regular)) candidates.push(prev);
-    }
-    const currentRow = rows.find(item => item.date === today);
-    if (currentRow && (currentRow.status || currentRow.period || currentRow.regular)) candidates.push(currentRow);
-  }
+  const candidates = dates.includes(today) ? rows.filter(item => item.date === today || (!admin && item.date === yesterday)) : [];
   const bars = candidates.flatMap(item => {
-    const day = resolveDay(item);
+    const day = item;
     const { status, next, opened, closed } = labStatus(item, now, zone);
     const last = closed ?? opened;
     const reminders = admin && item.date === today && day.status === "OPEN" && !day.opens
@@ -113,14 +97,14 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
     const names = new Map(users.map(user => [user.id, user.name]));
     const inside = logs.map(log => names.get(log.userId) ?? duty("unknown"));
     reporting = <Stack gap={2}>
-      {bars.map(({ item, status, next, undo, reminders }) => <HStack key={item.id} wrap="wrap" justify="space-between">
+      {bars.map(({ item, status, next, undo, reminders }) => <HStack key={item.date} wrap="wrap" justify="space-between">
         <Text fontSize="sm">{item.date === today ? duty("todayPlan") : shortDate(item.date)} · {t(status)}</Text>
-        <LabControls key={item.id} template={template} snapshot={{ id: item.id, date: item.date, revision: reportKey(item) }}
+        <LabControls key={item.date} template={template} snapshot={{ date: item.date, revision: reportKey(item) }}
           next={next} undo={undo} reminders={reminders} names={inside} />
       </HStack>)}
     </Stack>;
   }
   const settings = admin && template && <ChecklistSettings key={template.version} template={template} />;
-  return <Schedule reporting={reporting} settings={settings} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  return <Schedule editableFrom={editableFrom} reporting={reporting} settings={settings} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={zone} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

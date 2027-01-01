@@ -17,6 +17,8 @@ export type TeamDTO = {
   memberCount: number;
   // Users with any of these Keycloak roles join the team automatically
   autoJoinRoles: string[];
+  // Members are left out of the kiosk's lucky draws
+  skipDraws: boolean;
 
   createdAt: Date;
   updatedAt: Date;
@@ -131,6 +133,7 @@ export function prismaTeamToDTO(team: Team, memberCount: number): TeamDTO {
     parentTeamId: team.parentTeamId ?? undefined,
     memberCount,
     autoJoinRoles: team.autoJoinRoles,
+    skipDraws: team.skipDraws,
     createdAt: team.createdAt,
     updatedAt: team.updatedAt,
   };
@@ -252,6 +255,7 @@ export async function updateTeam(
     localizedNames?: Record<string, string>;
     parentTeamId?: string | null;
     autoJoinRoles?: string | string[];
+    skipDraws?: boolean;
   },
 ): Promise<TeamDTO> {
   await requireAdmin();
@@ -292,6 +296,7 @@ export async function updateTeam(
         localizedNames: data.localizedNames === undefined ? undefined : parseLocalizedNames(data.localizedNames),
         parentTeamId: data.parentTeamId,
         autoJoinRoles,
+        skipDraws: data.skipDraws,
       },
     });
   });

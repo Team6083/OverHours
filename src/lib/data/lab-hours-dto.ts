@@ -2,18 +2,17 @@ import "server-only";
 
 import { getTimeZone } from "../config";
 import { dutyKeys } from "../lab-duties";
-import { resolveDay } from "../lab-hours";
+import { datesInRange } from "../attendance";
+import { readCalendar } from "./lab-schedules";
 import { labStatus } from "../lab-status";
 import prisma from "../prisma";
 
-type Query = { start: string; end: string } | { id: string };
+type Query = { start: string; end: string } | { date: string };
 
 export async function getLabHours(query: Query) {
-  const stored = await prisma.labSession.findMany({
-    where: "id" in query ? { id: query.id } : { date: { gte: query.start, lte: query.end } },
-    orderBy: { date: "asc" },
-  });
-  const rows = stored.filter(row => row.status || row.period || row.regular);
+  const dates = "date" in query ? [query.date] : datesInRange(query.start, query.end);
+  if (!dates?.length) throw new Error("Invalid lab date range");
+  const { rows } = await readCalendar(dates);
   const ids = new Set(rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? [])));
   const users = ids.size ? await prisma.user.findMany({
     where: { id: { in: [...ids] } }, select: { id: true, name: true },
@@ -24,16 +23,16 @@ export async function getLabHours(query: Query) {
   const timeZone = getTimeZone();
   const asOf = new Date();
   const sessions = rows.map(row => {
-    const { status: plan, opens, closes, note } = resolveDay(row);
+    const { status: plan, opens, closes, note } = row;
     const { status, cancelled, opened, closed } = labStatus(row, asOf, timeZone);
     return {
-      id: row.id, date: row.date, plan, opens, closes, note, status, cancelled,
+      id: row.date, date: row.date, plan, opens, closes, note, status, cancelled,
       remindOpen: plan === "OPEN" && !opens ? row.remindOpen : null,
       remindClose: plan === "OPEN" && !closes ? row.remindClose : null,
       openedAt: opened?.at ?? null, closedAt: closed?.at ?? null,
       openerRequired: plan === "OPEN" && row.opener?.policy !== "NOT_REQUIRED",
       opener: assignee(row.opener?.userId), closer: assignee(row.closer?.userId),
-      updatedAt: row.updatedAt, claimPath: `/lab-hours?session=${row.id}`,
+      updatedAt: row.updatedAt, claimPath: `/lab-hours?session=${row.date}`,
     };
   });
   return { timeZone, asOf, sessions };

@@ -5,7 +5,8 @@ import { changeDuty } from "./duty-actions";
 
 const db = vi.hoisted(() => ({
   role: "member", viewer: "1".repeat(24),
-  labSession: { findUnique: vi.fn(), update: vi.fn() },
+  labScheduleLock: { upsert: vi.fn() }, labSchedule: { findMany: vi.fn() },
+  labSession: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
   user: { findUnique: vi.fn() }, team: { findUnique: vi.fn() }, tree: vi.fn(),
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { id: db.viewer, role: db.role } }), Role: { ADMIN: "admin" } }));
@@ -22,12 +23,14 @@ const date = "2027-01-04";
 const all: Duty = { ...vacant, policy: "ALL" };
 const team: Duty = { ...vacant, policy: "TEAM", teamId };
 const row = { date, id, status: "OPEN", opener: all };
-const claim: DutyChange = { id, date, key: "opener", expected: all, action: { type: "claim" } };
+const rule = { id, layer: "regular", start: date, end: date, weekdays: [0], status: "OPEN" };
+const claim: DutyChange = { date, key: "opener", expected: all, action: { type: "claim" } };
 const manage = (next: Duty) => changeDuty({ ...claim, action: { type: "manage", next } });
 
 beforeEach(() => {
   vi.resetAllMocks();
   db.role = "member";
+  db.labSchedule.findMany.mockResolvedValue([rule]);
   db.labSession.findUnique.mockResolvedValue(row);
   db.user.findUnique.mockResolvedValue({ teamIds: [child] });
   db.team.findUnique.mockResolvedValue({ id: teamId });
@@ -36,7 +39,7 @@ beforeEach(() => {
 
 it("binds claims to the signed-in member and leaves the other slot intact", async () => {
   expect(await changeDuty({ ...claim, action: { ...claim.action, ...{ userId: other } } })).toBe("saved");
-  expect(db.labSession.update).toHaveBeenCalledWith({ where: { id }, data: { opener: { ...all, userId: db.viewer } } });
+  expect(db.labSession.update).toHaveBeenCalledWith({ where: { date }, data: { opener: { ...all, userId: db.viewer } } });
 });
 
 it("defaults missing duties to admin only and rejects member delegation", async () => {
@@ -59,7 +62,7 @@ it.each([all, vacant, team])("allows admins to set $policy and reassign", async 
   db.role = "admin";
   const next = { ...policy, userId: other };
   expect(await manage(next)).toBe("saved");
-  expect(db.labSession.update).toHaveBeenCalledWith({ where: { id }, data: { opener: next } });
+  expect(db.labSession.update).toHaveBeenCalledWith({ where: { date }, data: { opener: next } });
 });
 
 it("checks policy and references before assigning", async () => {
@@ -73,7 +76,7 @@ it("checks policy and references before assigning", async () => {
 });
 
 it.each(["PENDING", "CLOSED"])("blocks new assignments for effective %s plans", async status => {
-  db.labSession.findUnique.mockResolvedValue({ ...row, status: null, regular: row, period: { status } });
+  db.labSchedule.findMany.mockResolvedValue([rule, { ...rule, layer: "period", status }]);
   expect(await changeDuty(claim)).toBe("changed");
   db.role = "admin";
   expect(await manage({ ...all, userId: other })).toBe("changed");
@@ -87,7 +90,7 @@ it("only lets the owner release a duty, even after cancellation", async () => {
     expect(await changeDuty({ ...claim, key: "closer", expected, action: { type: "release" } }))
       .toBe(userId === other ? "forbidden" : "saved");
   }
-  expect(db.labSession.update).toHaveBeenCalledExactlyOnceWith({ where: { id }, data: { closer: all } });
+  expect(db.labSession.update).toHaveBeenCalledExactlyOnceWith({ where: { date }, data: { closer: all } });
 });
 
 it("rejects stale dates, changed policies and attempts to take occupied duties", async () => {
@@ -102,6 +105,7 @@ it("rejects stale dates, changed policies and attempts to take occupied duties",
 
 it("keeps members from changing past duties but still lets admins fix them", async () => {
   const past = "2027-01-03";
+  db.labSchedule.findMany.mockResolvedValue([{ ...rule, start: past, weekdays: [6] }]);
   db.labSession.findUnique.mockResolvedValue({ ...row, date: past });
   expect(await changeDuty({ ...claim, date: past })).toBe("changed");
   expect(db.labSession.update).not.toHaveBeenCalled();
@@ -123,6 +127,18 @@ it("prevents claiming an unnecessary opener and keeps the closer mandatory", asy
   expect(await changeDuty({ ...claim, expected: exempt })).toBe("changed");
   expect(await changeDuty({ ...claim, key: "closer", action: { type: "manage", next: exempt } })).toBe("invalid");
   expect(db.labSession.update).toHaveBeenCalledTimes(1);
+});
+
+it("creates the first date record only on a successful assignment", async () => {
+  db.labSession.findUnique.mockResolvedValue(null);
+  const request = { ...claim, expected: vacant };
+  expect(await changeDuty(request)).toBe("forbidden");
+  expect(db.labSession.create).not.toHaveBeenCalled();
+  db.role = "admin";
+  expect(await changeDuty(request)).toBe("saved");
+  expect(db.labSession.create).toHaveBeenCalledWith({ data: { date, opener: { ...vacant, userId: db.viewer } } });
+  db.labSession.create.mockRejectedValue(Object.assign(new Error(), { code: "P2002" }));
+  expect(await changeDuty(request)).toBe("changed");
 });
 
 it("lets only admins change the opening report rule and rejects stale settings", async () => {

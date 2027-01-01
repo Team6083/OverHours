@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
 import { getToday } from "@/lib/data/attendance-dto";
+import { lockSchedules, schedulesFrom } from "@/lib/data/lab-schedules";
 import { getTeamTree } from "@/lib/data/team-dto";
 import { allowsMemberOpening, changeSchema, type DutyChange, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
@@ -14,7 +15,7 @@ export async function changeDuty(input: DutyChange) {
   if (!session?.user.id) throw new Error("Unauthorized");
   const parsed = changeSchema.safeParse(input);
   if (!parsed.success) return "invalid";
-  const { id, date, key, expected, action } = parsed.data;
+  const { date, key, expected, action } = parsed.data;
   const viewer = session.user.id;
   const admin = session.user.role === Role.ADMIN;
   if (action.type === "manage" && !admin) return "forbidden";
@@ -23,13 +24,15 @@ export async function changeDuty(input: DutyChange) {
   // Refresh the losing client's view instead of retrying over the winner.
   try {
     const result = await prisma.$transaction(async tx => {
-      const row = await tx.labSession.findUnique({ where: { id } });
-      if (!row || !(row.status || row.period || row.regular) || row.date !== date) return "changed";
+      await lockSchedules(tx);
+      const day = resolveDay(await schedulesFrom(tx, date, date), date);
+      if (!day) return "changed";
+      const row = await tx.labSession.findUnique({ where: { date } });
       if (action.type !== "manage" && date < getToday()) return "changed";
-      const current = row[key] ?? vacant;
+      const current = row?.[key] ?? vacant;
       if (current.userId !== expected.userId || current.policy !== expected.policy ||
           current.teamId !== expected.teamId || allowsMemberOpening(current) !== allowsMemberOpening(expected)) return "changed";
-      const open = resolveDay(row).status === "OPEN";
+      const open = day.status === "OPEN";
       let next = { ...current };
       if (action.type === "release") {
         if (current.userId !== viewer) return "forbidden";
@@ -49,13 +52,14 @@ export async function changeDuty(input: DutyChange) {
         if (next.teamId && !await tx.team.findUnique({ where: { id: next.teamId }, select: { id: true } })) return "invalid";
         if (next.userId && !await tx.user.findUnique({ where: { id: next.userId }, select: { id: true } })) return "invalid";
       }
-      await tx.labSession.update({ where: { id }, data: { [key]: next } });
+      if (row) await tx.labSession.update({ where: { date }, data: { [key]: next } });
+      else await tx.labSession.create({ data: { date, [key]: next } });
       return "saved";
     });
     revalidatePath("/lab-hours");
     return result;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "P2034") {
+    if (error instanceof Error && "code" in error && (error.code === "P2034" || error.code === "P2002")) {
       revalidatePath("/lab-hours");
       return "changed";
     }
