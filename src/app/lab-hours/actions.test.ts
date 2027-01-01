@@ -65,9 +65,9 @@ it("keeps reports on their original date when changing a schedule", async () => 
   const reported = { ...day(first), reports: [{ kind: "open" }] };
   db.findUnique.mockResolvedValue(reported);
   db.findMany.mockResolvedValue([reported]);
-  expect(await saveHours(first, form({ ...hours, date: "2027-02-02", ...rev }))).toBe("conflict");
-  expect(await saveHours(first, form({ following: "regular", remove: "1", ...rev }))).toBe("conflict");
-  expect(db.update).not.toHaveBeenCalled();
+  expect(await saveHours(first, form({ ...hours, date: "2027-02-02", ...seen(reported) }))).toBe("conflict");
+  expect(await saveHours(first, form({ following: "regular", remove: "1", ...seen(reported) }))).toBe(range.start);
+  expect(db.update).toHaveBeenCalledExactlyOnceWith({ where: { id: first }, data: { ...term, seriesId: null, regular: null } });
   expect(db.deleteMany).not.toHaveBeenCalled();
 });
 
@@ -230,7 +230,7 @@ it("removes a repeat but keeps days that still have another plan", async () => {
   db.findUnique.mockResolvedValue(day(first));
   db.findMany.mockResolvedValueOnce([day(first), day(second, { period: camp }), day(third, { status: "CLOSED" })]);
   expect(await saveHours(first, form({ following: "regular", remove: "1", ...seen(day(first)) }))).toBe(range.start);
-  expect(db.updateMany).toHaveBeenCalledWith({ where: { id: { in: [first, second, third] } }, data: { regular: null } });
+  expect(db.updateMany).toHaveBeenCalledWith({ where: { id: { in: [second, third] } }, data: { regular: null } });
   expect(db.deleteMany).toHaveBeenCalledWith({ where: { id: { in: [first] } } });
 });
 
@@ -281,12 +281,33 @@ it("rejects collisions and stale whole-repeat edits before writing", async () =>
   expect(db.deleteMany).not.toHaveBeenCalled();
 });
 
-it("keeps reported days when deleting a standalone day or a whole repeat", async () => {
-  const reports = [{ kind: "open" }];
-  db.findUnique.mockResolvedValueOnce({ ...single(first, range.start), reports }).mockResolvedValueOnce(covered[0]);
-  db.findMany.mockResolvedValueOnce([covered[0], { ...covered[1], reports }]);
+it("refuses to delete a reported standalone day", async () => {
+  db.findUnique.mockResolvedValueOnce({ ...single(first, range.start), reports: [{ kind: "open" }] });
   expect(await saveHours(first, form({ ...rev, remove: "1" }))).toBe("conflict");
-  expect(await saveHours(first, form({ ...whole, remove: "1" }))).toBe("conflict");
+  expect(db.deleteMany).not.toHaveBeenCalled();
+});
+
+it.each(["delete", "reschedule"])("keeps today's report when admins %s the whole repeat", async action => {
+  const regular = { ...term, opens: "09:00", closes: "19:00" };
+  const today = { ...day(first), regular, reports: [{ kind: "open" }] };
+  const rows = [today, { ...day(second), regular, date: "2027-01-06" }];
+  db.findUnique.mockResolvedValueOnce(today);
+  db.findMany.mockResolvedValueOnce(rows);
+  const change = action === "delete" ? { remove: "1" } : { ...range, start: "2027-01-05", end: "2027-01-05" };
+  const input = form({ whole: "regular", expected: repeatKey(listPlans(rows)[0]), ...change }, ["1"]);
+  expect(await saveHours(first, input)).toBe(action === "delete" ? range.start : "2027-01-05");
+  expect(db.update).toHaveBeenCalledExactlyOnceWith({
+    where: { id: first }, data: { ...regular, seriesId: null, regular: null },
+  });
+  expect(db.deleteMany).toHaveBeenCalledExactlyOnceWith({ where: { id: { in: [second] } } });
   expect(db.updateMany).not.toHaveBeenCalled();
+});
+
+it("preserves the reported period's hours over the regular fallback", async () => {
+  const row = { ...day(first), period: camp, reports: [{ kind: "open" }] };
+  db.findUnique.mockResolvedValueOnce(row);
+  db.findMany.mockResolvedValueOnce([row]);
+  expect(await saveHours(first, form({ following: "period", remove: "1", ...seen(row) }))).toBe(range.start);
+  expect(db.update).toHaveBeenCalledWith({ where: { id: first }, data: { ...camp, period: null, seriesId: null } });
   expect(db.deleteMany).not.toHaveBeenCalled();
 });
