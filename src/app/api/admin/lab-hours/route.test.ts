@@ -210,7 +210,7 @@ describe("GET /api/admin/lab-hours", () => {
     ]);
   });
 
-  it("returns 404 for a missing session ID", async () => {
+  it("returns 404 for a date without a schedule", async () => {
     const response = await call(`?session=${SESSION_ID}`, "secret");
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({
@@ -430,12 +430,14 @@ describe("GET /api/admin/lab-hours", () => {
   });
 });
 
-it("skips incomplete plans and treats an incomplete lookup as missing", async () => {
-  const invalid = makeSession();
-  seed([makeSession({ date: OTHER_SESSION_ID, status: "ON_REQUEST" })]);
+it("omits orphan date records from ranges and returns 404 for a single orphan date", async () => {
+  const orphan = makeSession();
+  const valid = makeSession({ date: OTHER_SESSION_ID, status: "ON_REQUEST" });
+  seed([valid]);
+  db.labSession.findMany.mockResolvedValueOnce([orphan, valid]);
   const response = await call("?start=2027-01-11&end=2027-01-17", "secret");
-  expect((await response.json()).data.sessions).toMatchObject([{ status: "onRequest", openerRequired: false }]);
+  expect((await response.json()).data.sessions).toMatchObject([{ date: valid.date, status: "onRequest", openerRequired: false }]);
   db.labSchedule.findMany.mockResolvedValue([]);
-  db.labSession.findMany.mockResolvedValue([invalid]);
+  db.labSession.findMany.mockResolvedValue([orphan]);
   expect((await call(`?session=${SESSION_ID}`, "secret")).status).toBe(404);
 });
