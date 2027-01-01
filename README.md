@@ -434,11 +434,14 @@ Run `npx prisma db push` once after deploying so the `Card`, `CardBindRequest`, 
 Members view the lab's planned opening days and hours on `/lab-hours` (and today's summary on the home page) and
 can claim or release opening and closing duties when the session allows it. Admins manage the schedule on
 the same page through **Manage schedule**, which also lists every schedule from today on, layering single-day overrides over special periods (such as build season or breaks) and regular
-weekly schedules, and choosing who may claim each duty. Each session has a stable link (`/lab-hours?session=<id>`)
-that keeps working if the session moves to another date. Merging users moves their duties to the kept user, and
-deleting a user leaves those duties vacant.
+weekly schedules, and choosing who may claim each duty. Leave the end date blank to repeat indefinitely.
+Editing a repeat keeps its history. A link such as `/lab-hours?session=2027-01-04` identifies the date, even before
+anyone takes a duty. To change dates, close the old day and open another. Closing preserves that day's assignments.
+The new day has its own assignments. Merging users transfers duties and deleting a user leaves them vacant.
 
-Run `npx prisma db push` once after deploying so the `LabSession` collection and its unique index on `date` exist.
+Run `npx prisma db push` before serving requests to create the schedule, write lock and unique session date index.
+`LabSchedule` stores one rule per range or single day. `LabSession` stores only date-specific duties.
+This replaces the unshipped expanded-day prototype. No migration of prototype schedules is included.
 
 ## Deployment
 

@@ -5,6 +5,8 @@ import { cookies } from "next/headers";
 import { auth, Role } from "@/auth";
 import prisma from "../prisma";
 import { shortCode } from "../short-code";
+import { LocalizedNames, parseLocalizedNames } from "../team-names";
+import { getTeamAncestors } from "../team-tree";
 import { getLeaderboard } from "./leaderboard-dto";
 
 export const KIOSK_COOKIE = "overhours-kiosk";
@@ -149,22 +151,67 @@ export async function approvePairing(code: string, name: string, now = new Date(
   });
 }
 
-/** `rank`: their place on the all-time leaderboard, as on the home page. */
-export type KioskClockedInDTO = { name: string; image: string | null; inTime: Date; rank?: number };
+export type DrawTeamDTO = { id: string; name: string; localizedNames: LocalizedNames; parentTeamId?: string };
 
-/** Who is clocked in now, for a kiosk's idle screen. */
-export async function getKioskClockedIn(now = new Date()): Promise<KioskClockedInDTO[]> {
+/**
+ * `inTime`: since when they are clocked in, or null.
+ * `outTime`: when they last clocked out, or null.
+ * `rank`: their place on the all-time leaderboard, as on the home page.
+ * `drawTeams`: the teams they can be drawn from, those above their own included; null when a team leaves them out.
+ */
+export type KioskMemberDTO = { id: string; name: string; image: string | null; inTime: Date | null; outTime: Date | null; rank?: number; drawTeams: DrawTeamDTO[] | null };
+
+const SHOWN_MEMBERS = 35;
+const LATELY_MS = 30 * DAY_MS;
+
+const lastCame = (since?: Date) =>
+  prisma.timeLog.groupBy({ by: ["userId"], where: { inTime: { gte: since } }, _max: { inTime: true, outTime: true }, orderBy: { _max: { inTime: "desc" } }, take: SHOWN_MEMBERS });
+
+const EVER_CAME_MS = 5 * 60 * 1000;
+let everCameCache: { at: number; logs: Awaited<ReturnType<typeof lastCame>> } | undefined;
+
+/** Reads every log, so it is kept for a few minutes: only a quiet month needs it, and anyone newer is in `lastCame`. */
+async function everCame(now: Date) {
+  if (!everCameCache || now.getTime() - everCameCache.at > EVER_CAME_MS) everCameCache = { at: now.getTime(), logs: await lastCame() };
+  return everCameCache.logs;
+}
+
+/** Everyone who is clocked in now, and those who came last until there are `SHOWN_MEMBERS`, for a kiosk's idle screen. */
+export async function getKioskMembers(now = new Date()): Promise<KioskMemberDTO[]> {
   if (!(await isKioskRequest(now))) throw new Error("Unauthorized");
-  const logs = await prisma.timeLog.findMany({
-    where: { status: "CurrentlyIn" },
-    select: { inTime: true, user: { select: { id: true, name: true, image: true } } },
-    orderBy: { inTime: "asc" },
+  const [open, lately] = await Promise.all([
+    prisma.timeLog.findMany({ where: { status: "CurrentlyIn" }, select: { userId: true, inTime: true } }),
+    lastCame(new Date(now.getTime() - LATELY_MS)),
+  ]);
+  const latelyIds = new Set(lately.map(log => log.userId));
+  const recent = lately.length < SHOWN_MEMBERS ? [...lately, ...(await everCame(now)).filter(log => !latelyIds.has(log.userId))] : lately;
+  const inTimes = new Map(open.map(log => [log.userId, log.inTime]));
+  const outTimes = new Map(recent.map(log => [log.userId, log._max.outTime]));
+  const ids = [...new Set([...inTimes.keys(), ...recent.map(log => log.userId)])].slice(0, Math.max(SHOWN_MEMBERS, inTimes.size));
+  if (ids.length === 0) return [];
+  const users = await prisma.user.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, name: true, image: true, teamIds: true },
+    orderBy: { name: "asc" },
   });
-  if (logs.length === 0) return [];
-  const ranking = await allTimeRanking(now);
-  return logs.map(({ inTime, user: { id, ...user } }) => {
-    const place = ranking.indexOf(id);
-    return { ...user, inTime, rank: place >= 0 ? place + 1 : undefined };
+  const [ranking, teams] = await Promise.all([
+    allTimeRanking(now),
+    prisma.team.findMany({ select: { id: true, name: true, localizedNames: true, parentTeamId: true, skipDraws: true }, orderBy: { name: "asc" } }),
+  ]);
+  const tree = teams.map(team => ({ ...team, parentTeamId: team.parentTeamId ?? undefined }));
+  return users.map(({ teamIds, ...user }) => {
+    const place = ranking.indexOf(user.id);
+    const memberOf = new Set(teamIds.flatMap(teamId => [teamId, ...getTeamAncestors(tree, teamId).map(team => team.id)]));
+    const mine = tree.filter(team => memberOf.has(team.id));
+    return {
+      ...user,
+      inTime: inTimes.get(user.id) ?? null,
+      outTime: outTimes.get(user.id) ?? null,
+      rank: place >= 0 ? place + 1 : undefined,
+      drawTeams: mine.some(team => team.skipDraws)
+        ? null
+        : mine.map(({ id, name, localizedNames, parentTeamId }) => ({ id, name, localizedNames: parseLocalizedNames(localizedNames), parentTeamId })),
+    };
   });
 }
 
