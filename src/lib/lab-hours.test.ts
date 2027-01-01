@@ -40,3 +40,9 @@ it.each([{ end: "2027-01-03" }, { weekdays: [] }, { weekdays: ["6"], end: date }
   "rejects invalid schedules %j", input => {
     expect(seriesSchema.safeParse({ start: date, end: "", status: "OPEN", weekdays: ["0"], ...input }).success).toBe(false);
   });
+
+it.each(["CLOSED", "ON_REQUEST"] as const)("hides retained times for %s in the schedule list", status => {
+  const saved = { ...single, status };
+  expect(listPlans([saved], date)[0]).toMatchObject({ opens: null, closes: null });
+  expect(saved.opens).toBe("09:00");
+});

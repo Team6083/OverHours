@@ -59,7 +59,7 @@ export function listPlans(rules: LabSchedule[], today: string): PlanSummary[] {
       const first = firstDate({ start, end, weekdays: [day] });
       return first ? sum + 1 + Math.floor((Date.parse(end) - Date.parse(first)) / 604800000) : sum;
     }, 0) : null;
-    return [{ ...rule, start, date, count }];
+    return [{ ...rule, start, date, count, ...(rule.status !== "OPEN" && { opens: null, closes: null }) }];
   }).sort((a, b) => a.date.localeCompare(b.date));
 }
 
