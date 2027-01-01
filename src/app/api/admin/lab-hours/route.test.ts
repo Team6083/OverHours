@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { LabReport } from "@/generated/prisma";
-import { singleDay, type CalendarDay } from "@/lib/data/lab-schedules";
+import { type CalendarDay, singleDay } from "@/lib/data/lab-schedules";
 import { labStatus } from "@/lib/lab-status";
 import { GET } from "./route";
 
