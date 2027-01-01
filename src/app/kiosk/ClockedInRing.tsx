@@ -48,6 +48,10 @@ const POINTER = 189;
 /** How long the light on an avatar takes to fade once the pointer has passed. */
 const TRAIL_MS = 60;
 const LIGHT_MS = 40;
+/** A bubble let go this close to the screen's top left corner pops. */
+const CORNER_PX = 170;
+const POP_MS = 280;
+const DROPS = 10;
 
 const isQr = (shape: IconShape) => shape === "qr" || shape === "two";
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
@@ -83,7 +87,7 @@ const Person = memo(function Person(props: { id: string; name: string; image: st
 /**
  * Everyone who was here lately, slowly turning around `children`: those clocked in large and in colour, those who left last a little
  * smaller and grey, the others small and grey. Clocking in lights a bubble up on its way to the middle, clocking out dims it. A
- * bubble can be dragged away and drifts back. During a `draw` its people gather into an even circle, and the
+ * bubble can be dragged away and drifts back, or pops in the top left corner of the screen and grows again in its place. During a `draw` its people gather into an even circle, and the
  * NFC icon becomes a dial that spins and stops at the winner. The icon also turns into the one for a card's result, a QR code or the PIN pad.
  */
 export default function ClockedInRing(props: {
@@ -97,9 +101,10 @@ export default function ClockedInRing(props: {
   /** Colours the icon while a result shows in the middle. */
   tone?: string;
   onDrawEnd: () => void;
+  onPop: (id: string) => void;
   children: ReactNode;
 }) {
-  const { draw, hidden, icon: iconShape, card: cardContent, tone, onDrawEnd, children } = props;
+  const { draw, hidden, icon: iconShape, card: cardContent, tone, onDrawEnd, onPop, children } = props;
   const t = useTranslations("Kiosk");
   const members = draw?.members ?? props.members;
   const [seating, setSeating] = useState(() => ({ members, seats: arrange(members) }));
@@ -119,10 +124,11 @@ export default function ClockedInRing(props: {
   /** The icon as last drawn, and what it looked like when it began to turn into `shape`. */
   const look = useRef<{ shape: IconShape; at: number; kept?: boolean; from?: { strokes: Strokes; y: number }; now?: { strokes: Strokes; y: number } }>({ shape: iconShape, at: -Infinity });
   const result = useRef<HTMLDivElement>(null);
+  const drops = useRef<HTMLDivElement>(null);
   const avatars = useRef(new Map<string, HTMLDivElement>());
   const labels = useRef(new Map<string, HTMLDivElement>());
   const names = useRef(new Set<string>());
-  const places = useRef(new Map<string, { x: number; y: number; size: number; lit: boolean; light: number; litAt: number }>());
+  const places = useRef(new Map<string, { x: number; y: number; size: number; lit: boolean; light: number; litAt: number; poppedAt?: number }>());
   const rotation = useRef(0);
   const turnedAt = useRef(0);
   /** The bubble under each finger, where it is, and how far the finger is from its middle. */
@@ -253,7 +259,7 @@ export default function ClockedInRing(props: {
       if (look.current.shape !== wanted.current) look.current = { shape: wanted.current, at: now, kept: isQr(look.current.shape) && isQr(wanted.current), from: look.current.now, now: look.current.now };
       const turning = still.matches || !look.current.from ? 1 : clamp((now - look.current.at) / ICON_MS);
       if (turning < 1) settled = false;
-      const glide = settled && !draw && !still.matches && !grabs.current.size;
+      const glide = settled && !draw && !still.matches && !grabs.current.size && ![...places.current.values()].some(place => place.poppedAt !== undefined);
       const ahead = glide ? GLIDE_MS : 0;
       const turned = rotation.current + (ahead / TURN_MS) * TURN;
       if (gliding !== glide) {
@@ -311,7 +317,15 @@ export default function ClockedInRing(props: {
           settled = false;
         }
         const held = grabbed.find(grab => grab.id === key);
-        if (held) {
+        let pop = place.poppedAt === undefined ? 0 : clamp((now - place.poppedAt) / POP_MS);
+        if (pop === 1) {
+          Object.assign(place, { x: spot.x, y: spot.y, size: 0, poppedAt: undefined });
+          pop = 0;
+        }
+        if (place.poppedAt !== undefined) {
+          moving = true;
+          settled = false;
+        } else if (held) {
           settled = false;
           const at = Math.atan2(held.y, held.x) - rotation.current, out = Math.hypot(held.x, held.y);
           place.x = out * Math.cos(at);
@@ -330,7 +344,7 @@ export default function ClockedInRing(props: {
         place.size += (spot.size - place.size) * follow;
 
         const angle = Math.atan2(place.y, place.x);
-        const out = Math.max(held || loose.current.has(key) ? 0 : HOLE + place.size / 2, Math.hypot(place.x, place.y));
+        const out = Math.max(held || loose.current.has(key) || place.poppedAt !== undefined ? 0 : HOLE + place.size / 2, Math.hypot(place.x, place.y));
         // Those who can't be drawn stay where they are and fade away.
         const gather = i < 0 ? 0 : circle;
         const distance = out + (CIRCLE_RADIUS - out) * gather;
@@ -353,6 +367,11 @@ export default function ClockedInRing(props: {
           ringed = glow[i];
           size *= 1 + 0.18 * glow[i];
           opacity = 1 - 0.6 * shine;
+        }
+        if (place.poppedAt !== undefined) {
+          if (!still.matches) size *= 1 + 0.4 * pop;
+          opacity *= 1 - pop;
+          named = 0;
         }
         const scale = Math.max(0.01, (size * unit) / (AVATAR_REM * rem));
         const x = distance * Math.cos(at) * unit, y = distance * Math.sin(at) * unit;
@@ -462,7 +481,7 @@ export default function ClockedInRing(props: {
   const onPointerDown = (e: PointerEvent) => {
     if (draw) stay.current.tapped = true;
     const id = (e.target as Element).closest<HTMLElement>("[data-person]")?.dataset.person;
-    if (!id || !places.current.has(id) || draw || [...grabs.current.values()].some(grab => grab.id === id)) return;
+    if (!id || !places.current.has(id) || places.current.get(id)!.poppedAt !== undefined || draw || [...grabs.current.values()].some(grab => grab.id === id)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     const finger = pointAt(e);
     // Where it is on screen: it may be gliding.
@@ -479,11 +498,30 @@ export default function ClockedInRing(props: {
     grab.y = y + grab.dy;
     wake.current();
   };
+  const burst = ({ x, y }: { x: number; y: number }, unit: number) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    Array.from(drops.current!.children).forEach((drop, i) => {
+      const angle = (i / DROPS) * TURN, at = (out: number) => `translate(${(x + out * Math.cos(angle)) * unit}px, ${(y + out * Math.sin(angle)) * unit}px)`;
+      drop.animate([
+        { transform: `${at(30)} scale(1)`, opacity: 1, offset: 0 },
+        { transform: `${at(i % 2 ? 85 : 65)} scale(0.3)`, opacity: 0, offset: 1 },
+      ], { duration: 450, easing: "ease-out" });
+    });
+  };
   const onPointerUp = (e: PointerEvent) => {
     const grab = grabs.current.get(e.pointerId);
     if (!grab) return;
     grabs.current.delete(e.pointerId);
-    loose.current.add(grab.id);
+    const place = places.current.get(grab.id);
+    if (place && e.type === "pointerup" && Math.hypot(e.clientX, e.clientY) < CORNER_PX) {
+      // Where the finger let go, which the last frame may not have seen.
+      const finger = pointAt(e), x = finger.x + grab.dx, y = finger.y + grab.dy;
+      const at = Math.atan2(y, x) - rotation.current, out = Math.hypot(x, y);
+      Object.assign(place, { x: out * Math.cos(at), y: out * Math.sin(at), poppedAt: performance.now() });
+      loose.current.delete(grab.id);
+      burst({ x, y }, e.currentTarget.clientWidth / BOX);
+      onPop(grab.id);
+    } else loose.current.add(grab.id);
     wake.current();
   };
 
@@ -514,6 +552,11 @@ export default function ClockedInRing(props: {
           avatars={avatars} labels={labels} />
       ))}
 
+      <Box ref={drops} position="absolute" left="50%" top="50%" pointerEvents="none" aria-hidden>
+        {Array.from({ length: DROPS }, (_, i) => (
+          <Box key={i} position="absolute" boxSize="10px" m="-5px" rounded="full" bg="colorPalette.solid" opacity={0} />
+        ))}
+      </Box>
       <Box ref={art} position="absolute" inset="19%" willChange="transform" color={tone ?? "fg.muted"} transition="color 0.2s" pointerEvents="none">
         <svg viewBox={`${-BOX * 0.31} ${-BOX * 0.31} ${BOX * 0.62} ${BOX * 0.62}`} aria-hidden>
           <Box asChild fill="colorPalette.solid"><path ref={dial} /></Box>
