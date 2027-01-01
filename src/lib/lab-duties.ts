@@ -23,7 +23,6 @@ export type DutyContext = { viewer: string; admin: boolean; today: string; membe
 export const vacant: Duty = { policy: "ADMIN", teamId: null, userId: null };
 
 export const changeSchema = z.object({
-  id: objectIdSchema,
   date: z.string().refine(isCalendarDate),
   key: z.enum(dutyKeys),
   expected: duty,

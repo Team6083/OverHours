@@ -67,7 +67,7 @@ export default function LabWeek({ setDirty, leave, dates, anchor, today, byDate,
                 </Button>}
               </HStack>
               {current?.status === "ON_REQUEST" && <Text fontSize="sm" color="fg.muted">{t("requestHint")}</Text>}
-              {current && <DutiesPanel key={current.id} day={current} context={context} compact />}
+              {current && <DutiesPanel key={current.date} day={current} context={context} compact />}
             </Stack>
           </Card.Body>
         </Card.Root>

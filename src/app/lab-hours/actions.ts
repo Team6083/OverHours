@@ -3,171 +3,104 @@
 import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
-import type { LabSession, Prisma } from "@/generated/prisma";
+import type { LabSchedule, Prisma } from "@/generated/prisma";
+import { addDays } from "@/lib/attendance";
 import { getToday } from "@/lib/data/attendance-dto";
-import { editSchema, layerSchema, listPlans, planKey, repeatKey, resolveDay, seriesSchema, sessionId } from "@/lib/lab-hours";
+import { lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
+import { covers, editSchema, firstDate, layerSchema, listPlans, overlaps, planKey, repeatKey, resolveDay, type Rule, seriesSchema, validDate } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
-async function retryWriteConflict<T>(write: () => Promise<T>) {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await write();
-    } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "P2034") || attempt >= 3) throw error;
-    }
+type Tx = Prisma.TransactionClient;
+
+async function replace(tx: Tx, rules: LabSchedule[], old: LabSchedule, cutoff: string, next?: Rule) {
+  const others = rules.filter(r => r.id !== old.id);
+  if (next && others.some(r => overlaps(next, r))) return "conflict";
+  const where = { id: old.id };
+  const end = addDays(cutoff, -1);
+  if (firstDate({ ...old, end })) {
+    await tx.labSchedule.update({ where, data: { end } });
+  } else {
+    await tx.labSchedule.delete({ where });
   }
-}
+  if (next) await tx.labSchedule.create({ data: next });
 
-async function createPlan(form: FormData) {
-  const layer = layerSchema.safeParse(form.get("layer") ?? "regular");
-  const result = seriesSchema.safeParse({ ...Object.fromEntries(form), weekdays: form.getAll("weekdays") });
-  if (!layer.success || !result.success) return "invalid";
-  const kind = layer.data;
-  const dates = result.data.map(row => row.date);
-  if (kind === "single" && dates.length !== 1) return "invalid";
-  const { status, opens, closes, note } = result.data[0];
-  const plan = { status, opens, closes, note, seriesId: crypto.randomUUID() };
-
-  return prisma.$transaction(async tx => {
-    const rows = await tx.labSession.findMany({ where: { date: { in: dates } } });
-    if (rows.some(row => kind === "single" || row[kind])) return "conflict";
-
-    // Keep the same ID and all other layers, including any single-day overrides.
-    const data = kind === "regular" ? { regular: plan } : kind === "period" ? { period: plan } : plan;
-    if (rows.length) {
-      await tx.labSession.updateMany({ where: { id: { in: rows.map(row => row.id) } }, data });
-    }
-    const existing = new Set(rows.map(row => row.date));
-    const missing = dates.filter(date => !existing.has(date));
-    if (missing.length) await tx.labSession.createMany({ data: missing.map(date => ({ date, ...data })) });
-    return dates[0];
+  // Only inspect dates with saved duties. A cancellation still has a plan.
+  const sessions = await tx.labSession.findMany({
+    where: { date: { gte: cutoff, ...(old.end && { lte: old.end }) } }, select: { date: true },
   });
+  const dropped = sessions.map(s => s.date).filter(date =>
+    covers(old, date) && !(next && covers(next, date)) && !others.some(r => covers(r, date)));
+  if (dropped.length) await tx.labSession.deleteMany({ where: { date: { in: dropped } } });
+  return next ? firstDate(next)! : cutoff;
 }
 
-async function removeLayer(tx: Prisma.TransactionClient, rows: LabSession[], layer: "regular" | "period") {
-  if (!rows.length) return;
-  const other = layer === "regular" ? "period" : "regular";
-  const empty = rows.filter(item => !item.status && !item[other]).map(item => item.id);
-  await tx.labSession.updateMany({ where: { id: { in: rows.map(item => item.id) } }, data: { [layer]: null } });
-  if (empty.length) await tx.labSession.deleteMany({ where: { id: { in: empty } } });
-}
-
-// The list opens the stored layer directly, even if every day has an override.
-async function editRepeat(tx: Prisma.TransactionClient, row: LabSession, form: FormData) {
-  const layer = form.get("whole");
-  if (layer !== "regular" && layer !== "period") return "invalid";
-  const seriesId = row[layer]?.seriesId;
+async function save(tx: Tx, date: string | null, form: FormData) {
   const today = getToday();
-  if (!seriesId || row.date < today) return "conflict";
-  const rows = await tx.labSession.findMany({
-    where: { date: { gte: today }, [layer]: { is: { seriesId } } }, orderBy: { date: "asc" },
-  });
-  const repeat = listPlans(rows).find(plan => plan.layer === layer && plan.id === row.id);
-  if (!repeat || repeatKey(repeat) !== form.get("expected")) return "conflict";
-  const original = new Set(repeat.dates);
-  const affected = rows.filter(item => original.has(item.date));
-  if (form.has("remove")) {
-    await removeLayer(tx, affected, layer);
-    return row.date;
-  }
-
-  const result = seriesSchema.safeParse({ ...Object.fromEntries(form), weekdays: form.getAll("weekdays") });
-  if (!result.success || result.data[0].date < today) return "invalid";
-  // Do not fill gaps left by moved days when only the description or hours change.
-  const samePattern = form.get("start") === repeat.date && form.get("end") === repeat.end &&
-    form.getAll("weekdays").map(Number).sort().join() === repeat.weekdays.join();
-  const dates = samePattern ? repeat.dates : result.data.map(item => item.date);
-  const wanted = new Set(dates);
-  const added = dates.filter(date => !original.has(date));
-  const existing = added.length ? await tx.labSession.findMany({ where: { date: { in: added } } }) : [];
-  if (existing.some(item => item[layer])) return "conflict";
-  const { status, opens, closes, note } = result.data[0];
-  const data = { [layer]: { seriesId, status, opens, closes, note } };
-  const keep = [...existing, ...affected.filter(item => wanted.has(item.date))];
-  const occupied = new Set(existing.map(item => item.date));
-  const create = added.filter(date => !occupied.has(date));
-  await removeLayer(tx, affected.filter(item => !wanted.has(item.date)), layer);
-  if (keep.length) await tx.labSession.updateMany({ where: { id: { in: keep.map(item => item.id) } }, data });
-  if (create.length) await tx.labSession.createMany({ data: create.map(date => ({ date, ...data })) });
-  return dates[0];
-}
-
-/** Edits or removes a repeated schedule from this day on. Other layers and day overrides stay. */
-async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form: FormData) {
-  const { layer } = resolveDay(row);
-  if (row.date < getToday() || layer === "single" || form.get("following") !== layer) return "conflict";
-  const seriesId = row[layer]?.seriesId;
-  if (!seriesId) return "conflict";
-  const rows = await tx.labSession.findMany({ where: { date: { gte: row.date }, [layer]: { is: { seriesId } } } });
-  const where = { id: { in: rows.map(item => item.id) } };
-
-  if (form.has("remove")) {
-    await removeLayer(tx, rows, layer);
-    return row.date;
-  }
-
-  const result = editSchema.safeParse({ ...Object.fromEntries(form), date: row.date });
-  if (!result.success) return "invalid";
-  const { status, opens, closes, note } = result.data;
-  await tx.labSession.updateMany({ where, data: { [layer]: { status, opens, closes, note, seriesId } } });
-  return row.date;
-}
-
-async function changeDay(id: string, form: FormData) {
-  if (!sessionId.safeParse(id).success) return "invalid";
+  if (date !== null && (!validDate(date) || date < today)) return "invalid";
+  await lockSchedules(tx);
+  const rules = await schedulesFrom(tx, today);
+  const fields = Object.fromEntries(form);
+  const whole = form.get("whole");
+  const remove = form.has("remove");
   const expected = form.get("expected");
-  if (typeof expected !== "string") return "invalid";
-  return prisma.$transaction(async tx => {
-    const row = await tx.labSession.findUnique({ where: { id } });
-    if (!row || !(row.status || row.period || row.regular)) return "conflict";
-    if (form.has("whole")) return editRepeat(tx, row, form);
-    const day = resolveDay(row);
-    if (planKey(day) !== expected) return "conflict";
-    if (form.has("following")) return changeSeries(tx, row, form);
-    const { layer, fallback } = day;
-    if (form.has("remove")) {
-      if (layer !== "single" || fallback || row.date < getToday()) return "conflict";
-      await tx.labSession.deleteMany({ where: { id } });
-      return row.date;
+  if (whole || date === null) {
+    const layer = layerSchema.safeParse(whole || form.get("layer"));
+    if (!layer.success || layer.data === "single") return "invalid";
+    const old = whole ? rules.find(r => r.id === form.get("rule") && r.layer === layer.data) : undefined;
+    if (whole) {
+      const summary = old && listPlans([old], today)[0];
+      if (!old || !summary || repeatKey(summary) !== expected) return "conflict";
+      if (remove) return replace(tx, rules, old, today);
     }
-    if (form.has("restore")) {
-      if (!fallback || form.get("restore") !== layer) return "conflict";
-      const data = layer === "single"
-        ? { status: null, opens: null, closes: null, note: "", seriesId: null }
-        : { period: null };
-      await tx.labSession.update({ where: { id }, data });
-      return row.date;
-    }
+    const parsed = seriesSchema.safeParse({ ...fields, weekdays: form.getAll("weekdays") });
+    if (!parsed.success || parsed.data.start < today) return "invalid";
+    const rule = { ...parsed.data, layer: layer.data };
+    if (old) return replace(tx, rules, old, today, rule);
+    if (rules.some(r => overlaps(rule, r))) return "conflict";
+    await tx.labSchedule.create({ data: rule });
+    return firstDate(rule)!;
+  }
 
-    const result = editSchema.safeParse(Object.fromEntries(form));
-    if (!result.success) return "invalid";
-    const moved = row.date !== result.data.date;
-    await tx.labSession.update({
-      where: { id },
-      data: { ...result.data, ...(moved && { regular: null, period: null }) },
-    });
-    // When moving an exception, leave the underlying plan on its original date.
-    if (moved && fallback) {
-      await tx.labSession.create({
-        data: { date: row.date, regular: row.regular, period: layer === "single" ? row.period : null },
-      });
-    }
-    return result.data.date;
-  });
+  const day = resolveDay(rules, date);
+  if ((day ? planKey(day) : null) !== expected) return "conflict";
+  const old = rules.find(r => r.id === day?.id);
+  const following = form.get("following");
+  if (following && (!old || old.layer === "single" || following !== old.layer)) return "conflict";
+  if (remove || form.has("restore")) {
+    if (!day || !old) return "conflict";
+    if (following) return replace(tx, rules, old, date);
+    if (remove && (old.layer !== "single" || day.fallback)) return "conflict";
+    if (!remove && (!day.fallback || form.get("restore") !== day.layer)) return "conflict";
+    if (old.layer === "single") return replace(tx, rules, old, date);
+    // Restore just this date by splitting a period around it.
+    const start = addDays(date, 1);
+    const { layer, end, weekdays, status, opens, closes, note } = old;
+    const tail = { layer, start, end, weekdays, status, opens, closes, note };
+    await replace(tx, rules, old, date, firstDate(tail) ? tail : undefined);
+    return date;
+  }
+  const result = editSchema.safeParse(fields);
+  if (!result.success) return "invalid";
+  if (following && old) {
+    return replace(tx, rules, old, date, { ...result.data, layer: old.layer, start: date, end: old.end, weekdays: old.weekdays });
+  }
+  if (old?.layer === "single") {
+    await tx.labSchedule.update({ where: { id: old.id }, data: result.data });
+  } else {
+    await tx.labSchedule.create({ data: singleDay(date, result.data) });
+  }
+  return date;
 }
 
-export async function saveHours(id: string | null, form: FormData): Promise<string> {
+export async function saveHours(date: string | null, form: FormData): Promise<string> {
   const session = await auth();
   if (session?.user.role !== Role.ADMIN) throw new Error("Forbidden");
-
   try {
-    const saved = await retryWriteConflict(() => id === null ? createPlan(form) : changeDay(id, form));
-    if (saved !== "conflict" && saved !== "invalid") {
-      revalidatePath("/lab-hours");
-    }
-    return saved;
+    const result = await prisma.$transaction(tx => save(tx, date, form));
+    if (result !== "conflict" && result !== "invalid") revalidatePath("/lab-hours");
+    return result;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "P2002") return "conflict";
+    if (error instanceof Error && "code" in error && (error.code === "P2002" || error.code === "P2034")) return "conflict";
     console.error("Failed to save lab hours", error);
     return "failed";
   }

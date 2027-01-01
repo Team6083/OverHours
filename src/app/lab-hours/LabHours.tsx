@@ -2,11 +2,12 @@ import { notFound } from "next/navigation";
 import { getLocale } from "next-intl/server";
 
 import { auth, Role } from "@/auth";
-import { isCalendarDate, isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
+import { isMonth, monthDates, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
+import { readCalendar } from "@/lib/data/lab-schedules";
 import { type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
-import { listPlans, resolveDay, sessionId } from "@/lib/lab-hours";
+import { listPlans, validDate } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
@@ -22,27 +23,17 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
   const viewer = session.user.id;
   const isAdmin = session.user.role === Role.ADMIN;
   const admin = manage === "1" && isAdmin;
-  let linked: string | undefined;
-  if (target !== undefined) {
-    if (!sessionId.safeParse(target).success) notFound();
-    const day = await prisma.labSession.findUnique({ where: { id: target }, select: { date: true } });
-    // An admin may have just deleted this day from its own link.
-    if (!day && !admin) notFound();
-    linked = day?.date;
-  }
-  const anchor = linked ?? (typeof start === "string" && isCalendarDate(start) && start >= "0001-01-08" && start < "9999-12-01" ? start : today);
+  if (target !== undefined && (typeof target !== "string" || !validDate(target))) notFound();
+  const linked = target;
+  const anchor = linked ?? (typeof start === "string" && validDate(start) ? start : today);
   const calendar = !linked && view === "month"
     ? (typeof month === "string" && isMonth(month) && month < "9999-12" ? month : anchor.slice(0, 7))
     : null;
   const dates = weekDates(weekStartOf(anchor));
   const requested = calendar ? [...dates, ...monthDates(calendar)] : dates;
-  const plans = admin ? listPlans(await prisma.labSession.findMany({
-    where: { date: { gte: today } }, orderBy: { date: "asc" },
-  })) : [];
-  const rows = await prisma.labSession.findMany({
-    where: { date: { in: requested } },
-  });
-
+  const { rules, rows } = await readCalendar(requested, admin ? today : undefined);
+  const plans = admin ? listPlans(rules, today) : [];
+  if (linked && !admin && !rows.some(row => row.date === linked)) notFound();
   const ids = rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? []));
   const [members, groups, user, locale] = await Promise.all([
     prisma.user.findMany({
@@ -65,8 +56,8 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.filter(row => row.status || row.period || row.regular).map(row => ({
-    ...resolveDay(row), duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+  const days = rows.map(({ opener, closer, ...day }) => ({
+    ...day, duties: { opener: dutyView(opener), closer: dutyView(closer) },
   }));
   return <Schedule plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={getTimeZone()} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;

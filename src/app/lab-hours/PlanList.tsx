@@ -22,7 +22,7 @@ export default function PlanList({ plans, today, status, open }: {
     <Card.Body>
       <Stack gap={1} maxH="14rem" overflowY="auto">
         {!plans.length && <Text fontSize="sm" color="fg.muted">{t("none")}</Text>}
-        {plans.map(plan => <Button key={plan.key} size="sm" variant="ghost" h="auto" py={2} px={2} gap={3}
+        {plans.map(plan => <Button key={plan.id} size="sm" variant="ghost" h="auto" py={2} px={2} gap={3}
           justifyContent="start" textAlign="start" flexShrink={0} onClick={() => open(plan)}>
           {status(plan.status)}
           <Stack gap={0} minW={0} flex={1}>
@@ -31,7 +31,7 @@ export default function PlanList({ plans, today, status, open }: {
                 plan.opens && plan.opens + "–" + plan.closes, plan.note].filter(Boolean).join(" · ")}
             </Text>
             <Text truncate fontSize="xs" color="fg.muted" fontWeight="normal">
-              {t(plan.layer)}{plan.layer !== "single" && " · " + t("remaining", { date: shortDate(plan.end), count: plan.count })}
+              {t(plan.layer)}{plan.layer !== "single" && " · " + (plan.end ? t("remaining", { date: shortDate(plan.end), count: plan.count! }) : t("noEnd"))}
             </Text>
           </Stack>
         </Button>)}

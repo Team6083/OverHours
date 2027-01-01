@@ -1,105 +1,81 @@
 import { z } from "zod";
 
-import { datesInRange, isCalendarDate, weekdayOf } from "./attendance";
+import type { LabSchedule } from "@/generated/prisma";
+import { addDays, isCalendarDate, weekdayOf } from "./attendance";
 
-const date = z.string().refine(isCalendarDate);
 export const statuses = ["OPEN", "ON_REQUEST", "CLOSED"] as const;
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
-const plan = {
-  opens: time,
-  closes: time,
-  status: z.enum(statuses),
-  note: z.string().trim().max(200).default(""),
-};
-
-type Plan = { status: typeof statuses[number] | "PENDING"; opens: string | null; closes: string | null };
 export const layers = ["regular", "period"] as const;
 export const layerSchema = z.enum([...layers, "single"]);
-type Layer = z.infer<typeof layerSchema>;
-type Details = Plan & { note: string; seriesId?: string | null };
-type StoredDay = {
-  id: string; date: string; status: Plan["status"] | null;
-  opens: string | null; closes: string | null; note: string;
-  regular: Details | null; period: Details | null; seriesId?: string | null;
+export const scheduleId = z.string().regex(/^[a-f0-9]{24}$/);
+export const validDate = (v: string) => isCalendarDate(v) && v >= "0001-01-08" && v < "9999-12-01";
+const date = z.string().refine(validDate);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable().default(null);
+const fields = {
+  status: z.enum(statuses), opens: time, closes: time, note: z.string().trim().max(200).default(""),
 };
-export type LabDay = Details & { id: string; date: string; layer: Layer; fallback: Layer | null };
+export type Rule = Omit<LabSchedule, "id">;
+type Range = Pick<Rule, "start" | "end" | "weekdays">;
+export type LabDay = Omit<LabSchedule, keyof Range> & { date: string; fallback: Rule["layer"] | null };
+export type PlanSummary = LabSchedule & { date: string; count: number | null };
 
-// Resolve on the server so lower-priority notes stay out of the member view.
-export function resolveDay(row: StoredDay): LabDay {
-  const layer = row.status ? "single" : row.period ? "period" : "regular";
-  const source = row.status ? row : row.period ?? row.regular;
-  if (!source?.status) throw new Error("Lab session has no plan");
-  return {
-    id: row.id, date: row.date, layer,
-    fallback: layer === "single" && row.period ? "period" : layer !== "regular" && row.regular ? "regular" : null,
-    status: source.status, note: source.note, seriesId: source.seriesId ?? null,
-    opens: source.status === "OPEN" ? source.opens : null,
-    closes: source.status === "OPEN" ? source.closes : null,
-  };
-}
-
-export type PlanSummary = {
-  key: string; dates: string[]; seriesId?: string | null; id: string; date: string; end: string; weekdays: number[]; count: number; layer: Layer;
-  status: Plan["status"]; opens: string | null; closes: string | null; note: string;
-};
-
-/** One entry per repeated schedule and per one-day change, from rows in date order. Keep the first date even when a higher layer covers it. */
-export function listPlans(rows: StoredDay[]): PlanSummary[] {
-  const series = new Map<string, PlanSummary>();
-  const single: PlanSummary[] = [];
-  for (const row of rows) {
-    const { id, date } = row;
-    if (row.status) {
-      const { status, opens, closes, note } = row;
-      single.push({ key: id, dates: [date], id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer: "single", status, opens, closes, note });
-    }
-    for (const layer of layers) {
-      const plan = row[layer];
-      if (!plan) continue;
-      const { status, opens, closes, note } = plan;
-      const key = JSON.stringify([layer, plan.seriesId ?? id, status, opens, closes, note]);
-      const found = series.get(key);
-      if (!found) {
-        series.set(key, { key, seriesId: plan.seriesId, dates: [date], id, date, end: date, weekdays: [weekdayOf(date)], count: 1, layer, status, opens, closes, note });
-        continue;
-      }
-      found.end = date;
-      found.count++;
-      found.dates.push(date);
-      if (!found.weekdays.includes(weekdayOf(date))) found.weekdays.push(weekdayOf(date));
-    }
-  }
-  return [...series.values(), ...single].map(plan => ({
-    ...plan, weekdays: plan.weekdays.sort(),
-    ...(plan.status !== "OPEN" && { opens: null, closes: null }),
-  }));
-}
-
-export function repeatKey(plan: PlanSummary) {
-  return JSON.stringify([plan.key, plan.dates]);
-}
-
-// Duties share the session document, so edits compare the plan instead of updatedAt.
-export function planKey({ date, layer, fallback, seriesId, status, opens, closes, note }: LabDay) {
-  return JSON.stringify([date, layer, fallback, seriesId, status, opens, closes, note]);
-}
-
-function validTimes({ status, opens, closes }: Plan) {
+function validTimes({ status, opens, closes }: Pick<Rule, "status" | "opens" | "closes">) {
   if (!opens && !closes) return true;
   return status === "OPEN" && opens !== null && closes !== null && opens < closes;
 }
 
+export const editSchema = z.object(fields).refine(validTimes);
 export const seriesSchema = z.object({
-  ...plan,
-  start: date,
-  end: date,
-  weekdays: z.array(z.string().regex(/^[0-6]$/)).min(1).max(7),
-}).refine(validTimes)
-  .transform(v => (datesInRange(v.start, v.end, 366) ?? [])
-    .filter(day => v.weekdays.includes(String(weekdayOf(day))))
-    .map(date => ({ date, opens: v.opens, closes: v.closes, status: v.status, note: v.note })))
-  .refine(rows => rows.length > 0);
+  ...fields, start: date, end: z.union([date, z.literal("")]).transform(v => v || null),
+  weekdays: z.array(z.string().regex(/^[0-6]$/)).min(1).max(7)
+    .transform(values => [...new Set(values.map(Number))].sort()),
+}).refine(validTimes).refine(rule => firstDate(rule) !== null);
 
-export const editSchema = z.object({ ...plan, date }).refine(validTimes);
+export function covers(rule: Range, date: string) {
+  return rule.start <= date && (!rule.end || date <= rule.end) && rule.weekdays.includes(weekdayOf(date));
+}
 
-export const sessionId = z.string().regex(/^[a-f0-9]{24}$/);
+// A shared weekday must occur within seven days of the intersection's start.
+export function firstDate(rule: Range, from = rule.start): string | null {
+  const start = from > rule.start ? from : rule.start;
+  const offset = Math.min(...rule.weekdays.map(day => (day - weekdayOf(start) + 7) % 7));
+  if (!Number.isFinite(offset)) return null;
+  const first = addDays(start, offset);
+  return rule.end && first > rule.end ? null : first;
+}
+
+export function overlaps(a: Rule, b: Rule) {
+  if (a.layer !== b.layer) return false;
+  const first = firstDate({ ...a, weekdays: a.weekdays.filter(day => b.weekdays.includes(day)) }, b.start);
+  return first !== null && (!b.end || first <= b.end);
+}
+
+export function listPlans(rules: LabSchedule[], today: string): PlanSummary[] {
+  return rules.flatMap(rule => {
+    const start = rule.start < today ? today : rule.start;
+    const date = firstDate(rule, start);
+    if (!date) return [];
+    const end = rule.end;
+    const count = end ? rule.weekdays.reduce((sum, day) => {
+      const first = firstDate({ start, end, weekdays: [day] });
+      return first ? sum + 1 + Math.floor((Date.parse(end) - Date.parse(first)) / 604800000) : sum;
+    }, 0) : null;
+    return [{ ...rule, start, date, count }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function resolveDay(rules: LabSchedule[], date: string): LabDay | null {
+  const priority = { single: 3, period: 2, regular: 1 };
+  const [rule, lower] = rules.filter(r => covers(r, date)).sort((a, b) => priority[b.layer] - priority[a.layer]);
+  if (!rule) return null;
+  const { id, layer, status, opens, closes, note } = rule;
+  return { id, date, layer, status, note, fallback: lower?.layer ?? null,
+    opens: status === "OPEN" ? opens : null, closes: status === "OPEN" ? closes : null };
+}
+
+export function repeatKey(p: PlanSummary) {
+  return JSON.stringify([p.id, p.layer, p.start, p.end, p.weekdays, p.status, p.opens, p.closes, p.note]);
+}
+
+export function planKey(p: LabDay) {
+  return JSON.stringify([p.id, p.date, p.layer, p.fallback, p.status, p.opens, p.closes, p.note]);
+}

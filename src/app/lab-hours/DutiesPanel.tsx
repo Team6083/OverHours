@@ -70,7 +70,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
     setError("");
     transition(async () => {
       try {
-        const result = await changeDuty({ id: day.id, date: day.date, key, expected, action });
+        const result = await changeDuty({ date: day.date, key, expected, action });
         if (result === "changed" || result === "saved") setEdit(null);
         if (result === "saved") toaster.create({ type: "success", title: t("saved") });
         else setError(t(result));
@@ -107,7 +107,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
     })}
     {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
     <Button variant="outline" size="xs" onClick={async () => {
-      const href = new URL("/lab-hours?session=" + day.id, window.location.origin).href;
+      const href = new URL("/lab-hours?session=" + day.date, window.location.origin).href;
       try {
         await navigator.clipboard.writeText(href);
         toaster.create({ type: "success", title: t("copied") });

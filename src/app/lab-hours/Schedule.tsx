@@ -38,7 +38,7 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
   const attendance = useTranslations("Attendance");
   const locale = useLocale();
   const [selected, select] = useState<string | null>(linked ?? null);
-  const [editing, setEditing] = useState<PlanSummary>();
+  const [editing, setEditing] = useState<string>();
   const byDate = new Map(rows.map(row => [row.date, row]));
   const current = selected ? byDate.get(selected) : undefined;
   const fmt = (date: string, options: Intl.DateTimeFormatOptions) =>
@@ -59,11 +59,10 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
     <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
   const status = (row?: LabDay) => badge(row?.status ?? "PENDING");
 
-  const repeat = selected === "repeat" ? editing : current?.seriesId && current.layer !== "single"
-    ? plans.find(plan => plan.layer === current.layer && plan.seriesId === current.seriesId && plan.dates.includes(current.date))
-    : undefined;
-  const form = selected && admin && <HoursForm key={`${selected}:${current?.layer}`} row={current} repeat={repeat} today={today} series={selected === "series" || selected === "repeat"}
-    start={selected === "series" ? (dates.includes(today) ? today : anchor) : selected}
+  const repeat = plans.find(plan => plan.layer !== "single" && plan.id === (selected === "repeat" ? editing : current?.id));
+  const form = selected && admin && (selected === "repeat" ? !!repeat : selected === "series" || selected >= today) &&
+    <HoursForm key={`${selected}:${repeat?.id ?? current?.id}`} row={current} repeat={repeat} today={today} series={selected === "series" || selected === "repeat"}
+    start={selected === "series" ? (dates.includes(today) ? today : anchor < today ? today : anchor) : selected === "repeat" ? repeat!.start : selected}
     onCancel={() => calendar ? select(null) : close()}
     onDone={date => {
       select(null);
@@ -82,8 +81,8 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
     </Flex>}
     {admin && <PlanList plans={plans} today={today} status={badge}
       open={plan => {
-        if (plan.layer === "single") return leave(() => router.push(`${url(plan.date)}&session=${plan.id}`));
-        setEditing(plan);
+        if (plan.layer === "single") return leave(() => router.push(`${url(plan.date)}&session=${plan.date}`));
+        setEditing(plan.id);
         select("repeat");
       }} />}
     <LabWeek setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
@@ -124,8 +123,9 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
                     <Flex key={value} align="center" gap="1"><PlanIcon value={value} />{t(value)}</Flex>)}
                 </Flex>
               </MonthGrid>}
-              {current && <DutiesPanel key={current.id} day={current} context={context} />}
-              {current && admin ? <Disclosure key={selected} label={duty("edit")}>
+              {selected === "repeat" && !repeat && <Text>{t("conflict")}</Text>}
+              {current && <DutiesPanel key={current.date} day={current} context={context} />}
+              {current && admin && form ? <Disclosure key={selected} label={duty("edit")}>
                 <Box pt="4">{form}</Box>
               </Disclosure> : form}
               {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}

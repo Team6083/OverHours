@@ -8,23 +8,40 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
-// One stable identity per date. Existing flat records are explicit day plans.
-model LabSession {
-  id        String         @id @default(auto()) @map("_id") @db.ObjectId
-  seriesId  String?
-  date      String         @unique
-  regular   LabPatternDay?
-  period    LabPatternDay?
-  opener    LabDuty?
-  closer    LabDuty?
-  status    LabPlanStatus?
-  opens     String?
-  closes    String?
-  note      String         @default("")
-  updatedAt DateTime       @updatedAt
+enum LabLayer {
+  regular
+  period
+  single
 }
 
-// Stored on the session so assignments follow a move. Missing duties are admin-only.
+model LabSchedule {
+  id       String        @id @default(auto()) @map("_id") @db.ObjectId
+  layer    LabLayer
+  start    String
+  end      String?
+  weekdays Int[]
+  status   LabPlanStatus
+  opens    String?
+  closes   String?
+  note     String        @default("")
+
+  @@index([start, end])
+}
+
+// Serialize overlapping range checks, including concurrent inserts into an empty range.
+model LabScheduleLock {
+  id       String @id @map("_id")
+  revision Int    @default(0)
+}
+
+model LabSession {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  date      String   @unique
+  opener    LabDuty?
+  closer    LabDuty?
+  updatedAt DateTime @updatedAt
+}
+
 type LabDuty {
   policy LabDutyPolicy
   teamId String?       @db.ObjectId
@@ -36,14 +53,6 @@ enum LabDutyPolicy {
   ADMIN
   ALL
   TEAM
-}
-
-type LabPatternDay {
-  seriesId String
-  status   LabPlanStatus
-  opens    String?
-  closes   String?
-  note     String
 }
 
 enum LabPlanStatus {
