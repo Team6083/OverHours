@@ -20,11 +20,13 @@ export default function PinPad(props: {
   name: string;
   error?: string;
   busy?: boolean;
+  /** Sized to fit in the middle of the circle. */
+  inCircle?: boolean;
   onSubmit: (pin: string) => void;
   onCard: (raw: string) => void;
   onCancel: () => void;
 }) {
-  const { name, error, busy, onSubmit, onCard, onCancel } = props;
+  const { name, error, busy, inCircle, onSubmit, onCard, onCancel } = props;
   const t = useTranslations("Kiosk.pin");
   const [pin, setPin] = useState("");
   const typed = useRef("");
@@ -71,18 +73,18 @@ export default function PinPad(props: {
   const press = (digit: string) => setPin(current => (current.length < MAX_DIGITS ? current + digit : current));
   const ready = pin.length >= 4;
   // Rounder than Chakra's default, which looks sharp on keys this big; the same radius as the kiosk's QR codes.
-  const key = { size: "2xl", variant: "outline", h: 16, fontSize: "2xl", rounded: "xl", disabled: busy } as const;
+  const key = { size: "2xl", variant: "outline", rounded: "xl", disabled: busy, ...(inCircle ? { h: "8.4cqw", minW: 0, px: 0, fontSize: "3.6cqw" } : { h: 16, fontSize: "2xl" }) } as const;
 
   return (
-    <Stack align="center" textAlign="center" gap={6} w="full" maxW="sm" onClick={event => event.stopPropagation()}>
-      <Heading size={{ base: "2xl", md: "4xl" }}>{name}</Heading>
-      <Text fontSize="lg" color={error ? "red.fg" : "fg.muted"}>{error ?? t("prompt")}</Text>
+    <Stack align="center" textAlign="center" gap={inCircle ? "1.5cqw" : 6} w="full" maxW={inCircle ? undefined : "sm"} onClick={event => event.stopPropagation()}>
+      <Heading {...(inCircle ? { fontSize: "4.4cqw", lineHeight: "1.2", lineClamp: 1 } : { size: { base: "2xl", md: "4xl" } })}>{name}</Heading>
+      <Text {...(inCircle ? { fontSize: "max(2.6cqw, 0.75rem)", lineHeight: "1.2" } : { fontSize: "lg" })} color={error ? "red.fg" : "fg.muted"}>{error ?? t("prompt")}</Text>
       {/* Separate dots with a gap: letter spacing would also add space after the last one and push the row off centre. */}
-      <HStack gap={3} minH={12} justify="center" aria-live="polite" aria-label={"•".repeat(pin.length)}>
-        {Array.from(pin, (_, index) => <Box key={index} w={4} h={4} rounded="full" bg="fg" />)}
+      <HStack gap={inCircle ? "1.4cqw" : 3} minH={inCircle ? "2.4cqw" : 12} justify="center" aria-live="polite" aria-label={"•".repeat(pin.length)}>
+        {Array.from(pin, (_, index) => <Box key={index} boxSize={inCircle ? "2cqw" : 4} rounded="full" bg="fg" />)}
       </HStack>
 
-      <SimpleGrid columns={3} gap={4} w="full">
+      <SimpleGrid columns={3} gap={inCircle ? "1.2cqw" : 4} w="full">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(digit => (
           <Button key={digit} {...key} onClick={() => press(digit)}>{digit}</Button>
         ))}
@@ -95,7 +97,7 @@ export default function PinPad(props: {
         </Button>
       </SimpleGrid>
 
-      <Button variant="outline" size="lg" rounded="xl" w="full" disabled={busy} onClick={onCancel}>{t("cancel")}</Button>
+      <Button variant="outline" size="lg" rounded="xl" w="full" {...(inCircle && { h: "6.4cqw", fontSize: "2.8cqw" })} disabled={busy} onClick={onCancel}>{t("cancel")}</Button>
     </Stack>
   );
 }
