@@ -7,7 +7,7 @@ import { Alert, Button, Flex, Input, NativeSelect, Stack, Text } from "@chakra-u
 import { MemberCombobox, toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 import { LuLink, LuSettings2 } from "react-icons/lu";
 
-import { type Duties, type Duty, type DutyChange, type DutyContext, type DutyKey, dutyKeys, policies } from "@/lib/lab-duties";
+import { allowsMemberOpening, type Duties, type Duty, type DutyChange, type DutyContext, type DutyKey, dutyKeys, policies } from "@/lib/lab-duties";
 import type { ShiftDay } from "@/lib/lab-shifts";
 import { changeDuty } from "./duty-actions";
 import { Shifts } from "./Shifts";
@@ -19,8 +19,14 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
 }) {
   const t = useTranslations("LabDuties");
   const [expected] = useState(current);
-  const [anyoneCanOpen, setAnyoneCanOpen] = useState(current.anyoneCanOpen ?? false);
   const [policy, setPolicy] = useState(current.policy);
+  const [permissions, setPermissions] = useState({
+    required: false,
+    exempt: true,
+    [current.policy === "NOT_REQUIRED" ? "exempt" : "required"]: allowsMemberOpening(current),
+  });
+  const mode = policy === "NOT_REQUIRED" ? "exempt" : "required";
+  const anyoneCanOpen = permissions[mode];
   const [team, setTeam] = useState(context.teams.some(item => item.id === current.teamId) ? current.teamId : null);
   const [userId, setUser] = useState(current.userId);
   const teamId = policy === "TEAM" ? team : null;
@@ -45,7 +51,7 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
     {opener && <Stack as="label" gap={2}>
       <Text fontSize="sm">{t("reportPolicy")}</Text>
       <NativeSelect.Root>
-        <NativeSelect.Field value={anyoneCanOpen ? "all" : "assigned"} onChange={e => setAnyoneCanOpen(e.target.value === "all")}>
+        <NativeSelect.Field value={anyoneCanOpen ? "all" : "assigned"} onChange={e => setPermissions({ ...permissions, [mode]: e.target.value === "all" })}>
           <option value="assigned">{t("assignedOnly")}</option>
           <option value="all">{t("allReporters")}</option>
         </NativeSelect.Field><NativeSelect.Indicator />

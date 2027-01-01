@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth, Role } from "@/auth";
 import { getToday } from "@/lib/data/attendance-dto";
 import { getTeamTree } from "@/lib/data/team-dto";
-import { changeSchema, type DutyChange, eligibleFor, vacant } from "@/lib/lab-duties";
+import { allowsMemberOpening, changeSchema, type DutyChange, eligibleFor, vacant } from "@/lib/lab-duties";
 import { resolveDay } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
@@ -28,7 +28,7 @@ export async function changeDuty(input: DutyChange) {
       if (action.type !== "manage" && date < getToday()) return "changed";
       const current = row[key] ?? vacant;
       if (current.userId !== expected.userId || current.policy !== expected.policy ||
-          current.teamId !== expected.teamId || !!current.anyoneCanOpen !== !!expected.anyoneCanOpen) return "changed";
+          current.teamId !== expected.teamId || allowsMemberOpening(current) !== allowsMemberOpening(expected)) return "changed";
       const open = resolveDay(row).status === "OPEN";
       let next = { ...current };
       if (action.type === "release") {

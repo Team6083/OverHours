@@ -36,8 +36,12 @@ export const changeSchema = z.object({
 });
 export type DutyChange = z.infer<typeof changeSchema>;
 
-export function canReportOpening(opener: Pick<Duty, "userId" | "anyoneCanOpen"> | null, viewer: string, admin: boolean) {
-  return admin || opener?.userId === viewer || opener?.anyoneCanOpen === true;
+export function allowsMemberOpening(opener: Pick<Duty, "policy" | "anyoneCanOpen"> | null) {
+  return opener?.anyoneCanOpen ?? (opener?.policy === "NOT_REQUIRED");
+}
+
+export function canReportOpening(opener: Duty | null, viewer: string, admin: boolean) {
+  return admin || opener?.userId === viewer || allowsMemberOpening(opener);
 }
 
 // Match the team roster, which includes members of descendant teams.

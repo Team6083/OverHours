@@ -149,6 +149,16 @@ it("does not wait for an opening nobody has to report", async () => {
   expect(labStatus({ ...exempt, reports: [opened] }, at("22:00"), "Asia/Taipei").status).toBe("lateClose");
 });
 
+it("defaults exempt sessions to member reports but respects an explicit restriction", async () => {
+  const opener = { ...row.opener!, policy: "NOT_REQUIRED" as const, userId: null, anyoneCanOpen: null };
+  useRow({ ...row, opener });
+  expect(await submit({ kind: "open" })).toBe("saved");
+  useRow({ ...row, opener: { ...opener, anyoneCanOpen: false } });
+  expect(await submit({ kind: "open" })).toBe("forbidden");
+  db.role = "admin";
+  expect(await submit({ kind: "open" })).toBe("saved");
+});
+
 it("allows reporting an opening on a pending day", async () => {
   const pendingRow = { ...row, status: "PENDING", opens: null, closes: null } as unknown as LabSession;
   expect(labStatus(pendingRow, at("10:00"), "Asia/Taipei")).toMatchObject({ status: "pending", next: "open" });
