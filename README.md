@@ -383,7 +383,7 @@ Endpoints:
 - `POST /api/admin/jobs/auto-lock` — lock every session past the daily cut-off; for an external scheduler; uses `CRON_SECRET`, not `ADMIN_API_KEY` (see [Auto-lock](#auto-lock))
 - `POST /api/admin/jobs/attendance-reminders` — send each team's daily Slack reminder once its time has passed; uses `CRON_SECRET` (see [Team reminders](#team-reminders))
 - `GET /api/admin/timelogs/{id}` / `PUT /api/admin/timelogs/{id}` / `DELETE /api/admin/timelogs/{id}`
-- `GET /api/admin/lab-hours` — read-only lab schedule, duties and open/close status for a date range or single session ID (see [Lab hours API](#lab-hours-api))
+- `GET /api/admin/lab-hours` — read-only lab schedule, duties and open/close status for a date range or single date (see [Lab hours API](#lab-hours-api))
 
 The full OpenAPI 3.0 schema is available at [`/openapi/admin-api.json`](public/openapi/admin-api.json).
 
@@ -400,9 +400,9 @@ LABHOURS_TOKEN="<scope-limited-keycloak-access-token>"
 curl -H "Authorization: Bearer $LABHOURS_TOKEN" \
   "https://overhours.example.com/api/admin/lab-hours?start=2027-01-11&end=2027-01-17"
 
-# Single-session lookup by stable session ID (mutually exclusive with start/end)
+# Single-session lookup by calendar date (mutually exclusive with start/end)
 curl -H "Authorization: Bearer $LABHOURS_TOKEN" \
-  "https://overhours.example.com/api/admin/lab-hours?session=665f1c2e8a1b2c3d4e5f6789"
+  "https://overhours.example.com/api/admin/lab-hours?session=2027-01-11"
 ```
 
 The endpoint supports two mutually exclusive query modes (mixing `session` with `start` or `end`, or repeating any
@@ -411,32 +411,26 @@ parameter, returns `400 invalid_request`):
 - **Range query (`start` and `end`)**: inclusive `YYYY-MM-DD` calendar dates in `data.timeZone` (the server's `TZ`),
   spanning at most 92 days (`start <= end`). Returns matching sessions ordered by `date` ascending (or an empty
   `sessions` array when none exist).
-- **Single-session query (`session`)**: looks up one 24-character hex session ID and returns a one-element
+- **Single-session query (`session`)**: looks up one `YYYY-MM-DD` date and returns a one-element
   `sessions` array, or `404 not_found` if the session no longer exists.
 
 Responses carry `Cache-Control: private, no-store`. `date`, `opens`, `closes`, `remindOpen` and `remindClose` are
 local to `data.timeZone`, while `asOf`, `openedAt`, `closedAt` and `updatedAt` are UTC ISO 8601 instants. Each
-session includes a relative `claimPath` (such as `/lab-hours?session=<id>`); resolve it against your configured
-OverHours base URL (for example `https://overhours.example.com/lab-hours?session=<id>`).
+session includes a relative `claimPath` (such as `/lab-hours?session=2027-01-11`); resolve it against your configured
+OverHours base URL (for example `https://overhours.example.com/lab-hours?session=2027-01-11`).
 
-**Cancellation vs removal vs move:**
+**Cancellation and removal:**
 
 - **Cancellation**: overriding an ordinarily open day to `CLOSED` keeps the session in its date range with
   `plan: "CLOSED"`, `status: "cancelled"` and `cancelled: true` (whereas a normal day off has `status: "off"` and
   `cancelled: false`). If an actual report exists, its live status takes precedence. Check `cancelled` separately.
-- **Move (including outside the polled range)**: moving a session keeps the same `id` and updates `date`. For
-  example, if you poll `2027-01-11` through `2027-01-17` and session `665f1c2e8a1b2c3d4e5f6789` (originally on
-  `2027-01-15`) is moved to `2027-01-20`, it drops out of the range response; calling
-  `GET /api/admin/lab-hours?session=665f1c2e8a1b2c3d4e5f6789` returns `200` with `date: "2027-01-20"`, confirming
-  the move.
-- **Removal**: when a session is deleted, it drops out of the range response and the follow-up
-  `GET /api/admin/lab-hours?session=<id>` returns `404 not_found`.
+- **Removal**: if no rule covers a date, its lookup returns `404 not_found`. Removing an override can instead reveal the underlying schedule.
 
 **Comparing snapshots and avoiding duplicate notifications on retry:**
 
-- Index and compare snapshots by stable session `id`, not by `date`.
+- Index snapshots by `date`. The `id` field is an alias for `date`. `updatedAt` is null until a date-specific record exists. Schedule changes can leave it unchanged.
 - Diff the session's material fields (`date`, `plan`, `opens`, `closes`, `note`, `status`, `cancelled`,
-  `remindOpen`, `remindClose`, `openedAt`, `closedAt`, `opener`, `closer`) instead of relying only on `updatedAt`:
+  `remindOpen`, `remindClose`, `openedAt`, `closedAt`, `openerRequired`, `opener`, `closer`) instead of relying only on `updatedAt`:
   time-driven `status` transitions (such as `scheduled` → `lateOpen` or `open` → `lateClose`) and updates to an
   assigned member's display name (`opener.name` / `closer.name`) happen without modifying the session's `updatedAt`.
 - Do **not** include `asOf` in change detection or deduplication keys: `asOf` changes on every request, so using it
@@ -494,11 +488,14 @@ Run `npx prisma db push` once after deploying so the `Card`, `CardBindRequest`, 
 Members view the lab's planned opening days and hours on `/lab-hours` (and today's summary on the home page) and
 can claim or release opening and closing duties when the session allows it. Admins manage the schedule on
 the same page through **Manage schedule**, which also lists every schedule from today on, layering single-day overrides over special periods (such as build season or breaks) and regular
-weekly schedules, and choosing who may claim each duty. Each session has a stable link (`/lab-hours?session=<id>`)
-that keeps working if the session moves to another date. Merging users moves their duties to the kept user, and
-deleting a user leaves those duties vacant.
+weekly schedules, and choosing who may claim each duty. Leave the end date blank to repeat indefinitely.
+Editing a repeat keeps its history. A link such as `/lab-hours?session=2027-01-04` identifies the date, even before
+anyone takes a duty. To change dates, close the old day and open another. Closing preserves that day's assignments.
+The new day has its own assignments. Merging users transfers duties and deleting a user leaves them vacant.
 
-Run `npx prisma db push` once after deploying so the `LabSession` collection and its unique index on `date` exist.
+Run `npx prisma db push` before serving requests to create the schedule, write lock and unique session date index.
+`LabSchedule` stores one rule per range or single day. `LabSession` stores date-specific duties, reminders and reports.
+This replaces the unshipped expanded-day prototype. No migration of prototype schedules is included.
 
 ## Deployment
 

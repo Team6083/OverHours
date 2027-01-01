@@ -478,8 +478,8 @@
     "/admin/lab-hours": {
       "get": {
         "tags": ["LabHours"],
-        "summary": "List lab sessions or look up one by id",
-        "description": "Requires the labhours:read permission (API_ROLES_LABHOURS_READ, ADMIN_ROLES, or ADMIN_API_KEY). Supports two mutually exclusive query modes: date range (`start` and `end`, inclusive YYYY-MM-DD dates in the server TZ, at most 92 days, ordered by date ascending) or single session lookup (`session` alone; returns 404 not_found if missing). Supplying `session` alongside `start` or `end`, or repeating any parameter, returns 400 invalid_request. `date`, `opens`, `closes`, `remindOpen`, and `remindClose` are local to `data.timeZone` (the server TZ); `asOf`, `openedAt`, `closedAt`, and `updatedAt` are UTC ISO 8601 instants. Responses send `Cache-Control: private, no-store`. Errors use the standard envelope: 400 `invalid_request`, 401 `unauthenticated`, 403 `forbidden`, 404 `not_found` (session mode), 500 `internal_error`, 503 `service_unavailable` or `upstream_unavailable`, and 504 `upstream_timeout`.\n\nFor polling clients: track sessions by stable `id` (not `date`) and compare material session fields across snapshots to detect changes and deduplicate retries. Do not rely solely on `updatedAt`—time-driven `status` transitions (such as `scheduled` to `lateOpen` or `open` to `lateClose`) and changes to an assigned user's display name do not update `updatedAt`. Do not use `asOf` for deduplication because it advances on every response. When a previously seen `id` disappears from a polled range, query `?session={id}` to distinguish a move outside the range (200 with the new `date`) from deletion (404).",
+        "summary": "List lab sessions or look up one by date",
+        "description": "Requires the labhours:read permission (API_ROLES_LABHOURS_READ, ADMIN_ROLES, or ADMIN_API_KEY). Supports two mutually exclusive query modes: date range (`start` and `end`, inclusive YYYY-MM-DD dates in the server TZ, at most 92 days, ordered by date ascending) or single session lookup (`session` alone; returns 404 not_found if missing). Supplying `session` alongside `start` or `end`, or repeating any parameter, returns 400 invalid_request. `date`, `opens`, `closes`, `remindOpen`, and `remindClose` are local to `data.timeZone` (the server TZ); `asOf`, `openedAt`, `closedAt`, and `updatedAt` are UTC ISO 8601 instants. Responses send `Cache-Control: private, no-store`. Errors use the standard envelope: 400 `invalid_request`, 401 `unauthenticated`, 403 `forbidden`, 404 `not_found` (session mode), 500 `internal_error`, 503 `service_unavailable` or `upstream_unavailable`, and 504 `upstream_timeout`.\n\nFor polling clients: compare material fields by date. Schedule changes, status transitions and display names can change independently of updatedAt. Exclude asOf from deduplication.",
         "parameters": [
           {
             "name": "start",
@@ -499,8 +499,8 @@
             "name": "session",
             "in": "query",
             "required": false,
-            "description": "Single session ID (24-character lowercase hex ObjectId). Mutually exclusive with `start` and `end`. Returns 404 not_found if no session has this ID. Must be supplied at most once.",
-            "schema": { "type": "string", "pattern": "^[a-f0-9]{24}$" }
+            "description": "Single local date (YYYY-MM-DD). Supply once without start or end. Returns 404 if no rule covers the date.",
+            "schema": { "type": "string", "format": "date" }
           }
         ],
         "responses": {
@@ -789,8 +789,8 @@
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[a-f0-9]{24}$",
-            "description": "Stable session ID (preserved if the session moves to another date)"
+            "format": "date",
+            "description": "Alias of the local calendar date"
           },
           "date": {
             "type": "string",
@@ -850,11 +850,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "UTC ISO 8601 instant of the last write to this session document; does not change on time-driven status transitions or user display-name updates"
+            "nullable": true,
+            "description": "Last write to the date record, or null if none. Rule changes can leave this unchanged."
           },
           "claimPath": {
             "type": "string",
-            "example": "/lab-hours?session=665f1c2e8a1b2c3d4e5f6789",
+            "example": "/lab-hours?session=2027-01-11",
             "description": "Relative OverHours path to view or claim duties for this session; resolve against the configured OverHours base URL"
           }
         },

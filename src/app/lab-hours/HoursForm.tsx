@@ -55,7 +55,7 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
   async function submit(data: FormData) {
     setError("");
     try {
-      const saved = await saveHours(source?.id ?? null, data);
+      const saved = await saveHours(series ? null : start, data);
       if (saved === "invalid" || saved === "failed" || saved === "conflict") {
         setError(t(saved));
         return;
@@ -75,17 +75,16 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
     const button = (event.nativeEvent as SubmitEvent).submitter;
     if (button instanceof HTMLButtonElement && button.name) data.set(button.name, button.value);
     data.set("layer", series ? layer : "single");
-    if (repeat) data.set("whole", repeat.layer);
+    if (repeat) {
+      data.set("whole", repeat.layer);
+      data.set("rule", repeat.id);
+    }
     data.set("status", state);
     if (state === "OPEN" && timed) {
       data.set("opens", time(range[0]));
       data.set("closes", time(range[1]));
     }
-    if (!series && !row) {
-      data.set("start", start);
-      data.set("end", start);
-      for (let i = 0; i < 7; i++) data.append("weekdays", String(i));
-    } else if (expected) {
+    if (expected) {
       data.set("expected", expected);
     }
     if (data.has("remove")) setRemoving(data);
@@ -109,8 +108,8 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
         <Text fontSize="sm" color="fg.muted">{layer === "regular" ? t("regularHint") : t("periodHint")}</Text>
         </>}
         <Flex gap="3" wrap="wrap">
-          <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" min={repeat ? today : undefined} defaultValue={repeat?.date ?? start} /></Stack>
-          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input required name="end" type="date" min={repeat ? today : undefined} defaultValue={repeat?.end ?? start} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" min={today} defaultValue={repeat?.start ?? start} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input name="end" type="date" min={today} defaultValue={repeat?.end ?? ""} /></Stack>
         </Flex>
         <fieldset>
           <legend>{t("repeat")}</legend>
@@ -129,7 +128,6 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
         onCheckedChange={e => setFollowing(e.checked === true)}>
         <Checkbox.HiddenInput /><Checkbox.Control /><Checkbox.Label>{t("applyLater")}</Checkbox.Label>
       </Checkbox.Root>}
-      {!series && row && !following && <Stack as="label" gap={2}>{t("date")}<Input required name="date" type="date" defaultValue={row.date} /></Stack>}
       <Stack gap="2">
         <Text>{t("status")}</Text>
         <SegmentGroup.Root value={state} onValueChange={e => {

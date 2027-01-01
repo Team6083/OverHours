@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { LabSession } from "@/generated/prisma";
+import type { CalendarDay } from "@/lib/data/lab-schedules";
 import { labStatus, type ReportInput } from "@/lib/lab-status";
 import { reportKey } from "@/lib/report-key";
 import { reportLab } from "./report-actions";
 
 const db = vi.hoisted(() => ({
-  role: "user", labSession: { findUnique: vi.fn(), update: vi.fn() },
+  role: "user", labScheduleLock: { upsert: vi.fn() }, labSchedule: { findMany: vi.fn() }, labSession: { findMany: vi.fn(), create: vi.fn(), update: vi.fn() },
 }));
 vi.mock("@/auth", () => ({
   auth: () => ({ user: { id: "member", role: db.role } }), Role: { ADMIN: "admin" },
@@ -17,17 +17,18 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const date = "2027-01-04";
 const at = (time: string) => new Date(date + "T" + time + ":00+08:00");
-const snapshot = { date, id: "2".repeat(24), revision: "" };
-const row = { ...snapshot, opener: { userId: "member", teamId: null, policy: "ADMIN", anyoneCanOpen: false }, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as LabSession;
+const snapshot = { date, revision: "" };
+const row = { ...snapshot, id: "2".repeat(24), layer: "regular", fallback: null, note: "", remindOpen: null, remindClose: null, cancelled: false, stored: true, opener: { userId: "member", teamId: null, policy: "ADMIN", anyoneCanOpen: false }, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as CalendarDay;
 const opened = { kind: "open", actorId: "member", at: at("09:12"), reason: null };
 const closed = { ...opened, kind: "close", at: at("21:05") };
 const submit = (action: ReportInput["action"]) => reportLab({ ...snapshot, action });
-const state = (time: string, changes: Partial<LabSession> = {}) =>
+const state = (time: string, changes: Partial<CalendarDay> = {}) =>
   labStatus({ ...row, ...changes }, at(time), "Asia/Taipei").status;
 
-function useRow(value: LabSession) {
+function useRow(value: CalendarDay) {
   snapshot.revision = reportKey(value);
-  db.labSession.findUnique.mockResolvedValue(value);
+  db.labSchedule.findMany.mockResolvedValue([{ ...value, start: date, end: date, weekdays: [0] }]);
+  db.labSession.findMany.mockResolvedValue([value]);
 }
 
 it("ignores unrelated writes but detects changes to the plan and reports", () => {
@@ -61,7 +62,7 @@ it("uses the lab time zone for the schedule, actual reports and overdue boundari
 
 it("distinguishes a cancellation from a normal day off", () => {
   expect(state("10:00", { status: "CLOSED" })).toBe("off");
-  expect(state("10:00", { status: "CLOSED", regular: { seriesId: "a", status: "OPEN", opens: null, closes: null, note: "" } })).toBe("cancelled");
+  expect(state("10:00", { status: "CLOSED", cancelled: true })).toBe("cancelled");
 });
 
 it("uses reminders only for untimed sessions and never infers an early close from one", () => {
@@ -74,7 +75,7 @@ it("uses reminders only for untimed sessions and never infers an early close fro
 
 it("checks the current opener even when the plan and reports have not changed", async () => {
   const other = { ...row.opener!, userId: "someone-else" };
-  db.labSession.findUnique.mockResolvedValue({ ...row, opener: other });
+  db.labSession.findMany.mockResolvedValue([{ ...row, opener: other }]);
   expect(await submit({ kind: "open" })).toBe("forbidden");
   useRow({ ...row, opener: null });
   expect(await submit({ kind: "open" })).toBe("forbidden");
@@ -139,7 +140,7 @@ it("returns terminal statuses for past sessions", () => {
 });
 
 it("does not wait for an opening nobody has to report", async () => {
-  const exempt = { ...row, opener: { policy: "NOT_REQUIRED", userId: null, teamId: null } } as LabSession;
+  const exempt = { ...row, opener: { policy: "NOT_REQUIRED", userId: null, teamId: null } } as CalendarDay;
   expect(labStatus(exempt, at("10:00"), "Asia/Taipei")).toMatchObject({ status: "scheduled", next: "open" });
   expect(labStatus(exempt, new Date("2027-01-07T10:00:00+08:00"), "Asia/Taipei")).toMatchObject({ status: "scheduled", next: null });
   expect(labStatus({ ...exempt, reports: [opened] }, at("22:00"), "Asia/Taipei").status).toBe("lateClose");
@@ -156,7 +157,7 @@ it("defaults exempt sessions to member reports but respects an explicit restrict
 });
 
 it("allows reporting an opening on a pending day", async () => {
-  const pendingRow = { ...row, status: "PENDING", opens: null, closes: null } as unknown as LabSession;
+  const pendingRow = { ...row, status: "PENDING", opens: null, closes: null } as unknown as CalendarDay;
   expect(labStatus(pendingRow, at("10:00"), "Asia/Taipei")).toMatchObject({ status: "pending", next: "open" });
   useRow(pendingRow);
   expect(await submit({ kind: "open" })).toBe("saved");
@@ -186,4 +187,11 @@ it("limits reminders to admins and handles a concurrent write", async () => {
   expect(await submit(reminders)).toBe("saved");
   db.labSession.update.mockRejectedValue(Object.assign(new Error(), { code: "P2034" }));
   expect(await submit({ kind: "open" })).toBe("changed");
+});
+
+it("creates the date record for the first report on an unassigned day", async () => {
+  db.role = "admin";
+  db.labSession.findMany.mockResolvedValue([]);
+  expect(await submit({ kind: "open" })).toBe("saved");
+  expect(db.labSession.create).toHaveBeenCalledWith({ data: { date, reports: [expect.objectContaining({ kind: "open" })] } });
 });

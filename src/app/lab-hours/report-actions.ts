@@ -5,8 +5,8 @@ import { revalidatePath } from "next/cache";
 import { auth, Role } from "@/auth";
 import { calendarDateInZone } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
+import { lockSchedules, readCalendar } from "@/lib/data/lab-schedules";
 import { canReportOpening } from "@/lib/lab-duties";
-import { resolveDay } from "@/lib/lab-hours";
 import { canUndoReport, labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { reportKey } from "@/lib/report-key";
@@ -18,21 +18,24 @@ export async function reportLab(input: ReportInput) {
   const admin = session.user.role === Role.ADMIN;
   const parsed = reportSchema.safeParse(input);
   if (!parsed.success) return "invalid";
-  const { id, date, revision, action } = parsed.data;
+  const { date, revision, action } = parsed.data;
   try {
     const result = await prisma.$transaction(async tx => {
-      const row = await tx.labSession.findUnique({ where: { id } });
+      await lockSchedules(tx);
+      const { rows: [row] } = await readCalendar([date], undefined, tx);
       const at = new Date();
       const zone = getTimeZone();
       const today = calendarDateInZone(at, zone);
-      if (!row || row.date !== date || (!row.status && !row.period && !row.regular) || reportKey(row) !== revision) return "changed";
+      if (!row || reportKey(row) !== revision) return "changed";
       const { next, opened, closed } = labStatus(row, at, zone);
       if (action.kind === "reminders") {
         if (date !== today) return "changed";
         if (!admin) return "forbidden";
-        const day = resolveDay(row);
+        const day = row;
         if (day.status !== "OPEN" || day.opens || (action.start && action.end && action.start >= action.end)) return "invalid";
-        await tx.labSession.update({ where: { id }, data: { remindOpen: action.start, remindClose: action.end } });
+        const data = { remindOpen: action.start, remindClose: action.end };
+        if (row.stored) await tx.labSession.update({ where: { date }, data });
+        else if (action.start || action.end) await tx.labSession.create({ data: { date, ...data } });
       } else {
         if (action.kind === "undo") {
           const last = closed ?? opened;
@@ -41,7 +44,8 @@ export async function reportLab(input: ReportInput) {
         } else if (action.kind !== next) return "changed";
         if (action.kind === "open" && !canReportOpening(row.opener, actorId, admin)) return "forbidden";
         const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
-        await tx.labSession.update({ where: { id }, data: { reports: { set: [...row.reports, report] } } });
+        if (row.stored) await tx.labSession.update({ where: { date }, data: { reports: { set: [...row.reports, report] } } });
+        else await tx.labSession.create({ data: { date, reports: [report] } });
       }
       return "saved";
     });
@@ -49,7 +53,7 @@ export async function reportLab(input: ReportInput) {
     revalidatePath("/lab-hours");
     return result;
   } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "P2034") {
+    if (error instanceof Error && "code" in error && (error.code === "P2034" || error.code === "P2002")) {
       revalidatePath("/");
       revalidatePath("/lab-hours");
       return "changed";
