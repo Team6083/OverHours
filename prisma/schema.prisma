@@ -21,6 +21,33 @@ type ClosingSnapshot {
   states String[]
   block  Boolean
 }
+
+enum LabLayer {
+  regular
+  period
+  single
+}
+
+model LabSchedule {
+  id       String        @id @default(auto()) @map("_id") @db.ObjectId
+  layer    LabLayer
+  start    String
+  end      String?
+  weekdays Int[]
+  status   LabPlanStatus
+  opens    String?
+  closes   String?
+  note     String        @default("")
+
+  @@index([start, end])
+}
+
+// Serialize overlapping range checks, including concurrent inserts into an empty range.
+model LabScheduleLock {
+  id       String @id @map("_id")
+  revision Int    @default(0)
+}
+
 type LabReport {
   kind    String
   actorId String   @db.ObjectId
@@ -52,21 +79,13 @@ model LabSession {
   reports     LabReport[]
   remindOpen  String?
   remindClose String?
-  id        String         @id @default(auto()) @map("_id") @db.ObjectId
-  seriesId  String?
-  date      String         @unique
-  regular   LabPatternDay?
-  period    LabPatternDay?
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  date      String   @unique
   opener    LabDuty?
   closer    LabDuty?
-  status    LabPlanStatus?
-  opens     String?
-  closes    String?
-  note      String         @default("")
-  updatedAt DateTime       @updatedAt
+  updatedAt DateTime @updatedAt
 }
 
-// Stored on the session so assignments follow a move. Missing duties are admin-only.
 type LabDuty {
   anyoneCanOpen Boolean?
   policy LabDutyPolicy
@@ -79,14 +98,6 @@ enum LabDutyPolicy {
   ADMIN
   ALL
   TEAM
-}
-
-type LabPatternDay {
-  seriesId String
-  status   LabPlanStatus
-  opens    String?
-  closes   String?
-  note     String
 }
 
 enum LabPlanStatus {
@@ -259,6 +270,9 @@ model Team {
   // Users with any of these roles join the team automatically. Same syntax as ADMIN_ROLES: realm roles
   // as-is, client roles as `client:role`.
   autoJoinRoles String[] @default([])
+
+  // Members, those of sub-teams included, are left out of the kiosk's lucky draws, e.g. a mentors team
+  skipDraws Boolean @default(false)
 
   reminderRuleLock ReminderRuleLock?
 }

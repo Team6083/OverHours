@@ -2,10 +2,10 @@ import { z } from "zod";
 
 import type { LabRoster } from "@/generated/prisma";
 import type { LabDay } from "./lab-hours";
-import { sessionId } from "./lab-hours";
+import { validDate } from "./lab-hours";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const shift = z.object({ start: time, end: time, userId: sessionId.nullable() })
+const shift = z.object({ start: time, end: time, userId: z.string().regex(/^[a-f0-9]{24}$/).nullable() })
   .refine(s => s.start < s.end);
 const duty = z.object({
   name: z.string().trim().min(1).max(60).regex(/^[^\r\n]+$/),
@@ -13,7 +13,7 @@ const duty = z.object({
   shifts: z.array(shift).min(1).max(48),
 });
 export const rosterSchema = z.object({
-  id: sessionId,
+  date: z.string().refine(validDate),
   revision: z.string().length(64),
   duties: z.array(duty).max(20).refine(items => new Set(items.map(d => d.name.toLowerCase())).size === items.length),
 });

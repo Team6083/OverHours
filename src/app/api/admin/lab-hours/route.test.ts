@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { LabReport, LabSession } from "@/generated/prisma";
+import type { LabReport } from "@/generated/prisma";
+import { singleDay, type CalendarDay } from "@/lib/data/lab-schedules";
 import { labStatus } from "@/lib/lab-status";
 import { GET } from "./route";
 
 const db = vi.hoisted(() => ({
+  labSchedule: { findMany: vi.fn() },
   labSession: { findMany: vi.fn() },
   user: { findMany: vi.fn() },
 }));
@@ -15,8 +17,8 @@ vi.mock("@/lib/config", () => ({ getTimeZone: () => "Asia/Taipei" }));
 vi.mock("@/lib/prisma", () => ({ default: db }));
 
 const ZONE = "Asia/Taipei";
-const SESSION_ID = "a".repeat(24);
-const OTHER_SESSION_ID = "b".repeat(24);
+const SESSION_ID = "2027-01-11";
+const OTHER_SESSION_ID = "2027-01-13";
 const OPENER_ID = "1".repeat(24);
 const CLOSER_ID = "2".repeat(24);
 const ACTOR_ID = "3".repeat(24);
@@ -25,13 +27,10 @@ const TEAM_ID = "5".repeat(24);
 
 const taipei = (date: string, time: string) => new Date(`${date}T${time}:00+08:00`);
 
-function makeSession(overrides: Partial<LabSession> = {}): LabSession {
+function makeSession(overrides: Partial<CalendarDay> = {}): CalendarDay {
   return {
     id: SESSION_ID,
-    seriesId: null,
-    date: "2027-01-11",
-    regular: null,
-    period: null,
+    date: SESSION_ID, layer: "single", fallback: null, cancelled: false, stored: true,
     roster: null,
     opener: null,
     closer: null,
@@ -47,6 +46,11 @@ function makeSession(overrides: Partial<LabSession> = {}): LabSession {
   };
 }
 
+function seed(rows: CalendarDay[]) {
+  db.labSchedule.findMany.mockResolvedValue(rows.map(row => ({ ...singleDay(row.date, row), id: "internal-series-id" })));
+  db.labSession.findMany.mockResolvedValue(rows);
+}
+
 const call = (query: string, key?: string) => GET(new NextRequest(`http://localhost/api/admin/lab-hours${query}`, {
   headers: key === undefined ? {} : { Authorization: `Bearer ${key}` },
 }));
@@ -55,6 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(taipei("2027-01-11", "08:30"));
   vi.stubEnv("ADMIN_API_KEY", "secret");
+  db.labSchedule.findMany.mockReset().mockResolvedValue([]);
   db.labSession.findMany.mockReset().mockResolvedValue([]);
   db.user.findMany.mockReset().mockResolvedValue([]);
   vi.spyOn(console, "error").mockImplementation(() => { });
@@ -98,7 +103,8 @@ describe("GET /api/admin/lab-hours", () => {
     "?start=2027-01-11&start=2027-01-12&end=2027-01-13",
     "?start=2027-01-11&end=2027-01-12&end=2027-01-13",
     "?session=",
-    "?session=not-an-id",
+    "?session=not-a-date",
+    "?session=2027-02-30",
     `?session=${"A".repeat(24)}`,
     `?session=${SESSION_ID}&start=2027-01-11`,
     `?session=${SESSION_ID}&end=2027-01-17`,
@@ -124,8 +130,7 @@ describe("GET /api/admin/lab-hours", () => {
       },
     });
     expect(db.labSession.findMany).toHaveBeenCalledWith({
-      where: { date: { gte: "2027-01-01", lte: "2027-04-02" } },
-      orderBy: { date: "asc" },
+      where: { date: { in: expect.arrayContaining(["2027-01-01", "2027-04-02"]) } },
     });
     expect(db.user.findMany).not.toHaveBeenCalled();
   });
@@ -149,15 +154,14 @@ describe("GET /api/admin/lab-hours", () => {
       opener: null,
       closer: { anyoneCanOpen: null, policy: "TEAM", teamId: TEAM_ID, userId: missingUserId },
     });
-    db.labSession.findMany.mockResolvedValue([first, second]);
+    seed([first, second]);
     db.user.findMany.mockResolvedValue([{ id: OPENER_ID, name: "Alex" }]);
 
     const response = await call("?start=2027-01-11&end=2027-01-17", "secret");
 
     expect(response.status).toBe(200);
     expect(db.labSession.findMany).toHaveBeenCalledWith({
-      where: { date: { gte: "2027-01-11", lte: "2027-01-17" } },
-      orderBy: { date: "asc" },
+      where: { date: { in: expect.arrayContaining(["2027-01-11", "2027-01-17"]) } },
     });
     expect(db.user.findMany).toHaveBeenCalledWith({
       where: { id: { in: [OPENER_ID, missingUserId] } },
@@ -214,29 +218,16 @@ describe("GET /api/admin/lab-hours", () => {
       error: { code: "not_found", message: "Lab session not found" },
     });
     expect(db.labSession.findMany).toHaveBeenCalledWith({
-      where: { id: SESSION_ID },
-      orderBy: { date: "asc" },
+      where: { date: { in: [SESSION_ID] } },
     });
   });
 
-  it("finds a session by ID after it moved outside the originally polled week", async () => {
-    const moved = makeSession({ id: SESSION_ID, date: "2027-01-25" });
-
-    db.labSession.findMany.mockResolvedValueOnce([]);
-    const rangeResponse = await call("?start=2027-01-11&end=2027-01-17", "secret");
-    expect(rangeResponse.status).toBe(200);
-    expect((await rangeResponse.json()).data.sessions).toEqual([]);
-
-    db.labSession.findMany.mockResolvedValueOnce([moved]);
-    const lookupResponse = await call(`?session=${SESSION_ID}`, "secret");
-    expect(lookupResponse.status).toBe(200);
-    const body = await lookupResponse.json();
-    expect(body.data.sessions).toHaveLength(1);
-    expect(body.data.sessions[0]).toMatchObject({
-      id: SESSION_ID,
-      date: "2027-01-25",
-      claimPath: `/lab-hours?session=${SESSION_ID}`,
-    });
+  it("resolves a recurring rule before any date record exists", async () => {
+    db.labSchedule.findMany.mockResolvedValue([{ ...singleDay(SESSION_ID, makeSession()), id: "rule", layer: "regular", end: null }]);
+    const response = await call("?session=2027-01-18", "secret");
+    expect((await response.json()).data.sessions).toMatchObject([{
+      id: "2027-01-18", date: "2027-01-18", updatedAt: null, claimPath: "/lab-hours?session=2027-01-18",
+    }]);
   });
 
   it("omits internal audit fields, actor IDs and lower-layer details", async () => {
@@ -246,33 +237,22 @@ describe("GET /api/admin/lab-hours", () => {
       { checklist: null, kind: "open", actorId: CLOSER_ID, at: taipei("2027-01-11", "09:15"), reason: null },
     ];
     const row = makeSession({
-      seriesId: "internal-series-id",
       status: "OPEN",
       opens: "09:00",
       closes: "21:00",
       note: "Public day note",
       remindOpen: "08:00",
       remindClose: "20:00",
-      regular: {
-        seriesId: "regular-series",
-        status: "OPEN",
-        opens: "08:00",
-        closes: "18:00",
-        note: "regular-private-note",
-      },
-      period: {
-        seriesId: "period-series",
-        status: "OPEN",
-        opens: "08:30",
-        closes: "19:00",
-        note: "period-private-note",
-      },
       opener: { anyoneCanOpen: null, policy: "TEAM", teamId: TEAM_ID, userId: OPENER_ID },
       closer: { anyoneCanOpen: null, policy: "ADMIN", teamId: null, userId: null },
       reports,
     });
     vi.setSystemTime(taipei("2027-01-11", "10:00"));
-    db.labSession.findMany.mockResolvedValue([row]);
+    seed([row]);
+    db.labSchedule.findMany.mockResolvedValue([
+      { ...singleDay(row.date, row), id: "internal-series-id" },
+      ...["period", "regular"].map(layer => ({ ...singleDay(row.date, row), layer, id: layer + "-series", note: layer + "-private-note" })),
+    ]);
     db.user.findMany.mockResolvedValue([{ id: OPENER_ID, name: "Member One" }]);
 
     const response = await call(`?session=${SESSION_ID}`, "secret");
@@ -332,13 +312,6 @@ describe("GET /api/admin/lab-hours", () => {
       opens: null,
       closes: null,
       note: "Weather closure",
-      regular: {
-        seriesId: "reg-1",
-        status: "OPEN",
-        opens: "09:00",
-        closes: "21:00",
-        note: "hidden-regular-note",
-      },
     });
     const offRow = makeSession({
       id: OTHER_SESSION_ID,
@@ -359,7 +332,11 @@ describe("GET /api/admin/lab-hours", () => {
       remindClose: "21:00",
       note: "TBD",
     });
-    db.labSession.findMany.mockResolvedValue([cancelledRow, offRow, pendingRow]);
+    seed([cancelledRow, offRow, pendingRow]);
+    db.labSchedule.findMany.mockResolvedValue([
+      ...[cancelledRow, offRow, pendingRow].map(row => singleDay(row.date, row)),
+      { ...singleDay(SESSION_ID, makeSession()), layer: "regular", note: "hidden-regular-note" },
+    ]);
 
     const response = await call("?start=2027-01-11&end=2027-01-13", "secret");
     expect(response.status).toBe(200);
@@ -367,8 +344,8 @@ describe("GET /api/admin/lab-hours", () => {
 
     expect(body.data.sessions).toMatchObject([
       { id: SESSION_ID, plan: "CLOSED", status: "cancelled", cancelled: true, opens: null, closes: null, note: "Weather closure" },
-      { id: OTHER_SESSION_ID, plan: "CLOSED", status: "off", cancelled: false, opens: null, closes: null },
-      { id: pendingId, plan: "PENDING", status: "pending", cancelled: false, remindOpen: null, remindClose: null },
+      { id: offRow.date, plan: "CLOSED", status: "off", cancelled: false, opens: null, closes: null },
+      { id: pendingRow.date, plan: "PENDING", status: "pending", cancelled: false, remindOpen: null, remindClose: null },
     ]);
     expect(JSON.stringify(body)).not.toContain("hidden-regular-note");
   });
@@ -384,7 +361,7 @@ describe("GET /api/admin/lab-hours", () => {
       ],
     });
     vi.setSystemTime(taipei("2027-01-11", "17:00"));
-    db.labSession.findMany.mockResolvedValue([row]);
+    seed([row]);
 
     const response = await call(`?session=${SESSION_ID}`, "secret");
     expect(response.status).toBe(200);
@@ -415,7 +392,7 @@ describe("GET /api/admin/lab-hours", () => {
       const now = taipei("2027-01-11", time);
       vi.setSystemTime(now);
       const row = makeSession({ reports });
-      db.labSession.findMany.mockResolvedValueOnce([row]);
+      seed([row]);
 
       const response = await call(`?session=${SESSION_ID}`, "secret");
       expect(response.status).toBe(200);
@@ -430,7 +407,7 @@ describe("GET /api/admin/lab-hours", () => {
   it("returns terminal statuses for past sessions", async () => {
     const opened: LabReport = { kind: "open", actorId: ACTOR_ID, at: taipei("2027-01-11", "09:12"), reason: null, checklist: null };
     vi.setSystemTime(taipei("2027-01-14", "10:00"));
-    db.labSession.findMany.mockResolvedValue([
+    seed([
       makeSession({ id: SESSION_ID, date: "2027-01-11", reports: [opened] }),
       makeSession({ id: OTHER_SESSION_ID, date: "2027-01-12", reports: [] }),
     ]);
@@ -440,7 +417,7 @@ describe("GET /api/admin/lab-hours", () => {
     const body = await response.json();
     expect(body.data.sessions).toMatchObject([
       { id: SESSION_ID, status: "unclosed" },
-      { id: OTHER_SESSION_ID, status: "unopened" },
+      { id: "2027-01-12", status: "unopened" },
     ]);
   });
 
@@ -455,10 +432,11 @@ describe("GET /api/admin/lab-hours", () => {
 });
 
 it("skips incomplete plans and treats an incomplete lookup as missing", async () => {
-  const invalid = makeSession({ status: null });
-  db.labSession.findMany.mockResolvedValueOnce([invalid, makeSession({ id: OTHER_SESSION_ID, status: "ON_REQUEST" })]);
+  const invalid = makeSession();
+  seed([makeSession({ date: OTHER_SESSION_ID, status: "ON_REQUEST" })]);
   const response = await call("?start=2027-01-11&end=2027-01-17", "secret");
   expect((await response.json()).data.sessions).toMatchObject([{ status: "onRequest", openerRequired: false }]);
-  db.labSession.findMany.mockResolvedValueOnce([invalid]);
+  db.labSchedule.findMany.mockResolvedValue([]);
+  db.labSession.findMany.mockResolvedValue([invalid]);
   expect((await call(`?session=${SESSION_ID}`, "secret")).status).toBe(404);
 });

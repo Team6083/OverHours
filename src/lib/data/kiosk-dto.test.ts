@@ -9,6 +9,10 @@ const db = vi.hoisted(() => ({
   devices: [] as Device[],
   requests: [] as PairRequest[],
   now: new Date(),
+  teams: [] as { id: string; name: string; parentTeamId: string | null; skipDraws: boolean }[],
+  teamIds: [] as string[],
+  cameBefore: ["a", "b"],
+  cameLately: null as string[] | null,
 }));
 
 vi.mock("server-only", () => ({}));
@@ -55,17 +59,22 @@ vi.mock("../prisma", () => {
     },
     user: {
       findUnique: async ({ where }: { where: { id: string } }) => ({ name: where.id.toUpperCase() }),
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) =>
+        where.id.in.map(id => ({ id, name: id.toUpperCase(), image: null, teamIds: db.teamIds })),
     },
     timeLog: {
-      findMany: async () => [{ inTime: db.now, user: { id: "a", name: "A", image: null } }],
+      findMany: async () => [{ userId: "a", inTime: db.now }],
+      groupBy: async ({ where, take }: { where: { inTime: { gte?: Date } }; take: number }) =>
+        ((where.inTime.gte && db.cameLately) || db.cameBefore).slice(0, take).map(userId => ({ userId, _max: { outTime: userId === "a" ? null : db.now } })),
     },
+    team: { findMany: async () => db.teams },
     $transaction: async (fn: (tx: unknown) => unknown) => fn(prisma),
   };
   return { default: prisma };
 });
 
 import {
-  approvePairing, blockedPersonalDevice, getKioskClockedIn, getKioskDevices, isDeviceExpired, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
+  approvePairing, blockedPersonalDevice, getKioskDevices, getKioskMembers, isDeviceExpired, isKioskRequest, KIOSK_DEVICE_DAYS, pairingState, renewKioskDevice, revokeKioskDevice, startPairing,
 } from "./kiosk-dto";
 
 const NOW = new Date("2027-01-13T09:00:00Z");
@@ -92,6 +101,10 @@ beforeEach(() => {
   db.cookie = undefined;
   db.devices = [];
   db.requests = [];
+  db.teams = [];
+  db.teamIds = [];
+  db.cameBefore = ["a", "b"];
+  db.cameLately = null;
   db.now = NOW;
 });
 
@@ -223,10 +236,43 @@ describe("managing devices", () => {
   });
 });
 
-describe("getKioskClockedIn", () => {
-  it("lists who is in, for kiosks only", async () => {
-    await expect(getKioskClockedIn(NOW)).rejects.toThrow("Unauthorized");
+describe("getKioskMembers", () => {
+  it("lists who is in and who was lately, each once, for kiosks only", async () => {
+    await expect(getKioskMembers(NOW)).rejects.toThrow("Unauthorized");
     await pairDevice();
-    await expect(getKioskClockedIn(NOW)).resolves.toEqual([{ name: "A", image: null, inTime: NOW, rank: 2 }]);
+    await expect(getKioskMembers(NOW)).resolves.toEqual([
+      { id: "a", name: "A", image: null, inTime: NOW, outTime: null, rank: 2, drawTeams: [] },
+      { id: "b", name: "B", image: null, inTime: null, outTime: NOW, rank: undefined, drawTeams: [] },
+    ]);
+  });
+
+  it("stops at 35 people, whoever is in included", async () => {
+    await pairDevice();
+    db.cameBefore = Array.from({ length: 80 }, (_, i) => `m${i}`);
+    const ids = (await getKioskMembers(NOW)).map(member => member.id);
+    expect(ids).toEqual(["a", ...db.cameBefore.slice(0, 34)]);
+  });
+
+  it("fills a quiet month with those who came before it, newest first", async () => {
+    await pairDevice();
+    const later = new Date(NOW.getTime() + 10 * 60_000);
+    db.cameLately = ["new"];
+    db.cameBefore = Array.from({ length: 50 }, (_, i) => `m${i}`);
+    const ids = (await getKioskMembers(later)).map(member => member.id);
+    expect(ids).toEqual(["a", "new", ...db.cameBefore.slice(0, 33)]);
+  });
+
+  it("gives each person the teams to draw them from, unless one leaves its members out", async () => {
+    await pairDevice();
+    db.teams = [
+      { id: "all", name: "All", parentTeamId: null, skipDraws: false },
+      { id: "mech", name: "Mechanical", parentTeamId: "all", skipDraws: false },
+      { id: "mentors", name: "Mentors", parentTeamId: null, skipDraws: true },
+      { id: "senior", name: "Senior mentors", parentTeamId: "mentors", skipDraws: false },
+    ];
+    db.teamIds = ["mech"];
+    expect((await getKioskMembers(NOW))[0].drawTeams?.map(team => team.id)).toEqual(["all", "mech"]);
+    db.teamIds = ["mech", "senior"];
+    expect((await getKioskMembers(NOW))[0].drawTeams).toBeNull();
   });
 });

@@ -1,11 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
+import { weekdayOf } from "@/lib/attendance";
 import { planKey, type RosterInput, rosterView } from "@/lib/lab-shifts";
 import { rosterKey } from "@/lib/roster-key";
 import { saveRoster } from "./shift-actions";
 
 const db = vi.hoisted(() => ({
-  role: "admin", labSession: { findUnique: vi.fn(), update: vi.fn() }, user: { count: vi.fn() },
+  role: "admin", labScheduleLock: { upsert: vi.fn() }, labSchedule: { findMany: vi.fn() },
+  labSession: { create: vi.fn(), findMany: vi.fn(), update: vi.fn() }, user: { count: vi.fn() },
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { id: "a", role: db.role } }), Role: { ADMIN: "admin" } }));
 vi.mock("@/lib/prisma", () => ({ default: { $transaction: (run: (tx: typeof db) => Promise<string>) => run(db) } }));
@@ -16,35 +18,37 @@ const id = "1".repeat(24);
 const a = "2".repeat(24);
 const b = "3".repeat(24);
 const day = { date: "2027-01-04", status: "OPEN", opens: "09:00", closes: "18:00", note: "" } as const;
-const row = { id, ...day, regular: null, period: null, updatedAt: new Date(100) };
+const row = { id, ...day, layer: "regular" as const, fallback: null, updatedAt: new Date(100) };
+const rule = { ...row, start: day.date, weekdays: [weekdayOf(day.date)], end: null };
 const shift = (start: string, end: string, userId: string | null) => ({ start, end, userId });
 const mentor = { name: "Mentor", continuous: true, shifts: [shift("12:00", "18:00", b), shift("09:00", "12:00", a)] };
 const patrol = { name: "安全巡查", continuous: true, shifts: [shift("09:00", "18:00", null)] };
-const input: RosterInput = { id, revision: rosterKey(row), duties: [mentor, patrol] };
+const input: RosterInput = { date: day.date, revision: rosterKey(row), duties: [mentor, patrol] };
 const roster = { plan: planKey(day), duties: input.duties };
 const members = new Map([[a, "Alex"], [b, "Jamie"]]);
 
 beforeEach(() => {
   vi.resetAllMocks();
   db.role = "admin";
-  db.labSession.findUnique.mockResolvedValue(row);
+  db.labSchedule.findMany.mockResolvedValue([rule]);
+  db.labSession.findMany.mockResolvedValue([row]);
   db.user.count.mockResolvedValue(2);
 });
 
 it("stores sorted bilingual duties without touching reports, attendance or door assignments", async () => {
-  db.labSession.findUnique.mockResolvedValue({ ...row, updatedAt: new Date(200) });
+  db.labSession.findMany.mockResolvedValue([{ ...row, updatedAt: new Date(200) }]);
   expect(await saveRoster(input)).toBe("saved");
-  expect(db.labSession.update).toHaveBeenCalledWith({ where: { id }, data: { roster: { set: {
+  expect(db.labSession.update).toHaveBeenCalledWith({ where: { date: day.date }, data: { roster: { set: {
     plan: planKey(day), duties: [{ ...mentor, shifts: [...mentor.shifts].reverse() }, patrol],
   } } } });
   expect(await saveRoster({ ...input, duties: [] })).toBe("saved");
-  expect(db.labSession.update).toHaveBeenLastCalledWith({ where: { id }, data: { roster: { set: null } } });
+  expect(db.labSession.update).toHaveBeenLastCalledWith({ where: { date: day.date }, data: { roster: { set: null } } });
 });
 
 it("only permits administrators to write", async () => {
   db.role = "member";
   await expect(saveRoster(input)).rejects.toThrow("Forbidden");
-  expect(db.labSession.findUnique).not.toHaveBeenCalled();
+  expect(db.labSession.findMany).not.toHaveBeenCalled();
 });
 
 it("rejects blank and duplicate labels, malformed hours, reversed shifts and out-of-session shifts", async () => {
@@ -58,10 +62,13 @@ it("rejects blank and duplicate labels, malformed hours, reversed shifts and out
 });
 
 it("does not overwrite changed, past or cancelled plans, competing writes or deleted assignees", async () => {
-  for (const change of [{ status: "CLOSED" }, { status: "PENDING" }, { date: "2027-01-03" }, { roster }]) {
-    db.labSession.findUnique.mockResolvedValueOnce({ ...row, ...change });
+  for (const change of [{ status: "CLOSED" }, { status: "PENDING" }, { note: "New schedule" }]) {
+    db.labSchedule.findMany.mockResolvedValueOnce([{ ...rule, ...change }]);
     expect(await saveRoster(input)).toBe("changed");
   }
+  db.labSession.findMany.mockResolvedValueOnce([{ ...row, roster }]);
+  expect(await saveRoster(input)).toBe("changed");
+  expect(await saveRoster({ ...input, date: "2027-01-03" })).toBe("changed");
   db.user.count.mockResolvedValueOnce(1);
   expect(await saveRoster(input)).toBe("missing");
   expect(db.labSession.update).not.toHaveBeenCalled();
@@ -120,4 +127,10 @@ it("ends gaps at the new closing time while retaining stale shifts for review", 
   expect(result.lines.filter(l => l.kind === "gap")).toEqual([
     { start: "09:00", end: "13:00", member: null, kind: "gap" },
   ]);
+});
+
+it("creates the first roster on a recurring date without any door assignments", async () => {
+  db.labSession.findMany.mockResolvedValue([]);
+  expect(await saveRoster(input)).toBe("saved");
+  expect(db.labSession.create).toHaveBeenCalledWith({ data: { date: day.date, roster: expect.objectContaining({ plan: planKey(day) }) } });
 });

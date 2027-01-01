@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
-import type { LabSession } from "@/generated/prisma";
-import { planKey, resolveDay } from "./lab-hours";
+import type { CalendarDay } from "./data/lab-schedules";
+import { planKey } from "./lab-hours";
 
 // Keep report details private and ignore unrelated assignments on this document.
-export function reportKey(row: LabSession) {
+export function reportKey(row: CalendarDay) {
   return createHash("sha256").update(JSON.stringify([
-    planKey(resolveDay(row)), row.reports, row.remindOpen, row.remindClose,
+    planKey(row), row.reports, row.remindOpen, row.remindClose,
   ])).digest("hex");
 }

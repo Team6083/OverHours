@@ -17,13 +17,14 @@ import WeekPlan, { type WeekDraft } from "./WeekPlan";
 
 type Day = ShiftDay & { duties: Duties };
 type Props = {
+  editableFrom: string;
   setDirty: (value: boolean) => void; leave: (action: () => void) => void; leaveDay: (action: () => void) => void;
   dates: string[]; anchor: string; today: string; byDate: Map<string, Day>; context: DutyContext;
   select: (date: string) => void; go: (date: string) => void; month: (date: string) => void;
   mark: (day?: Day) => ReactNode; status: (day?: Day) => ReactNode;
 };
 
-export default function LabWeek({ setDirty, leave, leaveDay, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
+export default function LabWeek({ editableFrom, setDirty, leave, leaveDay, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
   const t = useTranslations("LabHours");
   const duty = useTranslations("LabDuties");
   const shifts = useTranslations("LabShifts");
@@ -74,7 +75,7 @@ export default function LabWeek({ setDirty, leave, leaveDay, dates, anchor, toda
                 </Button>}
               </HStack>
               {current?.status === "ON_REQUEST" && <Text fontSize="sm" color="fg.muted">{t("requestHint")}</Text>}
-              {current && <DutiesPanel key={current.id} day={current} context={context} compact />}
+              {current && <DutiesPanel key={current.date} day={current} context={context} compact />}
             </Stack>
           </Card.Body>
         </Card.Root>
@@ -88,7 +89,7 @@ export default function LabWeek({ setDirty, leave, leaveDay, dates, anchor, toda
           <Button size="xs" variant="ghost" onClick={() => move(today)}>{attendance("week.thisWeek")}</Button>
           <Button size="xs" variant="ghost" onClick={() => navigate(addDays(selected, 7))}>{attendance("week.next")}</Button>
         </HStack>} />
-      {context.admin ? <WeekPlan {...{ days, today, selected, setSelected, label, draft, setDraft }} series={() => select("series")} /> :
+      {context.admin ? <WeekPlan editableFrom={editableFrom} {...{ days, today, selected, setSelected, label, draft, setDraft }} series={() => select("series")} /> :
       <Stack gap={{ base: 2, md: 4 }}>
         <Text fontSize="sm" color="fg.muted" hideBelow="md">{t("description")}</Text>
         <Table.Root size={{ base: "sm", md: "md" }} tableLayout="fixed">

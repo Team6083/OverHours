@@ -61,7 +61,7 @@ function ShiftEditor({ day, members, close }: { day: ShiftDay; members: Named[];
   }
 
   function save() {
-    const input = { id: day.id, revision: snapshot.revision, duties };
+    const input = { date: day.date, revision: snapshot.revision, duties };
     if (!rosterSchema.safeParse(input).success) return setError(t("invalid"));
     if (!withinHours(day, duties)) return setError(t("outside"));
     transition(async () => {
