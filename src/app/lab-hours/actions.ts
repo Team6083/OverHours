@@ -45,13 +45,27 @@ async function createPlan(form: FormData) {
 }
 
 async function removeLayer(tx: Prisma.TransactionClient, rows: LabSession[], layer: "regular" | "period") {
-  if (!rows.length) return true;
-  const other = layer === "regular" ? "period" : "regular";
-  if (rows.some(item => item.reports?.length && !item.status && !item[other])) return false;
-  const empty = rows.filter(item => !item.status && !item[other]).map(item => item.id);
-  await tx.labSession.updateMany({ where: { id: { in: rows.map(item => item.id) } }, data: { [layer]: null } });
+  const clear: string[] = [];
+  const empty: string[] = [];
+  for (const item of rows) {
+    const day = resolveDay(item);
+    if (day.layer !== layer) {
+      clear.push(item.id);
+    } else if (item.reports?.length) {
+      // Detach the reported session without losing its ID, duties or history.
+      const { status, opens, closes, note } = day;
+      await tx.labSession.update({
+        where: { id: item.id },
+        data: { [layer]: null, seriesId: null, status, opens, closes, note },
+      });
+    } else if (day.fallback) {
+      clear.push(item.id);
+    } else {
+      empty.push(item.id);
+    }
+  }
+  if (clear.length) await tx.labSession.updateMany({ where: { id: { in: clear } }, data: { [layer]: null } });
   if (empty.length) await tx.labSession.deleteMany({ where: { id: { in: empty } } });
-  return true;
 }
 
 // The list opens the stored layer directly, even if every day has an override.
@@ -69,7 +83,7 @@ async function editRepeat(tx: Prisma.TransactionClient, row: LabSession, form: F
   const original = new Set(repeat.dates);
   const affected = rows.filter(item => original.has(item.date));
   if (form.has("remove")) {
-    if (!await removeLayer(tx, affected, layer)) return "conflict";
+    await removeLayer(tx, affected, layer);
     return row.date;
   }
 
@@ -88,7 +102,7 @@ async function editRepeat(tx: Prisma.TransactionClient, row: LabSession, form: F
   const keep = [...existing, ...affected.filter(item => wanted.has(item.date))];
   const occupied = new Set(existing.map(item => item.date));
   const create = added.filter(date => !occupied.has(date));
-  if (!await removeLayer(tx, affected.filter(item => !wanted.has(item.date)), layer)) return "conflict";
+  await removeLayer(tx, affected.filter(item => !wanted.has(item.date)), layer);
   if (keep.length) await tx.labSession.updateMany({ where: { id: { in: keep.map(item => item.id) } }, data });
   if (create.length) await tx.labSession.createMany({ data: create.map(date => ({ date, ...data })) });
   return dates[0];
@@ -104,7 +118,7 @@ async function changeSeries(tx: Prisma.TransactionClient, row: LabSession, form:
   const where = { id: { in: rows.map(item => item.id) } };
 
   if (form.has("remove")) {
-    if (!await removeLayer(tx, rows, layer)) return "conflict";
+    await removeLayer(tx, rows, layer);
     return row.date;
   }
 
