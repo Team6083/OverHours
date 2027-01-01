@@ -433,6 +433,7 @@
     "linked": "Card {card} is linked. Tap it again to clock in.",
     "newCard": "New card {card}",
     "scanToLink": "Scan with your phone and sign in to link this card to your account",
+    "moreWaiting": "{count, plural, one {# more card is} other {# more cards are}} waiting",
     "useDeviceNfc": "Use this device's NFC",
     "nfcReading": "NFC reading",
     "fullscreen": "Full screen",

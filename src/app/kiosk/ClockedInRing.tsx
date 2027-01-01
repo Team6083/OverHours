@@ -49,6 +49,7 @@ const POINTER = 189;
 const TRAIL_MS = 60;
 const LIGHT_MS = 40;
 
+const isQr = (shape: IconShape) => shape === "qr" || shape === "two";
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const ease = (n: number) => (n < 0.5 ? 4 * n ** 3 : 1 - (2 - 2 * n) ** 3 / 2);
 
@@ -91,7 +92,7 @@ export default function ClockedInRing(props: {
   /** Something else covers the circle. It stays as it was, and what changed meanwhile moves once it shows again. */
   hidden: boolean;
   icon: IconShape;
-  /** Shows in place of the icon while that is `qr` or `pad`. */
+  /** Shows in place of the icon while that is `qr`, `two` or `pad`. */
   card?: ReactNode;
   /** Colours the icon while a result shows in the middle. */
   tone?: string;
@@ -116,7 +117,7 @@ export default function ClockedInRing(props: {
   const lines = useRef<HTMLDivElement>(null);
   const wanted = useRef(iconShape);
   /** The icon as last drawn, and what it looked like when it began to turn into `shape`. */
-  const look = useRef<{ shape: IconShape; at: number; from?: { strokes: Strokes; y: number }; now?: { strokes: Strokes; y: number } }>({ shape: iconShape, at: -Infinity });
+  const look = useRef<{ shape: IconShape; at: number; kept?: boolean; from?: { strokes: Strokes; y: number }; now?: { strokes: Strokes; y: number } }>({ shape: iconShape, at: -Infinity });
   const result = useRef<HTMLDivElement>(null);
   const avatars = useRef(new Map<string, HTMLDivElement>());
   const labels = useRef(new Map<string, HTMLDivElement>());
@@ -145,7 +146,7 @@ export default function ClockedInRing(props: {
     const ranked = new Set(members.filter(person => person.inTime && person.rank && person.rank <= 3).map(person => person.id));
     const spots = new Map<string, Spot>([...seats].map(([id, seat]) => [id, { ...seat, size: seat.size * (present.has(id) || !seat.large ? 1 : LEFT_SIZE) }]));
     const aside = (hole: number) => new Map([...spots].map(([id, spot]) => [id, pushedOut(spot, hole)]));
-    const wide = { qr: aside(WIDE_HOLE.qr), pad: aside(WIDE_HOLE.pad) };
+    const wide = { qr: aside(WIDE_HOLE.qr), two: aside(WIDE_HOLE.two), pad: aside(WIDE_HOLE.pad) };
     const drawn = draw?.people.map(person => person.id) ?? [];
     const drawnAt = new Map(drawn.map((id, i) => [id, i]));
     const count = Math.max(1, drawn.length);
@@ -249,7 +250,7 @@ export default function ClockedInRing(props: {
 
       if (!still.matches) rotation.current += (Math.min(2000, now - (turnedAt.current || now)) / TURN_MS) * TURN;
       turnedAt.current = now;
-      if (look.current.shape !== wanted.current) look.current = { shape: wanted.current, at: now, from: look.current.now, now: look.current.now };
+      if (look.current.shape !== wanted.current) look.current = { shape: wanted.current, at: now, kept: isQr(look.current.shape) && isQr(wanted.current), from: look.current.now, now: look.current.now };
       const turning = still.matches || !look.current.from ? 1 : clamp((now - look.current.at) / ICON_MS);
       if (turning < 1) settled = false;
       const glide = settled && !draw && !still.matches && !grabs.current.size;
@@ -280,7 +281,7 @@ export default function ClockedInRing(props: {
 
       const grabbed = [...grabs.current.values()];
       const checkNames = now - namesAt > 100 || still.matches;
-      const wideShape = look.current.shape === "qr" || look.current.shape === "pad" ? look.current.shape : null;
+      const wideShape = isQr(look.current.shape) || look.current.shape === "pad" ? look.current.shape : null;
       const seated = wideShape ? wide[wideShape] : spots;
       let moving = !!draw || !still.matches;
       const bubbles: { key: string; label?: HTMLDivElement; x: number; y: number; radius: number; width: number; named: number }[] = [];
@@ -398,13 +399,15 @@ export default function ClockedInRing(props: {
         drawnIcon = path;
         waves.current?.setAttribute("d", path);
       }
-      // Unlike a QR code, the pad does not cover the lines it came from.
-      if (waves.current) waves.current.style.opacity = look.current.shape === "pad" ? (1 - clamp(part * 2 - 1)).toFixed(2) : "";
-      if (lines.current) put(lines.current, "opacity", part.toFixed(2));
+      // Neither shows the lines it came from: the pad has gaps, and QR codes move away from them.
+      if (waves.current) waves.current.style.opacity = look.current.kept ? "0" : wideShape ? (1 - clamp(part * 2 - 1)).toFixed(2) : "";
+      // From one QR code to two and back, they move by themselves and stay in sight.
+      const come = look.current.kept ? 1 : part;
+      if (lines.current) put(lines.current, "opacity", come.toFixed(2));
       if (card.current) {
         // Never quite 0: the browser then has its picture ready before it shows.
-        put(card.current, "opacity", Math.max(0.01, clamp(part * 2 - 1)).toFixed(2));
-        put(card.current, "transform", `translateY(${((y - iconY) * unit).toFixed(1)}px) scale(${part < 0.5 ? 1 : (0.5 + 0.5 * part).toFixed(3)})`);
+        put(card.current, "opacity", Math.max(0.01, clamp(come * 2 - 1)).toFixed(2));
+        put(card.current, "transform", `translateY(${((y - iconY) * unit).toFixed(1)}px) scale(${come < 0.5 ? 1 : (0.5 + 0.5 * come).toFixed(3)})`);
       }
       // The icon's arcs stretch into the pointer, its hub grows around their ends, and opens up at the end for the winner.
       const body = ease(clamp((morph - 0.45) / 0.55));
@@ -521,7 +524,7 @@ export default function ClockedInRing(props: {
         </svg>
       </Box>
       <Center ref={prompt} willChange="opacity" pointerEvents="none" position="absolute" inset={cardContent ? "13%" : "29%"} flexDirection="column" gap="1.6cqw" textAlign="center">
-        <Box ref={icon} flexShrink={0} w={iconShape === "pad" ? "37cqw" : `${(iconShape === "qr" ? QR_SIZE : PROMPT_ICON) / BOX * 100}cqw`}
+        <Box ref={icon} flexShrink={0} w={iconShape === "pad" ? "37cqw" : `${(isQr(iconShape) ? QR_SIZE : PROMPT_ICON) / BOX * 100}cqw`}
           aspectRatio={iconShape === "pad" ? undefined : "1"}>
           {cardContent && <Box ref={card} pointerEvents="auto" willChange="opacity, transform" style={{ opacity: 0 }}>{cardContent}</Box>}
         </Box>

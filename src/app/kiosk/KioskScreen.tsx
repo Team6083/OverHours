@@ -12,7 +12,8 @@ import { kioskBindCodeActive, kioskMembers, KioskTap, kioskTap } from "./actions
 import ClockedInRing, { Draw, ICON_MS } from "./ClockedInRing";
 import DrawMenu from "./DrawMenu";
 import KioskQr from "./KioskQr";
-import ManualCode from "./ManualCode";
+import ManualCode, { typeAt } from "./ManualCode";
+import NewCards from "./NewCards";
 import PinPad from "./PinPad";
 import { IconShape } from "./ring-layout";
 import { useHasWebNfc } from "./useHasWebNfc";
@@ -196,9 +197,10 @@ export default function KioskScreen() {
           setShown(null);
         } else if (tap.result === "unbound") {
           setAskPin(null);
-          // Newest first; the same card tapped again keeps one entry, with the code the server gave it.
+          // Newest first; the same card tapped again keeps one entry, with the code the server gave it, and its place while it shows.
           const next = { card: tap.card, code: tap.code, url: tap.bindUrl, until: started + tap.msLeft };
-          setPending(list => [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
+          setPending(list => list.slice(0, 2).some(p => p.card === tap.card) ? list.map(p => p.card === tap.card ? next : p)
+            : [next, ...list.filter(p => p.card !== tap.card)].slice(0, MAX_PENDING));
           setLinked(null);
           setShown(null);
         } else if (tap.result === "noPin") {
@@ -223,11 +225,12 @@ export default function KioskScreen() {
   const drawable = clockedIn.filter(person => person.drawTeams);
   const hasCircle = !!wide && (members.length > 0 || !!draw);
   const tapped = shown?.result === "clockedIn" || shown?.result === "clockedOut" ? shown : null;
-  // A result, the PIN pad or a single QR code shows in the middle of the circle where there is one, everything else instead of it.
-  const roomInCircle = hasCircle && !draw && pending.length < 2;
+  // A result, the PIN pad or new cards' QR codes show in the middle of the circle where there is one, everything else instead of it.
+  const roomInCircle = hasCircle && !draw;
   const inCircle = roomInCircle && !!shown && !askPin;
   const pinInCircle = roomInCircle && !!askPin;
-  const newCard = roomInCircle && !shown && !askPin ? pending[0] : undefined;
+  // The newest two, the older one on the left.
+  const newCards = roomInCircle && !shown && !askPin ? pending.slice(0, 2).reverse() : [];
   const covered = !roomInCircle && (!!askPin || !!shown || pending.length > 0);
   // The draw runs on the circle, so it is offered only while the circle shows.
   const canDraw = drawable.length > 1 && !draw && !shown && !covered && !askPin && !pending.length;
@@ -400,8 +403,8 @@ export default function KioskScreen() {
             {hasCircle && (
               <Box display={covered ? "none" : "block"}>
                 <ClockedInRing members={members} draw={draw} hidden={covered}
-                  icon={pinInCircle ? "pad" : inCircle ? style!.shape : newCard ? "qr" : "nfc"}
-                  card={pinInCircle ? pinPad : inCircle && shown.result === "noPin" ? <KioskQr value={`${window.location.origin}/cards`} w="full" /> : newCard && <KioskQr value={newCard.url} w="full" />}
+                  icon={pinInCircle ? "pad" : inCircle ? style!.shape : newCards.length ? newCards.length > 1 ? "two" : "qr" : "nfc"}
+                  card={pinInCircle ? pinPad : inCircle && shown.result === "noPin" ? <KioskQr value={`${window.location.origin}/cards`} w="full" /> : newCards.length > 0 && <NewCards cards={newCards} />}
                   tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw}>
                   {pinInCircle ? null : inCircle ? <>
                     {"name" in shown && <Heading fontSize={style!.shape === "qr" ? "4.4cqw" : "7cqw"} lineHeight="1.2" lineClamp={2}>{shown.name}</Heading>}
@@ -409,11 +412,14 @@ export default function KioskScreen() {
                       {t(`results.${shown.result}`)}
                     </Text>
                     {tapped && <Text fontSize="max(2.6cqw, 0.75rem)" color="fg.muted">{tappedAt}{stayed && <><br />{stayed}</>}</Text>}
-                  </> : newCard ? <>
-                    <Text fontSize="max(3cqw, 0.875rem)" lineHeight="1.2" fontWeight="semibold">{t("newCard", { card: newCard.card })}</Text>
-                    <Text fontSize="xs" color="fg.muted" maxW="44cqw">{t("scanToLink")}</Text>
-                    <Box maxW="40cqw"><ManualCode code={newCard.code} url={newCard.url} compact /></Box>
-                  </> : <>
+                  </> : newCards.length ? (
+                    // Room for the code above. The card's number over the QR code takes the same away below, or all would sit too high.
+                    <Stack gap={0} align="center" pt="1.25rem" mb="-11.5cqw" maxW="54cqw" fontSize="xs" color="fg.muted">
+                      {linked ? <Text fontWeight="semibold" color="green.fg">{t("linked", { card: linked })}</Text>
+                        : <Text>{pending.length > 2 ? t("moreWaiting", { count: pending.length - 2 }) : t("scanToLink")}</Text>}
+                      <Text maxW="46cqw" wordBreak="keep-all">{t("typeCode", { page: typeAt(newCards[0].url) })}</Text>
+                    </Stack>
+                  ) : <>
                     <Heading fontSize="6cqw" lineHeight="1.2">{t("prompt")}</Heading>
                     <Text fontSize="5cqw" lineHeight="1.2" fontVariantNumeric="tabular-nums" color="fg.muted"><Clock /></Text>
                     {present && <Text fontSize="max(2.6cqw, 0.75rem)" fontWeight="semibold" color="fg.muted">{present}</Text>}

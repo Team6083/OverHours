@@ -4,8 +4,8 @@ export type Spot = { x: number; y: number; size: number };
 export const BOX = 640;
 /** Kept clear in the middle for the prompt. */
 export const HOLE = 138;
-/** The same while a QR code or the PIN pad needs more room. */
-export const WIDE_HOLE = { qr: 200, pad: 235 };
+/** The same while QR codes or the PIN pad need more room. */
+export const WIDE_HOLE = { qr: 200, two: 235, pad: 235 };
 
 const TURN = 2 * Math.PI;
 /** How much a bubble grows and shrinks around its size. The places leave room for it. */
@@ -157,12 +157,14 @@ const WAVES = [[-18, 11, 3], [-7.6, 17.4, 4.6], [2.7, 23.7, 6.3], [13.1, 30, 8]]
 
 type Point = [number, number];
 /** What the icon in the middle can look like. */
-export type IconShape = "nfc" | "in" | "out" | "alert" | "timer" | "qr" | "pad";
+export type IconShape = "nfc" | "in" | "out" | "alert" | "timer" | "qr" | "two" | "pad";
 /** Four lines of the same number of points each, so any icon can turn into any other. */
 export type Strokes = Point[][];
 const STEPS = 32;
 /** The QR code's width. */
 export const QR_SIZE = 176;
+/** How far from the middle each of two is. */
+export const QR_APART = 98;
 
 /** `points` as evenly spaced ones along the same line. */
 function along(points: Point[]): Point[] {
@@ -191,6 +193,8 @@ const SHAPES: Record<Exclude<IconShape, "nfc">, Strokes> = {
   timer: lucide(arc(12, 14, 8, Math.PI / 2), arc(12, 14, 8, -Math.PI / 2), [[10, 2], [14, 2]], [[12, 14], [15, 11]]),
   // The squares in a QR code's corners.
   qr: [square(-62, -62, 15), square(-62, 62, 15), square(62, -62, 15), square(50, 50, 8)],
+  // Two of those for each of two codes.
+  two: [square(-QR_APART - 62, -62, 15), square(-QR_APART - 62, 62, 15), square(QR_APART - 62, -62, 15), square(QR_APART + 62, -62, 15)],
   // Four of its keys.
   pad: [square(-79, -40, 26), square(-79, 78, 26), square(79, -40, 26), square(79, 78, 26)],
 };

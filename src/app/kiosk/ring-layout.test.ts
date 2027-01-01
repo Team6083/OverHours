@@ -88,7 +88,7 @@ describe("stopAngle", () => {
 
 describe("iconStrokes", () => {
   it("can turn any icon into any other", () => {
-    const icons = (["nfc", "in", "out", "alert", "timer", "qr", "pad"] as const).map(shape => iconStrokes(shape, 0, 42, 189));
+    const icons = (["nfc", "in", "out", "alert", "timer", "qr", "two", "pad"] as const).map(shape => iconStrokes(shape, 0, 42, 189));
     for (const from of icons) for (const to of icons) {
       expect(mixStrokes(from, to, 0)).toEqual(from);
       const half = mixStrokes(from, to, 0.5).flat(2);
@@ -99,7 +99,7 @@ describe("iconStrokes", () => {
 });
 
 describe("pushedOut", () => {
-  it.each([[WIDE_HOLE.qr, QR_SIZE], [WIDE_HOLE.pad, 215]])("leaves room up to %i and keeps everyone apart and inside", (hole, clear) => {
+  it.each([[WIDE_HOLE.qr, QR_SIZE], [WIDE_HOLE.two, 215], [WIDE_HOLE.pad, 215]])("leaves room up to %i and keeps everyone apart and inside", (hole, clear) => {
     const { large, small } = seats(20, 15);
     const spots = [...large, ...small].map(spot => pushedOut(spot, hole));
     spots.forEach((a, i) => {

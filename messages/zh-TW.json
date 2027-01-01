@@ -433,6 +433,7 @@
     "linked": "卡片 {card} 綁定好了，再刷一次就能簽到",
     "newCard": "新卡片 {card}",
     "scanToLink": "用手機掃描並登入，就能把這張卡綁到你的帳號",
+    "moreWaiting": "還有 {count} 張卡在等",
     "useDeviceNfc": "使用這台裝置的 NFC",
     "nfcReading": "NFC 讀卡中",
     "fullscreen": "全螢幕",
