@@ -6,13 +6,14 @@ import { z } from "zod";
 import { auth, Role } from "@/auth";
 import { isCalendarDate, weekStartOf } from "@/lib/attendance";
 import { getToday } from "@/lib/data/attendance-dto";
-import { resolveDay, sessionId, statuses } from "@/lib/lab-hours";
+import { firstEditableDate, lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
+import { resolveDay, scheduleId, statuses } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
 const status = z.enum(statuses);
 const changes = z.array(z.object({
   date: z.string().refine(isCalendarDate),
-  expected: z.object({ id: sessionId, status: z.union([status, z.literal("PENDING")]) }).nullable(),
+  expected: z.object({ id: scheduleId, status: z.union([status, z.literal("PENDING")]) }).nullable(),
   status,
 })).min(1).max(7);
 
@@ -28,23 +29,22 @@ export async function saveLabWeek(input: z.infer<typeof changes>) {
   }
   try {
     const result = await prisma.$transaction(async tx => {
-      const rows = await tx.labSession.findMany({ where: { date: { in: dates } } });
-      const byDate = new Map(rows.map(row => [row.date, row]));
-      // Check every day before writing any change.
-      for (const { date, expected } of parsed.data) {
-        const row = byDate.get(date);
-        if (row ? !(row.status || row.period || row.regular) || row.id !== expected?.id || resolveDay(row).status !== expected.status : expected !== null) return "conflict";
+      await lockSchedules(tx);
+      const cutoff = await firstEditableDate(tx, today);
+      if (dates.some(date => date < cutoff)) return "conflict";
+      const rules = await schedulesFrom(tx, today);
+      const edits = parsed.data.map(input => ({ ...input, day: resolveDay(rules, input.date) }));
+      for (const { day, expected } of edits) {
+        if (day ? day.id !== expected?.id || day.status !== expected.status : expected !== null) return "conflict";
       }
-      for (const { date, status } of parsed.data) {
-        const row = byDate.get(date);
-        if (!row) {
-          await tx.labSession.create({ data: { date, status, note: "" } });
-        } else if (resolveDay(row).status !== status) {
-          // A weekly edit is a single-day override. Keep its note, times and duties.
-          const plan = row.status ? row : row.period ?? row.regular;
-          await tx.labSession.update({ where: { id: row.id }, data: {
-            status, note: plan?.note ?? "", opens: plan?.opens ?? null, closes: plan?.closes ?? null,
-          } });
+      for (const { date, status, day } of edits) {
+        if (day?.status === status) continue;
+        if (day?.layer === "single") {
+          await tx.labSchedule.update({ where: { id: day.id }, data: { status } });
+        } else {
+          const source = rules.find(r => r.id === day?.id);
+          const data = singleDay(date, { status, note: source?.note ?? "", opens: source?.opens ?? null, closes: source?.closes ?? null });
+          await tx.labSchedule.create({ data });
         }
       }
       return "saved";

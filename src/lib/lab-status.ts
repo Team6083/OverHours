@@ -1,15 +1,15 @@
 import { z } from "zod";
 
-import type { LabReport, LabSession } from "@/generated/prisma";
+import type { LabReport } from "@/generated/prisma";
 import { addDays, calendarDateInZone } from "./attendance";
 import { closeSchema } from "./closing-checklist";
-import { resolveDay } from "./lab-hours";
+import type { CalendarDay } from "./data/lab-schedules";
+import { validDate } from "./lab-hours";
 import { toWallTime } from "./zoned-time";
 
 const reminder = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable();
 export const reportSchema = z.object({
-  id: z.string().regex(/^[a-f0-9]{24}$/),
-  date: z.string(),
+  date: z.string().refine(validDate),
   revision: z.string().length(64),
   action: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open") }),
@@ -53,8 +53,8 @@ export function canUndoReport(
   return rowDate === yesterday && (!closed || calendarDateInZone(closed.at, zone) === today);
 }
 
-export function labStatus(row: LabSession, now: Date, zone: string) {
-  const day = resolveDay(row);
+export function labStatus(row: CalendarDay, now: Date, zone: string) {
+  const day = row;
   const [opened, closed] = activeReports(row.reports);
   const today = calendarDateInZone(now, zone);
   const past = row.date < today;
@@ -62,8 +62,7 @@ export function labStatus(row: LabSession, now: Date, zone: string) {
   const overnight = addDays(row.date, 1) === today && time < CLOSE_CUTOFF;
   const start = day.opens ?? row.remindOpen;
   const end = day.closes ?? row.remindClose;
-  const cancelled = day.status === "CLOSED" && day.layer === "single" &&
-    (row.period ?? row.regular)?.status === "OPEN";
+  const { cancelled } = row;
   const closedDate = closed ? calendarDateInZone(closed.at, zone) : null;
   const status = closed
     ? day.closes && closedDate === row.date && labTime(closed.at, zone) < day.closes ? "early" : "closed"

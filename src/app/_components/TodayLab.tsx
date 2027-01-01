@@ -6,10 +6,9 @@ import { LuCalendarDays, LuChevronDown, LuUserRound } from "react-icons/lu";
 
 import UserAvatar from "@/components/user/UserAvatar";
 import { getTimeZone } from "@/lib/config";
+import { readCalendar } from "@/lib/data/lab-schedules";
 import { dutyKeys } from "@/lib/lab-duties";
-import { resolveDay } from "@/lib/lab-hours";
 import { labStatus, labTime } from "@/lib/lab-status";
-import prisma from "@/lib/prisma";
 
 type Props = {
   date: string;
@@ -18,12 +17,12 @@ type Props = {
 };
 
 export default async function TodayLab({ date, names, images }: Props) {
-  const row = await prisma.labSession.findUnique({ where: { date } }).catch(error => {
+  const row = await readCalendar([date]).then(calendar => calendar.rows[0]).catch(error => {
     console.error("Failed to load today's lab schedule", error);
     return null;
   });
-  if (!row || (!row.status && !row.period && !row.regular)) return null;
-  const day = resolveDay(row);
+  if (!row) return null;
+  const day = row;
   const [live, duty] = await Promise.all([getTranslations("LabStatus"), getTranslations("LabDuties")]);
   const zone = getTimeZone();
   const { status, opened, closed } = labStatus(row, new Date(), zone);
@@ -55,7 +54,7 @@ export default async function TodayLab({ date, names, images }: Props) {
     </Collapsible.Trigger>
     <Collapsible.Content><Stack gap={2} pt={3} fontSize="sm">
       <HStack>
-        <Link href={`/lab-hours?session=${row.id}`}>{duty("todayPlan")}</Link>
+        <Link href={`/lab-hours?session=${date}`}>{duty("todayPlan")}</Link>
         <Button asChild size="xs" variant="ghost" ms="auto">
           <Link href="/lab-hours"><LuCalendarDays />{duty("weekLink")}</Link>
         </Button>

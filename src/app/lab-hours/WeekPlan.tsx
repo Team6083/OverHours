@@ -19,7 +19,8 @@ const choices = [
 type Status = typeof choices[number]["value"];
 export type WeekDraft = Record<string, { expected: Pick<LabDay, "id" | "status"> | null; status: Status }>;
 
-export default function WeekPlan({ days, today, selected, setSelected, label, series, draft, setDraft }: {
+export default function WeekPlan({ editableFrom, days, today, selected, setSelected, label, series, draft, setDraft }: {
+  editableFrom: string;
   days: { date: string; row?: LabDay }[]; today: string; selected: string;
   setSelected: (date: string) => void; label: (date: string) => string; series: () => void;
   draft: WeekDraft; setDraft: (draft: WeekDraft) => void;
@@ -31,7 +32,7 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
   const outdated = useAppOutdated();
   const message = useApiErrorMessage();
   const [error, setError] = useState("");
-  const editable = days.filter(day => day.date >= today);
+  const editable = days.filter(day => day.date >= editableFrom);
   const dirty = Object.keys(draft).length > 0;
 
   function buttons(dates: typeof days, name: string) {
@@ -39,7 +40,7 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
       {choices.map(({ value, palette, Icon }) => {
         const active = dates.length > 0 && dates.every(({ date, row }) => (draft[date]?.status ?? row?.status) === value);
         return <WeekOption key={value} active={active} palette={palette}
-          disabled={pending || !dates.length || dates[0].date < today} aria-pressed={active}
+          disabled={pending || !dates.length || dates[0].date < editableFrom} aria-pressed={active}
           aria-label={name + " " + hours(value)} title={hours(value)}
           onClick={() => {
             const next = { ...draft };
@@ -93,7 +94,7 @@ export default function WeekPlan({ days, today, selected, setSelected, label, se
             <HStack gap={2}>
               <Button size="sm" variant="plain" height="auto" minW={0} px={0}
                 fontWeight={day.date === selected ? "semibold" : "normal"}
-                color={day.date === selected ? "brand.fg" : day.date < today ? "fg.muted" : undefined}
+                color={day.date === selected ? "brand.fg" : day.date < editableFrom ? "fg.muted" : undefined}
                 aria-pressed={day.date === selected} onClick={() => setSelected(day.date)}>
                 {label(day.date)}
               </Button>
