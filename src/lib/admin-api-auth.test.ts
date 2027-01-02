@@ -23,6 +23,7 @@ const status = async (key: string | undefined, scope: Parameters<typeof verifyAp
 const joseError = (code: string) => Object.assign(new Error(code), { code });
 
 beforeEach(() => {
+  vi.stubEnv("API_ROLES_LABHOURS_READ", "lab-reader");
   vi.stubEnv("ADMIN_API_KEY", "secret");
   vi.stubEnv("AUTH_KEYCLOAK_ISSUER", ISSUER);
   vi.stubEnv("ADMIN_ROLES", "admin");
@@ -148,4 +149,13 @@ describe("static secrets", () => {
       expect(verifyCronSecret(secretRequest("admin-secret"))?.status).toBe(503);
     });
   });
+});
+
+it("isolates lab schedules from attendance and time logs", async () => {
+  expect(await status(JWT, "labhours:read")).toBe(403);
+  verifyApiToken.mockResolvedValue(["lab-reader"]);
+  expect(await status(JWT, "labhours:read")).toBe(200);
+  for (const scope of ["attendance:read", "timelogs:read", "timelogs:write", "users:read"] as const) {
+    expect(await status(JWT, scope)).toBe(403);
+  }
 });

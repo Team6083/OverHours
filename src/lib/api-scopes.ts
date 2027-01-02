@@ -3,6 +3,7 @@ import { parseCommaList } from "@/lib/auth-roles";
 /** What an Admin API caller may do. `ADMIN_API_KEY` and tokens with an admin role have every scope. */
 export const API_SCOPES = [
   "attendance:read",
+  "labhours:read",
   "timelogs:read",
   "timelogs:write",
   "users:read",

@@ -9,6 +9,7 @@ type DeliveryRow = {
 };
 
 const db = vi.hoisted(() => ({
+  lab: vi.fn(),
   session: null as { user: { id: string; role: string } } | null,
   teams: [] as { id: string; name: string; parentTeamId: string | null }[],
   rules: [] as RuleRow[],
@@ -28,6 +29,8 @@ vi.mock("../prisma", () => {
   const ruleMatches = (rule: RuleRow, where: Partial<RuleRow>) =>
     Object.entries(where).every(([key, value]) => rule[key as keyof RuleRow] === value);
   const prisma = {
+    labSchedule: { findMany: db.lab },
+    labSession: { findMany: async () => [] },
     team: {
       findMany: async () => db.teams,
       findUnique: async ({ where }: { where: { id: string } }) => db.teams.find(team => team.id === where.id) ?? null,
@@ -80,13 +83,14 @@ vi.mock("../prisma", () => {
         return Object.assign(row, rest);
       },
       updateMany: async ({ where, data }: {
-        where: { ruleId: string; runKey: string; result: string | { in: string[] }; nextAttemptAt?: { lte: Date }; sentAt?: Date | { lt: Date } };
+        where: { ruleId: string; runKey: string | { startsWith: string }; result: string | { in: string[] }; nextAttemptAt?: { lte: Date }; sentAt?: Date | { lt: Date } };
         data: Omit<Partial<DeliveryRow>, "failures" | "remindedUserIds">
           & { failures?: number | { increment: number }; remindedUserIds?: { push: string[] } };
       }) => {
         const results = typeof where.result === "string" ? [where.result] : where.result.in;
         const { sentAt } = where;
-        const rows = db.deliveries.filter(row => row.ruleId === where.ruleId && row.runKey === where.runKey && results.includes(row.result)
+        const rows = db.deliveries.filter(row => row.ruleId === where.ruleId
+          && (typeof where.runKey === "string" ? row.runKey === where.runKey : row.runKey.startsWith(where.runKey.startsWith)) && results.includes(row.result)
           && (!where.nextAttemptAt || (row.nextAttemptAt && row.nextAttemptAt <= where.nextAttemptAt.lte))
           && (!sentAt || (sentAt instanceof Date ? row.sentAt?.getTime() === sentAt.getTime() : row.sentAt && row.sentAt < sentAt.lt)));
         const { failures, remindedUserIds, ...rest } = data;
@@ -538,6 +542,11 @@ describe("setTeamReminderWebhook", () => {
     await setTeamReminderWebhook(PARENT, "https://hooks.example.test/fixed");
     expect(db.deliveries[0]).toMatchObject({ result: "failed", failures: 0, remindedUserIds: ["u2"], nextAttemptAt: new Date("2026-11-13T21:00:00Z") });
 
+    db.deliveries = ["2026-11-13:labLate", "2026-11-12:labLate"].map(runKey =>
+      ({ ruleId: "r1", runKey, result: "gaveUp", remindedUserIds: [], failures: 5, nextAttemptAt: null }));
+    await setTeamReminderWebhook(PARENT, "https://hooks.example.test/fixed");
+    expect(db.deliveries.map(row => row.result)).toEqual(["failed", "gaveUp"]);
+
     db.deliveries[0].result = "sent";
     await setTeamReminderWebhook(PARENT, "https://hooks.example.test/other");
     expect(db.deliveries[0].result).toBe("sent");
@@ -561,4 +570,18 @@ describe("setTeamReminderWebhook", () => {
     await setTeamReminderWebhook(CHILD, "https://hooks.example.test/mech");
     expect(db.rules).toEqual([expect.objectContaining({ teamId: CHILD, enabled: false, target: { url: "https://hooks.example.test/mech" } })]);
   });
+});
+
+it("delivers the two opt-in lab notices independently, once each without attendance", async () => {
+  await saveTeamReminder(PARENT, { enabled: false, time: "20:00", daysAhead: 7, weekdays: [], labTomorrow: true, labLate: true });
+  db.lab.mockResolvedValue([{ start: "2020-01-01", end: null, layer: "regular", weekdays: [0, 1, 2, 3, 4, 5, 6], id: "a".repeat(24), status: "OPEN",
+    note: "", opens: "19:00", closes: "21:00" }]);
+  const send = () => sendDueReminders(evening, "https://overhours.example.test");
+  fetchMock.mockResolvedValueOnce({ ok: false, status: 500 });
+  expect((await send()).map(run => run.result)).toEqual(["failed", "sent"]);
+  expect(await send()).toEqual([]);
+  await sendDueReminders(new Date(+evening + 300000), "https://overhours.example.test");
+  expect(db.deliveries.map(d => d.result)).toEqual(["sent", "sent"]);
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  expect(fetchMock.mock.calls[1][1].body).toContain("/lab-hours?session=");
 });

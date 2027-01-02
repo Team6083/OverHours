@@ -75,5 +75,5 @@ export function labStatus(row: CalendarDay, now: Date, zone: string) {
   const next = closed ? null
     : opened ? (row.date === today || overnight ? "close" : null)
       : row.date === today && (day.status === "OPEN" || day.status === "ON_REQUEST" || day.status === "PENDING") ? "open" : null;
-  return { status, next, opened, closed } as const;
+  return { status, cancelled, next, opened, closed } as const;
 }

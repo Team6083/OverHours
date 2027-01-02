@@ -281,6 +281,8 @@ The roles must be in the access token, which they are by default (`realm_access`
 
 ### Team reminders
 
+Teams can independently enable two lab notifications on the same webhook. The daily reminder time controls tomorrow’s plan. The overdue notice uses today’s planned opening or reminder time and stops at closing time. It skips days with no required opener. Both default to off, work with attendance reminders disabled, and use separate daily delivery and retry records in the existing scheduler.
+
 Each team can remind its members in Slack to fill in their availability. Admins set it on the team's page under
 `/admin/teams`:
 
@@ -361,6 +363,7 @@ same syntax as `ADMIN_ROLES`, and a token with any of those roles gets the permi
 | Permission | Roles from | Endpoints |
 | --- | --- | --- |
 | `attendance:read` | `API_ROLES_ATTENDANCE_READ` | `GET /api/admin/attendance` |
+| `labhours:read` | `API_ROLES_LABHOURS_READ` | `GET /api/admin/lab-hours` |
 | `timelogs:read` | `API_ROLES_TIMELOGS_READ` | `GET /api/admin/timelogs`, `GET /api/admin/timelogs/{id}`, `GET /api/admin/timelogs/locked` |
 | `timelogs:write` | `API_ROLES_TIMELOGS_WRITE` | `POST /api/admin/timelogs`, `PUT` / `DELETE /api/admin/timelogs/{id}` |
 | `users:read` | `API_ROLES_USERS_READ` | `GET /api/admin/users`, `GET /api/admin/users/{id}` |
@@ -380,8 +383,59 @@ Endpoints:
 - `POST /api/admin/jobs/auto-lock` — lock every session past the daily cut-off; for an external scheduler; uses `CRON_SECRET`, not `ADMIN_API_KEY` (see [Auto-lock](#auto-lock))
 - `POST /api/admin/jobs/attendance-reminders` — send each team's daily Slack reminder once its time has passed; uses `CRON_SECRET` (see [Team reminders](#team-reminders))
 - `GET /api/admin/timelogs/{id}` / `PUT /api/admin/timelogs/{id}` / `DELETE /api/admin/timelogs/{id}`
+- `GET /api/admin/lab-hours` — read-only lab schedule, duties and open/close status for a date range or single date (see [Lab hours API](#lab-hours-api))
 
 The full OpenAPI 3.0 schema is available at [`/openapi/admin-api.json`](public/openapi/admin-api.json).
+
+### Lab hours API
+
+External integrations read lab schedules, duty assignments and open/close status via `GET /api/admin/lab-hours`
+using a scope-limited Keycloak access token whose role is listed in `API_ROLES_LABHOURS_READ` (permission
+`labhours:read`), rather than `ADMIN_API_KEY`:
+
+```bash
+LABHOURS_TOKEN="<scope-limited-keycloak-access-token>"
+
+# Date-range query (inclusive YYYY-MM-DD in server TZ, at most 92 days)
+curl -H "Authorization: Bearer $LABHOURS_TOKEN" \
+  "https://overhours.example.com/api/admin/lab-hours?start=2027-01-11&end=2027-01-17"
+
+# Single-session lookup by calendar date (mutually exclusive with start/end)
+curl -H "Authorization: Bearer $LABHOURS_TOKEN" \
+  "https://overhours.example.com/api/admin/lab-hours?session=2027-01-11"
+```
+
+The endpoint supports two mutually exclusive query modes (mixing `session` with `start` or `end`, or repeating any
+parameter, returns `400 invalid_request`):
+
+- **Range query (`start` and `end`)**: inclusive `YYYY-MM-DD` calendar dates in `data.timeZone` (the server's `TZ`),
+  spanning at most 92 days (`start <= end`). Returns matching sessions ordered by `date` ascending (or an empty
+  `sessions` array when none exist).
+- **Single-session query (`session`)**: looks up one `YYYY-MM-DD` date and returns a one-element
+  `sessions` array, or `404 not_found` if the session no longer exists.
+
+Responses carry `Cache-Control: private, no-store`. `date`, `opens`, `closes`, `remindOpen` and `remindClose` are
+local to `data.timeZone`, while `asOf`, `openedAt`, `closedAt` and `updatedAt` are UTC ISO 8601 instants. Each
+session includes a relative `claimPath` (such as `/lab-hours?session=2027-01-11`); resolve it against your configured
+OverHours base URL (for example `https://overhours.example.com/lab-hours?session=2027-01-11`).
+
+**Cancellation and removal:**
+
+- **Cancellation**: overriding an ordinarily open day to `CLOSED` keeps the session in its date range with
+  `plan: "CLOSED"`, `status: "cancelled"` and `cancelled: true` (whereas a normal day off has `status: "off"` and
+  `cancelled: false`). If an actual report exists, its live status takes precedence. Check `cancelled` separately.
+- **Removal**: if no rule covers a date, its lookup returns `404 not_found`. Removing an override can instead reveal the underlying schedule.
+
+**Comparing snapshots and avoiding duplicate notifications on retry:**
+
+- Index snapshots by `date`. The `id` field is an alias for `date`. `updatedAt` is null until a date-specific record exists. Schedule changes can leave it unchanged.
+- Diff the session's material fields (`date`, `plan`, `opens`, `closes`, `note`, `status`, `cancelled`,
+  `remindOpen`, `remindClose`, `openedAt`, `closedAt`, `openerRequired`, `opener`, `closer`) instead of relying only on `updatedAt`:
+  time-driven `status` transitions (such as `scheduled` → `lateOpen` or `open` → `lateClose`) and updates to an
+  assigned member's display name (`opener.name` / `closer.name`) happen without modifying the session's `updatedAt`.
+- Do **not** include `asOf` in change detection or deduplication keys: `asOf` changes on every request, so using it
+  would treat retries as new changes and emit duplicates. Key deduplication on the session `id` plus the relevant
+  state/field values so retries after transient errors stay idempotent.
 
 ## Card readers
 
@@ -440,7 +494,7 @@ anyone takes a duty. To change dates, close the old day and open another. Closin
 The new day has its own assignments. Merging users transfers duties and deleting a user leaves them vacant.
 
 Run `npx prisma db push` before serving requests to create the schedule, write lock and unique session date index.
-`LabSchedule` stores one rule per range or single day. `LabSession` stores only date-specific duties.
+`LabSchedule` stores one rule per range or single day. `LabSession` stores date-specific duties, reminders and reports.
 This replaces the unshipped expanded-day prototype. No migration of prototype schedules is included.
 
 ## Deployment
