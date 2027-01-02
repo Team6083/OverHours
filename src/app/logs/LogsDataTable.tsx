@@ -46,7 +46,7 @@ function formatLogDuration(inTime: Date, outTime: Date): string {
 }
 
 export default function LogsDataTable(props: {
-  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "outVia" | "outCard">[];
+  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "inReader" | "outVia" | "outCard" | "outReader">[];
   userInfo: Record<string, { name: string, avatarUrl?: string }>;
   showAdminActions?: boolean;
 }) {

@@ -157,6 +157,16 @@ describe("tapCard", () => {
     expect(timelog.clockOutUser).toHaveBeenCalledWith("a", undefined, { via: "Card", card: "B2C3" });
   });
 
+  it("passes on the name of the kiosk the card was tapped on", async () => {
+    db.cards = [card("a")];
+    await tapCard("04A1B2C3", NOW, undefined, "Door tablet");
+    expect(timelog.clockInUser).toHaveBeenCalledWith("a", { via: "Card", card: "B2C3", reader: "Door tablet" });
+
+    db.currentlyIn.add("a");
+    await tapCard("04A1B2C3", later(60_000), undefined, "Workshop");
+    expect(timelog.clockOutUser).toHaveBeenCalledWith("a", undefined, { via: "Card", card: "B2C3", reader: "Workshop" });
+  });
+
   it("counts a tap right after the last one, and records when the card was used", async () => {
     db.cards = [card("a", NOW)];
     await expect(tapCard("04A1B2C3", later(1000))).resolves.toMatchObject({ result: "clockedIn" });

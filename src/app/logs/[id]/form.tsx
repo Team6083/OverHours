@@ -34,8 +34,11 @@ export default function LogForm(props: {
   const t = useTranslations("LogEditPage.form");
   const tLock = useTranslations("LogEditPage.form.lock");
   const tVia = useTranslations("ClockVia");
-  const via = (how?: TimeLogDTO["inVia"], card?: string) =>
-    !how ? "-" : how === "Card" && card ? tVia("card", { card: maskUid(card) }) : tVia(how);
+  const via = (how?: TimeLogDTO["inVia"], card?: string, reader?: string) => {
+    if (!how) return "-";
+    if (how !== "Card" || !card) return tVia(how);
+    return reader ? tVia("cardAt", { card: maskUid(card), reader }) : tVia("card", { card: maskUid(card) });
+  };
 
   const tzOffset = new Date().getTimezoneOffset();
 
@@ -210,12 +213,12 @@ export default function LogForm(props: {
           </DataList.Item>
           <DataList.Item>
             <DataList.ItemLabel>{tVia("inLabel")}</DataList.ItemLabel>
-            <DataList.ItemValue>{via(timeLog.inVia, timeLog.inCard)}</DataList.ItemValue>
+            <DataList.ItemValue>{via(timeLog.inVia, timeLog.inCard, timeLog.inReader)}</DataList.ItemValue>
           </DataList.Item>
           {timeLog.status === "DONE" && (
             <DataList.Item>
               <DataList.ItemLabel>{tVia("outLabel")}</DataList.ItemLabel>
-              <DataList.ItemValue>{via(timeLog.outVia, timeLog.outCard)}</DataList.ItemValue>
+              <DataList.ItemValue>{via(timeLog.outVia, timeLog.outCard, timeLog.outReader)}</DataList.ItemValue>
             </DataList.Item>
           )}
           {wasLocked && <>

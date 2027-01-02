@@ -142,7 +142,7 @@ describe("admin log writes", () => {
   it("keeps how a log was clocked only for the times and owner an edit leaves alone", async () => {
     const inTime = new Date("2026-11-16T10:00:00Z");
     const outTime = new Date("2026-11-16T12:00:00Z");
-    const card = { inVia: "Card", inCard: "B2C3", outVia: "Card", outCard: "B2C3" };
+    const card = { inVia: "Card", inCard: "B2C3", inReader: "Door tablet", outVia: "Card", outCard: "B2C3", outReader: "Workshop" };
     const done = { status: "DONE" as const, inTime, outTime, notes: "edited" };
     // Stored times carry milliseconds; the edit form only sends whole seconds.
     const stored = { inTime: new Date("2026-11-16T10:00:00.456Z"), outTime: new Date("2026-11-16T12:00:00.789Z") };
@@ -154,14 +154,14 @@ describe("admin log writes", () => {
 
     reset();
     await updateTimeLog("c", { userId: "u1", ...done, outTime: new Date("2026-11-16T13:00:00Z") });
-    expect(db.logs[0]).toMatchObject({ inVia: "Card", outVia: null, outCard: null });
+    expect(db.logs[0]).toMatchObject({ inVia: "Card", inReader: "Door tablet", outVia: null, outCard: null, outReader: null });
 
     reset();
     await updateTimeLog("c", { userId: "u1", ...done, inTime: new Date("2026-11-16T09:00:00Z") });
-    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, outVia: "Card" });
+    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, inReader: null, outVia: "Card", outReader: "Workshop" });
 
     reset();
     await updateTimeLog("c", { userId: "u2", ...done });
-    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, outVia: null, outCard: null });
+    expect(db.logs[0]).toMatchObject({ inVia: null, inCard: null, inReader: null, outVia: null, outCard: null, outReader: null });
   });
 });

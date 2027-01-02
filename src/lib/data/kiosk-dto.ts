@@ -30,7 +30,7 @@ async function approvedDevice(now: Date) {
 
   const device = await prisma.kioskDevice.findUnique({
     where: { tokenHash: hashToken(token) },
-    select: { id: true, expiresAt: true, revokedAt: true, userId: true },
+    select: { id: true, name: true, expiresAt: true, revokedAt: true, userId: true },
   });
   return !device || device.revokedAt || device.expiresAt <= now ? null : device;
 }
@@ -43,7 +43,7 @@ async function ownerPresent(device: { userId: string | null }) {
 }
 
 /** The device this request comes from, if it may read cards now. Someone's own phone needs its owner signed in on it. */
-async function currentDevice(now: Date) {
+export async function currentDevice(now = new Date()) {
   const device = await approvedDevice(now);
   if (!device || !(await ownerPresent(device))) return null;
 
