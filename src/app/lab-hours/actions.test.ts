@@ -50,6 +50,18 @@ it("stores a single open-ended rule and never expands sessions", async () => {
   expect(db.labSession.findMany).not.toHaveBeenCalled();
 });
 
+it("requires an end for new and edited periods even when the form submits a regular layer", async () => {
+  const fields = { start: today, end: "", status: "OPEN" };
+  expect(await saveHours(null, form({ ...fields, layer: "period" }))).toBe("invalid");
+  const camp = { ...period, end: "2027-01-31" };
+  db.labSchedule.findMany.mockResolvedValue([camp]);
+  const edit = { ...fields, layer: "regular", whole: "period", rule: camp.id, expected: repeatKey(listPlans([camp], today)[0]) };
+  expect(await saveHours(null, form(edit))).toBe("invalid");
+  expect(db.labSchedule.update).not.toHaveBeenCalled();
+  expect(db.labSchedule.create).not.toHaveBeenCalled();
+  expect(await saveHours(null, form({ ...edit, end: today }))).toBe(today);
+});
+
 it("rejects same-layer overlaps even under a single-day override", async () => {
   db.labSchedule.findMany.mockResolvedValue([single, rule]);
   const create = { start: today, end: today, status: "OPEN" };
