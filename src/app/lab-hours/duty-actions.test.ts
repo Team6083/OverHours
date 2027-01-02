@@ -113,9 +113,32 @@ it("keeps members from changing past duties but still lets admins fix them", asy
   expect(await changeDuty({ ...claim, date: past, action: { type: "manage", next: { ...all, userId: other } } })).toBe("saved");
 });
 
-it("does not replay a conflicting write over a simultaneous claim", async () => {
-  db.labSession.update.mockRejectedValue(Object.assign(new Error(), { code: "P2034" }));
+it.each(["P2034", "P2002", "P2028"])("retries %s when another duty changed but the requested slot is still free", async code => {
+  db.labScheduleLock.upsert.mockRejectedValueOnce(Object.assign(new Error("Transaction with { txnNumber: 2 } has been aborted."), { code }));
+  db.labSession.findUnique.mockResolvedValue({ ...row, closer: { ...all, userId: other } });
+  expect(await changeDuty(claim)).toBe("saved");
+  expect(db.labScheduleLock.upsert).toHaveBeenCalledTimes(2);
+  expect(db.labSession.update).toHaveBeenCalledExactlyOnceWith({ where: { date }, data: { opener: { ...all, userId: db.viewer } } });
+});
+
+it("does not retry a transaction error with an unknown outcome", async () => {
+  const error = Object.assign(new Error("Transaction not found"), { code: "P2028" });
+  db.labScheduleLock.upsert.mockRejectedValueOnce(error);
+  await expect(changeDuty(claim)).rejects.toBe(error);
+  expect(db.labScheduleLock.upsert).toHaveBeenCalledTimes(1);
+});
+
+it("stops after three retries when writes keep conflicting", async () => {
+  db.labScheduleLock.upsert.mockRejectedValue(Object.assign(new Error(), { code: "P2034" }));
   expect(await changeDuty(claim)).toBe("changed");
+  expect(db.labScheduleLock.upsert).toHaveBeenCalledTimes(4);
+});
+
+it("does not replay a conflicting write over a simultaneous claim", async () => {
+  db.labSession.findUnique.mockResolvedValueOnce(row).mockResolvedValue({ ...row, opener: { ...all, userId: other } });
+  db.labSession.update.mockRejectedValueOnce(Object.assign(new Error(), { code: "P2034" }));
+  expect(await changeDuty(claim)).toBe("changed");
+  expect(db.labSession.findUnique).toHaveBeenCalledTimes(2);
   expect(db.labSession.update).toHaveBeenCalledTimes(1);
 });
 
