@@ -31,6 +31,7 @@ function makeSession(overrides: Partial<CalendarDay> = {}): CalendarDay {
   return {
     id: SESSION_ID,
     date: SESSION_ID, layer: "single", fallback: null, cancelled: false, stored: true,
+    roster: null,
     opener: null,
     closer: null,
     status: "OPEN",

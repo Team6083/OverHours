@@ -13,10 +13,12 @@ import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { canReportOpening, type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { listPlans, validDate } from "@/lib/lab-hours";
+import { rosterView } from "@/lib/lab-shifts";
 import { activeReports, canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { reportKey } from "@/lib/report-key";
 import { redirectToSignIn } from "@/lib/require-sign-in";
+import { rosterKey } from "@/lib/roster-key";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
 import ChecklistSettings from "./ChecklistSettings";
 import Schedule from "./Schedule";
@@ -45,7 +47,10 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
   const editableFrom = sessions.some(s => s.date === today && s.reports.length) ? addDays(today, 1) : today;
   const plans = admin ? listPlans(rules, editableFrom) : [];
   if (linked && !admin && !rows.some(row => row.date === linked)) notFound();
-  const ids = rows.flatMap(row => dutyKeys.flatMap(key => row[key]?.userId ?? []));
+  const ids = rows.flatMap(row => [
+    ...dutyKeys.flatMap(key => row[key]?.userId ?? []),
+    ...row.roster?.duties.flatMap(d => d.shifts.flatMap(s => s.userId ?? [])) ?? [],
+  ]);
   const [members, groups, user, locale] = await Promise.all([
     prisma.user.findMany({
       where: admin ? {} : { id: { in: ids } },
@@ -67,9 +72,18 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.filter(row => requested.includes(row.date)).map(({ id, date, layer, fallback, status, opens, closes, note, reports, opener, closer }) => ({
-    id, date, layer, fallback, status, opens, closes, note, checklist: activeReports(reports)[1]?.checklist, duties: { opener: dutyView(opener), closer: dutyView(closer) },
-  }));
+  const names = new Map(members.map(m => [m.id, m.name]));
+  const days = rows.filter(row => requested.includes(row.date)).map(row => {
+    const { id, date, layer, fallback, status, opens, closes, note } = row;
+    const day = { id, date, layer, fallback, status, opens, closes, note };
+    return {
+      ...day, checklist: activeReports(row.reports)[1]?.checklist,
+      duties: { opener: dutyView(row.opener), closer: dutyView(row.closer) },
+      coverage: rosterView(day, row.roster, names),
+      editor: admin && day.status === "OPEN" && day.date >= today
+        ? { revision: rosterKey(row), duties: row.roster?.duties ?? [] } : undefined,
+    };
+  });
   const now = new Date();
   const zone = getTimeZone();
   const candidates = dates.includes(today) ? rows.filter(item => item.date === today || (!admin && item.date === yesterday)) : [];

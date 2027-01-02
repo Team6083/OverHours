@@ -37,7 +37,7 @@ export async function readCalendar(dates: string[], adminFrom?: string, tx: Tx =
     const cancelled = day.layer === "single" && day.status === "CLOSED" &&
       resolveDay(rules.filter(r => r.layer !== "single"), date)?.status === "OPEN";
     return [{
-      ...day, cancelled, stored: !!session, updatedAt: session?.updatedAt ?? null,
+      ...day, cancelled, roster: session?.roster ?? null, stored: !!session, updatedAt: session?.updatedAt ?? null,
       opener: session?.opener ?? null, closer: session?.closer ?? null,
       remindOpen: session?.remindOpen ?? null, remindClose: session?.remindClose ?? null, reports: session?.reports ?? [],
     }];

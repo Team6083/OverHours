@@ -8,10 +8,11 @@ import { MemberCombobox, toaster, useApiErrorMessage, useAppOutdated } from "@te
 import { LuLink, LuSettings2 } from "react-icons/lu";
 
 import { allowsMemberOpening, type Duties, type Duty, type DutyChange, type DutyContext, type DutyKey, dutyKeys, policies } from "@/lib/lab-duties";
-import type { LabDay } from "@/lib/lab-hours";
+import type { ShiftDay } from "@/lib/lab-shifts";
 import { changeDuty } from "./duty-actions";
+import { Shifts } from "./Shifts";
 
-type Props = { compact?: boolean; day: LabDay & { duties: Duties }; context: DutyContext };
+type Props = { compact?: boolean; day: ShiftDay & { duties: Duties }; context: DutyContext };
 
 function Settings({ opener, current, context, open, save, cancel, busy, saving }: {
   opener: boolean; current: Duty; context: DutyContext; open: boolean; save: (next: Duty, expected: Duty) => void; cancel: () => void; busy: boolean; saving: boolean;
@@ -122,6 +123,7 @@ export default function DutiesPanel({ day, context, compact }: Props) {
             ? t("group", { team: duty.teamName ?? t("unknown") }) : t(duty.policy)}</Text>}
       </Stack>;
     })}
+    <Shifts key={String(!!day.editor)} day={day} members={context.members} />
     {error && <Alert.Root status="error"><Alert.Indicator /><Alert.Title>{error}</Alert.Title></Alert.Root>}
     <Button variant="outline" size="xs" onClick={async () => {
       const href = new URL("/lab-hours?session=" + day.date, window.location.origin).href;

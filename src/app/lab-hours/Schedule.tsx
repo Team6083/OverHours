@@ -13,12 +13,14 @@ import MonthGrid from "@/components/common/MonthGrid";
 import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
 import type { ClosingSnapshot } from "@/generated/prisma";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
-import type { LabDay, PlanSummary } from "@/lib/lab-hours";
+import type { PlanSummary } from "@/lib/lab-hours";
+import type { ShiftDay } from "@/lib/lab-shifts";
 import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
 import LabWeek from "./LabWeek";
 import PlanList from "./PlanList";
+import { ShiftDraft } from "./Shifts";
 
 const colors = { OPEN: "green", ON_REQUEST: "cyan", CLOSED: "red", PENDING: "orange", empty: "gray" };
 const symbols = { OPEN: LuCircleCheck, ON_REQUEST: LuCheck, PENDING: LuCircleHelp, CLOSED: LuCircleX, empty: LuMinus };
@@ -33,7 +35,7 @@ type Props = {
   canManage: boolean; plans: PlanSummary[];
   reporting?: React.ReactNode;
   settings?: React.ReactNode;
-  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
+  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (ShiftDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
 export default function Schedule({ editableFrom, reporting, settings, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
@@ -52,17 +54,20 @@ export default function Schedule({ editableFrom, reporting, settings, canManage,
   const router = useRouter();
   const [picked, setPicked] = useState(anchor);
   const [dirty, setDirty] = useState(false);
+  const [weekShift, markWeek] = useState(false);
+  const [modalShift, markModal] = useState(false);
   const { ask, dialog } = useUnsavedDialog();
-  const leave = (action: () => void) => ask(dirty, action);
+  const unsaved = dirty || weekShift || modalShift;
+  const leave = (action: () => void) => ask(unsaved, action);
   const url = (date: string, edit = admin) => `/lab-hours?start=${date}${edit ? "&manage=1" : ""}`;
   const monthUrl = (month: string) => `${url(anchor)}&view=month&month=${month}`;
-  const close = () => {
+  const close = () => ask(modalShift, () => {
     select(null);
     if (calendar || linked) router.replace(url(anchor), { scroll: false });
-  };
-  const badge = (value: LabDay["status"]) =>
+  });
+  const badge = (value: ShiftDay["status"]) =>
     <Badge colorPalette={colors[value]} size="sm" px="1" justifyContent="center" whiteSpace="nowrap">{t(value)}</Badge>;
-  const status = (row?: LabDay) => badge(row?.status ?? "PENDING");
+  const status = (row?: ShiftDay) => badge(row?.status ?? "PENDING");
 
   const repeat = plans.find(plan => plan.layer !== "single" && plan.id === (selected === "repeat" ? editing : current?.id));
   const form = selected && admin && (selected === "repeat" ? !!repeat : selected === "series" || selected >= editableFrom) &&
@@ -73,7 +78,7 @@ export default function Schedule({ editableFrom, reporting, settings, canManage,
       select(null);
       if (calendar && date.slice(0, 7) !== calendar) return monthUrl(date.slice(0, 7));
       if (!linked && (calendar || dates.includes(date))) return;
-      if (!dirty) return url(date);
+      if (!unsaved) return url(date);
       leave(() => router.push(url(date)));
     }} />;
 
@@ -92,13 +97,15 @@ export default function Schedule({ editableFrom, reporting, settings, canManage,
         setEditing(plan.id);
         select("repeat");
       }} />}
-    <LabWeek editableFrom={editableFrom} setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
+    <ShiftDraft.Provider value={markWeek}>
+    <LabWeek editableFrom={editableFrom} setDirty={setDirty} leave={leave} leaveDay={action => ask(weekShift, action)} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}
       go={date => router.push(url(date), { scroll: false })}
       month={date => {
         setPicked(date);
         router.replace(monthUrl(date.slice(0, 7)), { scroll: false });
       }} />
+    </ShiftDraft.Provider>
     <Text color="fg.muted" fontSize="xs">{zone}</Text>
     <Dialog.Root size="sm" placement="center" scrollBehavior="inside" lazyMount unmountOnExit
       open={!!calendar || !!selected} onOpenChange={e => { if (!e.open) close(); }}>
@@ -109,7 +116,7 @@ export default function Schedule({ editableFrom, reporting, settings, canManage,
             <Dialog.Header pe={12}>
               <HStack gap={1}>
                 {calendar && <IconButton size="xs" variant="ghost" aria-label={attendance("back")}
-                  onClick={() => selected ? select(null) : close()}>
+                  onClick={() => selected ? ask(modalShift, () => select(null)) : close()}>
                   <LuChevronLeft />
                 </IconButton>}
                 <Dialog.Title>{!selected ? t("month") : selected === "series" ? t("create") : selected === "repeat" ? t("whole") : full(selected)}</Dialog.Title>
@@ -131,9 +138,9 @@ export default function Schedule({ editableFrom, reporting, settings, canManage,
                 </Flex>
               </MonthGrid>}
               {selected === "repeat" && !repeat && <Text>{t("conflict")}</Text>}
+              {current && <ShiftDraft.Provider value={markModal}><DutiesPanel key={current.date} day={current} context={context} /></ShiftDraft.Provider>}
               {current?.checklist && <ChecklistResult key={`checklist:${current.date}`} snapshot={current.checklist} />}
-              {current && <DutiesPanel key={current.date} day={current} context={context} />}
-              {current && admin && form ? <Disclosure key={selected} label={duty("edit")}>
+              {current && admin && form ? <Disclosure key={selected} label={duty("edit")} hidden={modalShift}>
                 <Box pt="4">{form}</Box>
               </Disclosure> : form}
               {selected && !admin && !current && <Button variant="outline" onClick={() => select(null)}>{t("dismiss")}</Button>}

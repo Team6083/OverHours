@@ -56,8 +56,26 @@ type LabReport {
   checklist ClosingSnapshot?
 }
 
+type LabShift {
+  start  String
+  end    String
+  userId String? @db.ObjectId
+}
+
+type NamedDuty {
+  name       String
+  continuous Boolean
+  shifts     LabShift[]
+}
+
+type LabRoster {
+  plan   String
+  duties NamedDuty[]
+}
+
 // One stable identity per date. Existing flat records are explicit day plans.
 model LabSession {
+  roster      LabRoster?
   reports     LabReport[]
   remindOpen  String?
   remindClose String?

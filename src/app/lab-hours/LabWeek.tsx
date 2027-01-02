@@ -10,25 +10,30 @@ import { LuSettings2 } from "react-icons/lu";
 import { DayControls, WeekOption, WeekStrip } from "@/components/common/WeekControls";
 import { addDays, shortDate } from "@/lib/attendance";
 import { type Duties, type DutyContext, dutyKeys } from "@/lib/lab-duties";
-import type { LabDay } from "@/lib/lab-hours";
+import type { ShiftDay } from "@/lib/lab-shifts";
 import DutiesPanel from "./DutiesPanel";
+import { ShiftList } from "./Shifts";
 import WeekPlan, { type WeekDraft } from "./WeekPlan";
 
-type Day = LabDay & { duties: Duties };
+type Day = ShiftDay & { duties: Duties };
 type Props = {
   editableFrom: string;
-  setDirty: (value: boolean) => void; leave: (action: () => void) => void;
+  setDirty: (value: boolean) => void; leave: (action: () => void) => void; leaveDay: (action: () => void) => void;
   dates: string[]; anchor: string; today: string; byDate: Map<string, Day>; context: DutyContext;
   select: (date: string) => void; go: (date: string) => void; month: (date: string) => void;
   mark: (day?: Day) => ReactNode; status: (day?: Day) => ReactNode;
 };
 
-export default function LabWeek({ editableFrom, setDirty, leave, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
+export default function LabWeek({ editableFrom, setDirty, leave, leaveDay, dates, anchor, today, byDate, context, select, go, month, mark, status }: Props) {
   const t = useTranslations("LabHours");
   const duty = useTranslations("LabDuties");
+  const shifts = useTranslations("LabShifts");
   const attendance = useTranslations("Attendance");
   const format = useFormatter();
-  const [selected, setSelected] = useState(anchor);
+  const [selected, pick] = useState(anchor);
+  const setSelected = (date: string) => {
+    if (date !== selected) leaveDay(() => pick(date));
+  };
   const [draft, setDraft] = useState<WeekDraft>({});
   const dirty = Object.keys(draft).length > 0;
   useEffect(() => {
@@ -44,6 +49,8 @@ export default function LabWeek({ editableFrom, setDirty, leave, dates, anchor, 
   const move = (date: string) => dates.includes(date) ? setSelected(date) : navigate(date);
   const edit = () => select(selected);
   const days = dates.map(date => ({ date, row: byDate.get(date) }));
+
+  const scheduled = days.flatMap(({ row }) => row?.coverage.length ? [row] : []);
 
   return <SimpleGrid columns={{ base: 1, md: 5 }} gapX={8} gapY={{ base: 3, md: 6 }}>
     <GridItem colSpan={{ base: 1, md: 2 }} minW={0}>
@@ -123,6 +130,13 @@ export default function LabWeek({ editableFrom, setDirty, leave, dates, anchor, 
             </Table.Row>)}
           </Table.Body>
         </Table.Root>
+      </Stack>}
+      {scheduled.length > 0 && <Stack mt={5} gap={3}>
+        <Text fontWeight="semibold">{shifts("week")}</Text>
+        {scheduled.map(row => <HStack key={row.id} align="start" gap={3} pt={3} borderTopWidth="1px">
+          <Button variant="plain" size="sm" px={0} height="auto" onClick={() => select(row.date)}>{label(row.date)}</Button>
+          <Stack flex={1} minW={0} gap={3}><ShiftList day={row} /></Stack>
+        </HStack>)}
       </Stack>}
     </GridItem>
   </SimpleGrid>;
