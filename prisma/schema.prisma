@@ -8,6 +8,60 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+enum LabLayer {
+  regular
+  period
+  single
+}
+
+model LabSchedule {
+  id       String        @id @default(auto()) @map("_id") @db.ObjectId
+  layer    LabLayer
+  start    String
+  end      String?
+  weekdays Int[]
+  status   LabPlanStatus
+  opens    String?
+  closes   String?
+  note     String        @default("")
+
+  @@index([start, end])
+}
+
+// Serialize overlapping range checks, including concurrent inserts into an empty range.
+model LabScheduleLock {
+  id       String @id @map("_id")
+  revision Int    @default(0)
+}
+
+model LabSession {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  date      String   @unique
+  opener    LabDuty?
+  closer    LabDuty?
+  updatedAt DateTime @updatedAt
+}
+
+type LabDuty {
+  policy LabDutyPolicy
+  teamId String?       @db.ObjectId
+  userId String?       @db.ObjectId
+}
+
+enum LabDutyPolicy {
+  NOT_REQUIRED
+  ADMIN
+  ALL
+  TEAM
+}
+
+enum LabPlanStatus {
+  ON_REQUEST
+  OPEN
+  CLOSED
+  PENDING
+}
+
 model User {
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   createdAt DateTime @default(now())

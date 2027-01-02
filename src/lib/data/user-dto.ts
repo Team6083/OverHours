@@ -3,6 +3,7 @@ import { auth, Role } from "@/auth";
 import { User } from "@/generated/prisma";
 import prisma from "../prisma";
 import { maskName } from "../util";
+import { reassignLabDuties } from "./lab-duty-users";
 import { removeUsersFromAllTeams } from "./team-dto";
 
 export type UserDTO = {
@@ -167,6 +168,7 @@ export async function deleteUsers(ids: string[]) {
 
   const payload = await prisma.$transaction(async (tx) => {
     await removeUsersFromAllTeams(tx, ids);
+    await reassignLabDuties(tx, ids, null);
     return tx.user.deleteMany({ where: { id: { in: ids } } });
   });
 
@@ -228,6 +230,7 @@ export async function adminUpdateUser(id: string, data: {
 export async function adminDeleteUser(id: string): Promise<UserDTO> {
   const user = await prisma.$transaction(async (tx) => {
     await removeUsersFromAllTeams(tx, [id]);
+    await reassignLabDuties(tx, [id], null);
     return tx.user.delete({ where: { id } });
   });
 

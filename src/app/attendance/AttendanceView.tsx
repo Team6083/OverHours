@@ -9,14 +9,15 @@ import {
     Badge, Button, Card, Dialog, GridItem, HStack, IconButton, Menu, Portal, SimpleGrid, Stack, Table, Text,
 } from "@chakra-ui/react";
 import { TitleBar, toaster, useAppOutdated } from "@team6083/ui";
-import { LuCalendarSync, LuCheck, LuCheckCheck, LuChevronLeft, LuChevronRight, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
+import { LuCalendarSync, LuCheck, LuCheckCheck, LuCopy, LuSave, LuUsers, LuWandSparkles, LuX } from "react-icons/lu";
 
+import { DayControls, WeekOption, WeekStrip } from "@/components/common/WeekControls";
 import {
     addDays, applyPattern, ATTENDANCE_STATUSES, AttendanceStatus, copyFromWeekBefore, DayStatus, shortDate, STATUS_PALETTE, weekdayOf, weekStartOf,
 } from "@/lib/attendance";
 import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getMyWeekAnswers, savePattern, saveWeek } from "./actions";
-import { boardGroups, DATE_LABEL, MonthOverviewButton, NameGroup, TodayButton, UserListDialog } from "./AttendanceParts";
+import { boardGroups, NameGroup, UserListDialog } from "./AttendanceParts";
 
 const STATUS_ICONS: Record<AttendanceStatus, IconType> = { WILL_COME: LuCheckCheck, AVAILABLE: LuCheck, UNAVAILABLE: LuX };
 
@@ -36,15 +37,7 @@ function StatusButtons(props: {
         const active = current === value;
         const Icon = STATUS_ICONS[value];
         return (
-          <Button
-            key={value}
-            size="xs"
-            rounded="full"
-            px={{ base: 2.5, md: 3 }}
-            variant={active ? "solid" : "outline"}
-            colorPalette={active ? STATUS_PALETTE[value] : "gray"}
-            color={active ? undefined : "fg.muted"}
-            disabled={disabled}
+          <WeekOption key={value} active={active} palette={STATUS_PALETTE[value]} disabled={disabled}
             aria-pressed={active}
             aria-label={`${label} ${t(`status.${value}`)}`}
             title={t(`status.${value}`)}
@@ -52,7 +45,7 @@ function StatusButtons(props: {
           >
             <Icon />
             <Text as="span" hideBelow="md">{t(`status.${value}`)}</Text>
-          </Button>
+          </WeekOption>
         );
       })}
     </HStack>
@@ -203,62 +196,19 @@ export default function AttendanceView(props: {
     <SimpleGrid columns={{ base: 1, md: 5 }} gapX={8} gapY={{ base: 3, md: 6 }}>
       <GridItem colSpan={{ base: 1, md: 2 }} minW={0}>
         <Stack gap={3}>
-          <SimpleGrid columns={7} gap={1.5}>
-            {board.map(day => {
-              const weekday = format.dateTime(new Date(`${day.date}T00:00:00Z`), { timeZone: "UTC", weekday: "short" });
-              const active = day.date === selectedDay.date;
-
-              return (
-                <Button
-                  key={day.date}
-                  variant="outline"
-                  colorPalette={active ? "brand" : "gray"}
-                  bg={active ? "brand.subtle" : undefined}
-                  borderColor={active ? "brand.solid" : undefined}
-                  rounded="lg"
-                  height="auto"
-                  minW={0}
-                  px={0}
-                  py={1.5}
-                  flexDirection="column"
-                  gap={0}
-                  aria-pressed={active}
-                  aria-label={dayLabel(day.date)}
-                  onClick={() => setSelected(day.date)}
-                >
-                  <Text fontSize="2xs" color="fg.muted">{weekday}</Text>
-                  <Text fontSize="md" fontWeight={day.date === today ? "bold" : "medium"} color={day.date < today ? "fg.muted" : undefined}>
-                    {Number(day.date.slice(8))}
-                  </Text>
-                  <Text fontSize="2xs" fontWeight="semibold" whiteSpace="nowrap">
-                    {ATTENDANCE_STATUSES.map((status, index) => (
-                      <Text as="span" key={status}>
-                        {index > 0 && <Text as="span" color="fg.muted">·</Text>}
-                        <Text as="span" color={`${STATUS_PALETTE[status]}.fg`}>{day[status].length}</Text>
-                      </Text>
-                    ))}
-                  </Text>
-                </Button>
-              );
-            })}
-          </SimpleGrid>
+          <WeekStrip days={board} selected={selectedDay.date} today={today} label={dayLabel} select={setSelected}
+            summary={day => ATTENDANCE_STATUSES.map((status, index) => (
+              <Text as="span" key={status}>
+                {index > 0 && <Text as="span" color="fg.muted">·</Text>}
+                <Text as="span" color={`${STATUS_PALETTE[status]}.fg`}>{day[status].length}</Text>
+              </Text>
+            ))} />
 
           <Card.Root w="full" size="sm">
             <Card.Header>
               <HStack justify="space-between">
-                <HStack gap={1}>
-                  <IconButton size="xs" variant="ghost" aria-label={t("day.previous")}
-                    onClick={() => goToDay(addDays(selectedDay.date, -1), false)}>
-                    <LuChevronLeft />
-                  </IconButton>
-                  <Card.Title {...DATE_LABEL}>{dayLabel(selectedDay.date)}</Card.Title>
-                  <IconButton size="xs" variant="ghost" aria-label={t("day.next")}
-                    onClick={() => goToDay(addDays(selectedDay.date, 1), false)}>
-                    <LuChevronRight />
-                  </IconButton>
-                  <TodayButton isToday={selectedDay.date === today} onClick={() => goToDay(today, false)} />
-                  <MonthOverviewButton onClick={() => setDetails("month")} />
-                </HStack>
+                <DayControls date={selectedDay.date} label={dayLabel(selectedDay.date)} today={today}
+                  move={date => goToDay(date, false)} month={() => setDetails("month")} />
                 {/* Icon only on a phone, where the day's arrows need the room; two components, like ClockUserInPopover. */}
                 <IconButton size="xs" variant="ghost" aria-label={t("findPerson")} hideFrom="sm" onClick={() => setDetails("week")}>
                   <LuUsers />
