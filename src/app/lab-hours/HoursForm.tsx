@@ -44,6 +44,7 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState<FormData | null>(null);
   const [layer, setLayer] = useState<typeof layers[number]>("regular");
+  const period = (repeat?.layer ?? layer) === "period";
   const [state, setState] = useState<LabDay["status"]>(source?.status ?? "OPEN");
   const [timed, setTimed] = useState(!!source?.opens);
   const [range, setRange] = useState([minutes(source?.opens ?? "09:00"), minutes(source?.closes ?? "21:00")]);
@@ -109,7 +110,7 @@ function Editor({ start, today, row, repeat, series, onDone, onCancel }: Props) 
         </>}
         <Flex gap="3" wrap="wrap">
           <Stack as="label" gap={2} flex="1" minW="0">{t("from")}<Input required name="start" type="date" min={today} defaultValue={repeat?.start ?? start} /></Stack>
-          <Stack as="label" gap={2} flex="1" minW="0">{t("to")}<Input name="end" type="date" min={today} defaultValue={repeat?.end ?? ""} /></Stack>
+          <Stack as="label" gap={2} flex="1" minW="0">{period ? t("periodEnd") : t("to")}<Input required={period} name="end" type="date" min={today} defaultValue={repeat?.end ?? ""} /></Stack>
         </Flex>
         <fieldset>
           <legend>{t("repeat")}</legend>
