@@ -11,8 +11,10 @@ import { LuCheck, LuChevronLeft, LuCircleCheck, LuCircleHelp, LuCircleX, LuMinus
 import Disclosure from "@/components/common/Disclosure";
 import MonthGrid from "@/components/common/MonthGrid";
 import { useUnsavedDialog } from "@/components/common/useUnsavedDialog";
+import type { ClosingSnapshot } from "@/generated/prisma";
 import { type Duties, type DutyContext } from "@/lib/lab-duties";
 import type { LabDay, PlanSummary } from "@/lib/lab-hours";
+import { ChecklistResult } from "./ClosingChecklist";
 import DutiesPanel from "./DutiesPanel";
 import HoursForm from "./HoursForm";
 import LabWeek from "./LabWeek";
@@ -28,12 +30,13 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 
 type Props = {
   editableFrom: string;
-  reporting?: React.ReactNode;
   canManage: boolean; plans: PlanSummary[];
-  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
+  reporting?: React.ReactNode;
+  settings?: React.ReactNode;
+  dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties; checklist?: ClosingSnapshot | null })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ editableFrom, reporting, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ editableFrom, reporting, settings, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -77,6 +80,7 @@ export default function Schedule({ editableFrom, reporting, canManage, plans, da
   return <PageColumn><Stack gap="6">
     {reporting}
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
+      {settings}
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
       <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
         {t(admin ? "viewMember" : "viewAdmin")}
@@ -127,6 +131,7 @@ export default function Schedule({ editableFrom, reporting, canManage, plans, da
                 </Flex>
               </MonthGrid>}
               {selected === "repeat" && !repeat && <Text>{t("conflict")}</Text>}
+              {current?.checklist && <ChecklistResult key={`checklist:${current.date}`} snapshot={current.checklist} />}
               {current && <DutiesPanel key={current.date} day={current} context={context} />}
               {current && admin && form ? <Disclosure key={selected} label={duty("edit")}>
                 <Box pt="4">{form}</Box>

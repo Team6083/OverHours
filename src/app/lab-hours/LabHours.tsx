@@ -7,16 +7,18 @@ import { auth, Role } from "@/auth";
 import { addDays, isMonth, monthDates, shortDate, weekDates, weekStartOf } from "@/lib/attendance";
 import { getTimeZone } from "@/lib/config";
 import { getToday } from "@/lib/data/attendance-dto";
+import { getChecklist } from "@/lib/data/closing-checklist";
 import { readCalendar } from "@/lib/data/lab-schedules";
 import { getAllCurrentlyInTimelogDTOs } from "@/lib/data/timelog-dto";
 import { getAllUserNames } from "@/lib/data/user-dto";
 import { canReportOpening, type Duty, dutyKeys, eligibleFor, vacant } from "@/lib/lab-duties";
 import { listPlans, validDate } from "@/lib/lab-hours";
-import { canUndoReport, labStatus } from "@/lib/lab-status";
+import { activeReports, canUndoReport, labStatus } from "@/lib/lab-status";
 import prisma from "@/lib/prisma";
 import { reportKey } from "@/lib/report-key";
 import { redirectToSignIn } from "@/lib/require-sign-in";
 import { parseLocalizedNames, teamDisplayName } from "@/lib/team-names";
+import ChecklistSettings from "./ChecklistSettings";
 import Schedule from "./Schedule";
 import LabControls from "../_components/LabControls";
 
@@ -65,8 +67,8 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
       eligible: isAdmin || eligibleFor(value, user?.teamIds ?? [], teams),
     };
   }
-  const days = rows.filter(row => requested.includes(row.date)).map(({ id, date, layer, fallback, status, opens, closes, note, opener, closer }) => ({
-    id, date, layer, fallback, status, opens, closes, note, duties: { opener: dutyView(opener), closer: dutyView(closer) },
+  const days = rows.filter(row => requested.includes(row.date)).map(({ id, date, layer, fallback, status, opens, closes, note, reports, opener, closer }) => ({
+    id, date, layer, fallback, status, opens, closes, note, checklist: activeReports(reports)[1]?.checklist, duties: { opener: dutyView(opener), closer: dutyView(closer) },
   }));
   const now = new Date();
   const zone = getTimeZone();
@@ -83,24 +85,26 @@ export default async function LabHours({ searchParams }: { searchParams: Promise
     if (admin ? !reminders : item.date !== today && (!opened || (closed && !undo))) return [];
     return [{ item, status, next: activeNext, undo, reminders }];
   });
+  const needsClose = bars.some(bar => bar.next === "close");
+  const template = admin || needsClose ? await getChecklist() : undefined;
   let reporting;
   if (bars.length) {
-    const needsNames = bars.some(bar => bar.next === "close");
     const [t, duty, logs, users] = await Promise.all([
       getTranslations("LabStatus"), getTranslations("LabDuties"),
-      needsNames ? getAllCurrentlyInTimelogDTOs() : [],
-      needsNames ? getAllUserNames() : [],
+      needsClose ? getAllCurrentlyInTimelogDTOs() : [],
+      needsClose ? getAllUserNames() : [],
     ]);
     const names = new Map(users.map(user => [user.id, user.name]));
     const inside = logs.map(log => names.get(log.userId) ?? duty("unknown"));
     reporting = <Stack gap={2}>
       {bars.map(({ item, status, next, undo, reminders }) => <HStack key={item.date} wrap="wrap" justify="space-between">
         <Text fontSize="sm">{item.date === today ? duty("todayPlan") : shortDate(item.date)} · {t(status)}</Text>
-        <LabControls key={item.date} snapshot={{ date: item.date, revision: reportKey(item) }}
+        <LabControls key={item.date} template={template} snapshot={{ date: item.date, revision: reportKey(item) }}
           next={next} undo={undo} reminders={reminders} names={inside} />
       </HStack>)}
     </Stack>;
   }
-  return <Schedule editableFrom={editableFrom} reporting={reporting} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
+  const settings = admin && template && <ChecklistSettings key={template.version} template={template} />;
+  return <Schedule editableFrom={editableFrom} reporting={reporting} settings={settings} plans={plans} canManage={isAdmin} key={`${admin}:${target}:${anchor}`} {...{ dates, anchor, today, calendar, linked }} rows={days}
     zone={zone} context={{ viewer, admin, today, members: admin ? members : [], teams: admin ? teams : [] }} />;
 }

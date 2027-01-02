@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 
 import { auth, Role } from "@/auth";
 import { calendarDateInZone } from "@/lib/attendance";
+import { closingSnapshot } from "@/lib/closing-checklist";
 import { getTimeZone } from "@/lib/config";
+import { getChecklist } from "@/lib/data/closing-checklist";
 import { lockSchedules, readCalendar } from "@/lib/data/lab-schedules";
 import { canReportOpening } from "@/lib/lab-duties";
 import { canUndoReport, labStatus, type ReportInput, reportSchema } from "@/lib/lab-status";
@@ -43,7 +45,9 @@ export async function reportLab(input: ReportInput) {
           if (!admin && last.actorId !== actorId) return "forbidden";
         } else if (action.kind !== next) return "changed";
         if (action.kind === "open" && !canReportOpening(row.opener, actorId, admin)) return "forbidden";
-        const report = { kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
+        const checklist = action.kind === "close" ? closingSnapshot(await getChecklist(tx), action) : null;
+        if (typeof checklist === "string") return checklist;
+        const report = { checklist, kind: action.kind, actorId, at, reason: action.kind === "undo" ? action.reason : null };
         if (row.stored) await tx.labSession.update({ where: { date }, data: { reports: { set: [...row.reports, report] } } });
         else await tx.labSession.create({ data: { date, reports: [report] } });
       }

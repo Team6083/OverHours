@@ -19,7 +19,11 @@ const date = "2027-01-04";
 const at = (time: string) => new Date(date + "T" + time + ":00+08:00");
 const snapshot = { date, revision: "" };
 const row = { ...snapshot, id: "2".repeat(24), layer: "regular", fallback: null, note: "", remindOpen: null, remindClose: null, cancelled: false, stored: true, opener: { userId: "member", teamId: null, policy: "ADMIN", anyoneCanOpen: false }, status: "OPEN", opens: "09:00", closes: "21:00", updatedAt: new Date(123), reports: [] } as unknown as CalendarDay;
-const opened = { kind: "open", actorId: "member", at: at("09:12"), reason: null };
+vi.mock("@/lib/data/closing-checklist", () => ({
+  getChecklist: () => ({ version: 1, labels: ["Power", "Windows"], block: false }),
+}));
+const close = { kind: "close", checked: true, version: 1, states: ["done", "na"], confirmed: false } satisfies ReportInput["action"];
+const opened = { checklist: null, kind: "open", actorId: "member", at: at("09:12"), reason: null };
 const closed = { ...opened, kind: "close", at: at("21:05") };
 const submit = (action: ReportInput["action"]) => reportLab({ ...snapshot, action });
 const state = (time: string, changes: Partial<CalendarDay> = {}) =>
@@ -86,18 +90,18 @@ it("checks the current opener even when the plan and reports have not changed", 
   useRow({ ...row, opener: { ...other, anyoneCanOpen: true } });
   expect(await submit({ kind: "open" })).toBe("saved");
   useRow({ ...row, opener: other, reports: [{ ...opened, actorId: "someone-else" }] });
-  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  expect(await submit(close)).toBe("saved");
 });
 
 it("allows a member to report once and rejects stale or out-of-order actions", async () => {
-  expect(await submit({ kind: "close", checked: true })).toBe("changed");
+  expect(await submit(close)).toBe("changed");
   expect(await submit({ kind: "open" })).toBe("saved");
   useRow({ ...row, reports: [opened] });
   expect(await submit({ kind: "open" })).toBe("changed");
-  expect(await submit({ kind: "close", checked: true })).toBe("saved");
-  expect(await reportLab({ ...snapshot, revision: "0".repeat(64), action: { kind: "close", checked: true } })).toBe("changed");
+  expect(await submit(close)).toBe("saved");
+  expect(await reportLab({ ...snapshot, revision: "0".repeat(64), action: close })).toBe("changed");
   vi.setSystemTime(new Date("2027-01-06T00:00:00+08:00"));
-  expect(await submit({ kind: "close", checked: true })).toBe("changed");
+  expect(await submit(close)).toBe("changed");
   expect(db.labSession.update).toHaveBeenCalledTimes(2);
 });
 
@@ -108,7 +112,7 @@ it("takes a closing until 04:00 the next morning in the lab zone", async () => {
   expect(labStatus({ ...row, reports: [opened] }, night, "Asia/Taipei")).toMatchObject({ status: "lateClose", next: "close" });
   expect(labStatus({ ...row, opens: null, closes: null, reports: [opened] }, night, "Asia/Taipei").status).toBe("open");
   expect(labStatus(row, night, "Asia/Taipei")).toMatchObject({ status: "unopened", next: null });
-  expect(await submit({ kind: "close", checked: true })).toBe("saved");
+  expect(await submit(close)).toBe("saved");
   db.labSession.update.mockClear();
   const afterMidnight = new Date("2027-01-05T04:00:00+08:00");
   vi.setSystemTime(afterMidnight);
@@ -116,7 +120,7 @@ it("takes a closing until 04:00 the next morning in the lab zone", async () => {
   expect(labStatus({ ...row, reports: [opened] }, afterMidnight, "Asia/Taipei")).toMatchObject({
     status: "unclosed", next: null,
   });
-  expect(await submit({ kind: "close", checked: true })).toBe("changed");
+  expect(await submit(close)).toBe("changed");
   const closedNextDay = { ...closed, at: afterMidnight };
   expect(labStatus({ ...row, reports: [opened, closedNextDay] }, afterMidnight, "Asia/Taipei").status).toBe("closed");
   useRow({ ...row, reports: [opened, closedNextDay] });
@@ -170,7 +174,7 @@ it("keeps the original when the reporter or admin retracts a mistake", async () 
   expect(await submit({ ...undo, reason: " " })).toBe("invalid");
   expect(await submit(undo)).toBe("saved");
   const reports = db.labSession.update.mock.calls[0][0].data.reports.set;
-  expect(reports).toEqual([opened, { ...undo, actorId: "member", at: expect.any(Date) }]);
+  expect(reports).toEqual([opened, { ...undo, checklist: null, actorId: "member", at: expect.any(Date) }]);
   expect(state("10:00", { reports })).toBe("lateOpen");
   useRow({ ...row, reports: [opened, { ...closed, actorId: "other" }] });
   expect(await submit(undo)).toBe("forbidden");
@@ -187,6 +191,21 @@ it("limits reminders to admins and handles a concurrent write", async () => {
   expect(await submit(reminders)).toBe("saved");
   db.labSession.update.mockRejectedValue(Object.assign(new Error(), { code: "P2034" }));
   expect(await submit({ kind: "open" })).toBe("changed");
+});
+
+it("checks the current template and stores the answers only after a warning is acknowledged", async () => {
+  useRow({ ...row, reports: [opened] });
+  expect(await submit({ ...close, version: 0 })).toBe("checklistChanged");
+  expect(await submit({ ...close, states: ["done"] })).toBe("checklistChanged");
+  expect(await submit({ ...close, states: ["na", "unchecked"] })).toBe("incomplete");
+  expect(await reportLab({ ...snapshot, action: { kind: "close", checked: true } } as ReportInput)).toBe("invalid");
+  expect(db.labSession.update).not.toHaveBeenCalled();
+  expect(await submit({ ...close, states: ["na", "unchecked"], confirmed: true })).toBe("saved");
+  const reports = db.labSession.update.mock.calls[0][0].data.reports.set;
+  expect(reports[1].checklist).toEqual({ labels: ["Power", "Windows"], states: ["na", "unchecked"], block: false });
+  useRow({ ...row, reports });
+  expect(await submit({ kind: "undo", reason: "Mistake" })).toBe("saved");
+  expect(db.labSession.update.mock.calls[1][0].data.reports.set[1]).toEqual(reports[1]);
 });
 
 it("creates the date record for the first report on an unassigned day", async () => {

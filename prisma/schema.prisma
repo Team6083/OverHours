@@ -8,6 +8,20 @@ generator client {
   output   = "../src/generated/prisma"
 }
 
+// One team-wide template. A close report keeps its own copy after later edits.
+model LabChecklist {
+  id      String   @id @map("_id")
+  version Int
+  labels  String[]
+  block   Boolean
+}
+
+type ClosingSnapshot {
+  labels String[]
+  states String[]
+  block  Boolean
+}
+
 enum LabLayer {
   regular
   period
@@ -39,8 +53,10 @@ type LabReport {
   actorId String   @db.ObjectId
   at      DateTime
   reason  String?
+  checklist ClosingSnapshot?
 }
 
+// One stable identity per date. Existing flat records are explicit day plans.
 model LabSession {
   reports     LabReport[]
   remindOpen  String?
