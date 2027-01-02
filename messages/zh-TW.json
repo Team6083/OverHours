@@ -415,6 +415,7 @@
     "Admin": "管理員",
     "Card": "刷卡",
     "card": "刷卡 {card}",
+    "cardAt": "刷卡 {card} · {reader}",
     "inBadge": "{how}簽到",
     "outBadge": "{how}簽退",
     "inLabel": "簽到方式",

@@ -159,7 +159,7 @@ const sortingFn = (a: TableData, b: TableData, sortBy: [string, 1 | -1] | null) 
 }
 
 export default function LogsLegacyTable(props: {
-  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "outVia" | "outCard">[];
+  logs: Pick<TimeLogDTO, "id" | "userId" | "inTime" | "outTime" | "status" | "notes" | "inVia" | "inCard" | "inReader" | "outVia" | "outCard" | "outReader">[];
   userInfo: Record<string, { name: string, avatarUrl?: string }>;
   showAdminActions?: boolean;
 }) {

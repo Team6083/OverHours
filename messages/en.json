@@ -415,6 +415,7 @@
     "Admin": "Admin",
     "Card": "Card",
     "card": "Card {card}",
+    "cardAt": "Card {card} · {reader}",
     "inBadge": "In: {how}",
     "outBadge": "Out: {how}",
     "inLabel": "Clocked in by",

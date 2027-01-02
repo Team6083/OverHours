@@ -25,8 +25,11 @@ export type TimeLogDTO = {
   inVia?: ClockVia;
   /** The last four digits of the card's UID when clocked in or out with a card (older logs may hold the full UID). */
   inCard?: string;
+  /** The name the kiosk device had when the card was tapped; absent for readers on the Admin API. */
+  inReader?: string;
   outVia?: ClockVia;
   outCard?: string;
+  outReader?: string;
 
   createdAt: Date;
   updatedAt: Date;
@@ -56,8 +59,10 @@ function prismaTimeLogToDTO(timeLog: TimeLog): TimeLogDTO {
     lockedById: timeLog.lockedById ?? undefined,
     inVia: timeLog.inVia ?? undefined,
     inCard: timeLog.inCard ?? undefined,
+    inReader: timeLog.inReader ?? undefined,
     outVia: timeLog.outVia ?? undefined,
     outCard: timeLog.outCard ?? undefined,
+    outReader: timeLog.outReader ?? undefined,
     createdAt: timeLog.createdAt,
     updatedAt: timeLog.updatedAt,
   };
@@ -302,12 +307,12 @@ export async function clockIn(userId: string): Promise<TimeLogDTO> {
   return clockInUser(userId, { via: session?.user.id === userId ? "Web" : "Admin" });
 }
 
-export type ClockedBy = { via: ClockVia; card?: string };
+export type ClockedBy = { via: ClockVia; card?: string; reader?: string };
 
 /** Clock-in without a session check, for callers that authorized the request another way (a card reader's token). */
 export async function clockInUser(userId: string, by: ClockedBy): Promise<TimeLogDTO> {
   const newTimeLog = await writeOpenLog(userId, tx => tx.timeLog.create({
-    data: { userId, status: "CurrentlyIn", inTime: new Date(), inVia: by.via, inCard: by.card },
+    data: { userId, status: "CurrentlyIn", inTime: new Date(), inVia: by.via, inCard: by.card, inReader: by.reader },
   }));
   return prismaTimeLogToDTO(newTimeLog);
 }
@@ -368,7 +373,11 @@ async function closeCurrentlyInLog(
   }
 
   const { count } = await prisma.timeLog.updateMany({
-    where, data: { status: "Done", outTime: now, notes: notesValue, outVia: by?.via ?? null, outCard: by?.card ?? null },
+    where,
+    data: {
+      status: "Done", outTime: now, notes: notesValue,
+      outVia: by?.via ?? null, outCard: by?.card ?? null, outReader: by?.reader ?? null,
+    },
   });
   return { result: "done", log: count > 0 ? await prisma.timeLog.findUnique({ where: { id: log.id } }) : null };
 }
@@ -624,7 +633,10 @@ function clockViaAfterEdit(
   const keepIn = sameUser && sec(before?.inTime) === sec(after.inTime);
   const keepOut = sameUser && before?.status === "Done" && after.status === "Done"
     && sec(before.outTime) === sec(after.outTime);
-  return { ...(keepIn ? {} : { inVia: null, inCard: null }), ...(keepOut ? {} : { outVia: null, outCard: null }) };
+  return {
+    ...(keepIn ? {} : { inVia: null, inCard: null, inReader: null }),
+    ...(keepOut ? {} : { outVia: null, outCard: null, outReader: null }),
+  };
 }
 
 export async function deleteTimeLogs(timeLogIds: string[]) {

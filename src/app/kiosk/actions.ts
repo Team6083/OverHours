@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 
 import { maskUid, normalizeUid } from "@/lib/cards";
 import { isCurrentBindCode, tapCard } from "@/lib/data/card-dto";
-import { getKioskMembers, isKioskRequest, KioskMemberDTO, pairingState, startPairing } from "@/lib/data/kiosk-dto";
+import { currentDevice, getKioskMembers, KioskMemberDTO, pairingState, startPairing } from "@/lib/data/kiosk-dto";
 
 export type KioskTap =
   | { result: "clockedIn"; name: string; at?: Date }
@@ -25,14 +25,15 @@ async function publicOrigin(): Promise<string> {
  * reader (`source: "keyboard"`) also needs its user's PIN: `pin` is null until they entered it.
  */
 export async function kioskTap(raw: string, source: "nfc" | "keyboard" = "keyboard", pin: string | null = null): Promise<KioskTap> {
-  if (!(await isKioskRequest())) return { result: "forbidden" };
+  const device = await currentDevice();
+  if (!device) return { result: "forbidden" };
 
   const uid = normalizeUid(raw);
   if (!uid) return { result: "invalid" };
 
   try {
     const now = new Date();
-    const tap = await tapCard(uid, now, source === "keyboard" ? pin : undefined);
+    const tap = await tapCard(uid, now, source === "keyboard" ? pin : undefined, device.name);
     if (tap.result === "unbound") {
       const bindUrl = `${await publicOrigin()}/cards/bind?code=${tap.code}`;
       return { result: "unbound", card: maskUid(uid), code: tap.code, bindUrl, msLeft: tap.expiresAt.getTime() - now.getTime() };

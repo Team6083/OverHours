@@ -6,7 +6,7 @@ const cards = vi.hoisted(() => ({ tapCard: vi.fn(), isCurrentBindCode: vi.fn() }
 vi.mock("server-only", () => ({}));
 vi.mock("@/auth", () => ({ auth: async () => state.session }));
 vi.mock("@/lib/data/card-dto", () => cards);
-vi.mock("@/lib/data/kiosk-dto", () => ({ isKioskRequest: async () => !!state.session?.user.canTapCards }));
+vi.mock("@/lib/data/kiosk-dto", () => ({ currentDevice: async () => (state.session?.user.canTapCards ? { name: "Door tablet" } : null) }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "kiosk.example.test", "x-forwarded-proto": "https" }) }));
 
 import { kioskBindCodeActive, kioskTap } from "./actions";
@@ -40,7 +40,7 @@ describe("kioskTap", () => {
   it("shows the name for a linked card", async () => {
     cards.tapCard.mockResolvedValue({ result: "clockedIn", user: { id: "a", name: "A" } });
     await expect(kioskTap("04:a1:b2:c3")).resolves.toEqual({ result: "clockedIn", name: "A" });
-    expect(cards.tapCard).toHaveBeenCalledWith("04A1B2C3", expect.any(Date), null);
+    expect(cards.tapCard).toHaveBeenCalledWith("04A1B2C3", expect.any(Date), null, "Door tablet");
   });
 
   it("says how long a clock-out's session was", async () => {
@@ -54,10 +54,10 @@ describe("kioskTap", () => {
     cards.tapCard.mockResolvedValue({ result: "pinRequired", user: { id: "a", name: "A" } });
     await expect(kioskTap("04A1B2C3", "keyboard")).resolves.toEqual({ result: "pinRequired", name: "A" });
     await kioskTap("04A1B2C3", "keyboard", "2468");
-    expect(cards.tapCard).toHaveBeenLastCalledWith("04A1B2C3", expect.any(Date), "2468");
+    expect(cards.tapCard).toHaveBeenLastCalledWith("04A1B2C3", expect.any(Date), "2468", "Door tablet");
 
     await kioskTap("04A1B2C3", "nfc", "2468");
-    expect(cards.tapCard).toHaveBeenLastCalledWith("04A1B2C3", expect.any(Date), undefined);
+    expect(cards.tapCard).toHaveBeenLastCalledWith("04A1B2C3", expect.any(Date), undefined, "Door tablet");
   });
 
   it("builds the bind link for an unbound card from AUTH_URL, or the request host", async () => {

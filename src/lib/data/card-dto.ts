@@ -21,9 +21,9 @@ const bindCutoff = (now: Date) => new Date(now.getTime() - BIND_MS);
  * What a card reader does when a card is tapped: a bound card clocks its user in, or out if they are clocked in;
  * an unbound card gets a bind code for `BIND_MS`, the same one until it expires. The caller must have checked the reader's `cards:tap` permission.
  * With `pin`, a bound card also needs its user's kiosk PIN (`null`: not entered yet) for the directions
- * `KIOSK_PIN_REQUIRED_FOR` covers; for readers anyone could type into.
+ * `KIOSK_PIN_REQUIRED_FOR` covers; for readers anyone could type into. `reader` is the kiosk device's name, kept on the log.
  */
-export async function tapCard(uid: string, now = new Date(), pin?: string | null): Promise<TapResult> {
+export async function tapCard(uid: string, now = new Date(), pin?: string | null, reader?: string): Promise<TapResult> {
   const card = await prisma.card.findUnique({
     where: { uid },
     include: { user: { select: { id: true, name: true, kioskPinHash: true, kioskPinLockedUntil: true } } },
@@ -79,9 +79,10 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   // Every tap counts; a session that ends too soon is handled like any clock-out (OVERHOURS_TIMELOG_MIN_DURATION_SEC).
   await prisma.card.update({ where: { id: card.id }, data: { lastUsedAt: now } });
 
+  const by = { via: "Card" as const, card: uid.slice(-4), reader };
   if (!clockedIn) {
     try {
-      const log = await clockInUser(user.id, { via: "Card", card: uid.slice(-4) });
+      const log = await clockInUser(user.id, by);
       return { result: "clockedIn", user, inTime: log.inTime };
     } catch (error) {
       // Clocked in by someone else (the web, an admin) in the meantime: they are in, which is what the tap wanted.
@@ -91,7 +92,7 @@ export async function tapCard(uid: string, now = new Date(), pin?: string | null
   }
 
   try {
-    const log = await clockOutUser(user.id, undefined, { via: "Card", card: uid.slice(-4) });
+    const log = await clockOutUser(user.id, undefined, by);
     return { result: "clockedOut", user, inTime: log.inTime, outTime: log.outTime };
   } catch (error) {
     if (error instanceof AutoLockedError) return { result: "locked", user };
