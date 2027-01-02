@@ -339,6 +339,7 @@
     "today": "Today",
     "empty": "Unscheduled",
     "from": "From",
+    "periodEnd": "End date (required)",
     "to": "End date (optional)",
     "date": "Date",
     "repeat": "Repeat on selected weekdays",
