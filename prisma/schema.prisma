@@ -361,6 +361,8 @@ model AttendanceEntry {
   date   String
   slot   AttendanceSlot   @default(AllDay)
   status AttendanceStatus
+  arrival String?
+  departure String?
 
   @@unique([userId, date, slot])
   @@index([date])

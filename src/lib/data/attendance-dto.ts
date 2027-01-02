@@ -4,12 +4,14 @@ import { AttendanceEntry } from "@/generated/prisma";
 import {
     addDays, AttendanceStatus, calendarDateInZone, DayStatus, dayStatuses, monthDates, ReliabilitySummary, summarizeReliability, weekDates,
 } from "../attendance";
+import { availabilityTime, type AvailabilityTime, type WeekTimes } from "../availability-times";
 import { getTimeZone } from "../config";
 import prisma from "../prisma";
+import { type LocalizedNames, parseLocalizedNames } from "../team-names";
 import { fromWallTime } from "../zoned-time";
 
 /** Deliberately without email: emails are only visible to admins elsewhere. */
-export type BoardUser = { id: string; name: string; image: string | null };
+export type BoardUser = AvailabilityTime & { teams?: { id: string; name: string; localizedNames: LocalizedNames }[]; id: string; name: string; image: string | null };
 export type BoardDay = { date: string } & Record<AttendanceStatus, BoardUser[]>;
 /** The Admin API keeps its two answers until its design is settled (#132): will come is reported as AVAILABLE. */
 export type ApiDayStatus = "AVAILABLE" | "UNAVAILABLE" | "NOT_FILLED";
@@ -55,13 +57,24 @@ async function boardFor(dates: string[]): Promise<BoardDay[]> {
 
   const entries = await prisma.attendanceEntry.findMany({
     where: { date: { in: dates }, slot: "AllDay" },
-    select: { date: true, status: true, user: { select: { id: true, name: true, image: true } } },
+    select: {
+      date: true, status: true, arrival: true, departure: true,
+      user: { select: { id: true, name: true, image: true,
+        teams: { select: { id: true, name: true, localizedNames: true } },
+      } },
+    },
     orderBy: { user: { name: "asc" } },
   });
 
   const users = (date: string, status: AttendanceStatus): BoardUser[] => entries
     .filter(entry => entry.date === date && toStatus(entry.status) === status)
-    .map(({ user }) => ({ id: user.id, name: user.name, image: user.image ?? null }));
+    .map(({ user, arrival, departure }) => ({
+      id: user.id, name: user.name, image: user.image ?? null,
+      ...(status !== "UNAVAILABLE" && {
+        arrival: arrival ?? undefined, departure: departure ?? undefined,
+        teams: user.teams?.map(team => ({ ...team, localizedNames: parseLocalizedNames(team.localizedNames) })),
+      }),
+    }));
 
   return dates.map(date => ({
     date,
@@ -128,15 +141,25 @@ export async function getUserMonth(userId: string, month: string): Promise<Recor
   return Object.fromEntries(entries.map(entry => [entry.date, toStatus(entry.status)]));
 }
 
-export async function getMyWeek(weekStart: string): Promise<Record<string, AttendanceStatus>> {
+export async function getMyWeek(weekStart: string) {
+  return (await getMyAvailability(weekStart)).answers;
+}
+
+export async function getMyAvailability(weekStart: string) {
   const userId = await requireUserId();
 
   const entries = await prisma.attendanceEntry.findMany({
     where: { userId, date: { in: weekDates(weekStart) }, slot: "AllDay" },
-    select: { date: true, status: true },
+    select: { date: true, status: true, arrival: true, departure: true },
   });
 
-  return Object.fromEntries(entries.map(entry => [entry.date, toStatus(entry.status)]));
+  const times: WeekTimes = {};
+  for (const { date, arrival, departure, status } of entries) {
+    if (status !== "Unavailable" && (arrival || departure)) {
+      times[date] = { arrival: arrival ?? undefined, departure: departure ?? undefined };
+    }
+  }
+  return { answers: Object.fromEntries(entries.map(entry => [entry.date, toStatus(entry.status)])), times };
 }
 
 /** The signed-in user's usual week, by weekday (0 = Monday). */
@@ -154,17 +177,22 @@ export async function saveMyPattern(pattern: Partial<Record<number, AttendanceSt
 }
 
 /** Replaces the user's entries for the days of the week that have not passed; a day left out is cleared. */
-export async function saveMyWeek(weekStart: string, entries: Record<string, AttendanceStatus>): Promise<boolean> {
+export async function saveMyWeek(weekStart: string, entries: Record<string, AttendanceStatus>, times: WeekTimes = {}): Promise<boolean> {
   const userId = await requireUserId();
 
   const today = getToday();
   const dates = weekDates(weekStart).filter(date => date >= today);
   if (dates.length === 0) return false;
 
+  for (const [date, range] of Object.entries(times)) {
+    // An open tab may still send yesterday's times just after midnight.
+    if (date < today) continue;
+    if (!dates.includes(date) || !entries[date] || entries[date] === "UNAVAILABLE" || !availabilityTime.safeParse(range).success) return false;
+  }
   const rows = dates.flatMap(date => {
     const status = entries[date];
     if (!status) return [];
-    return [{ userId, date, status: STATUS_TO_DB[status] }];
+    return [{ userId, date, status: STATUS_TO_DB[status], ...times[date] }];
   });
 
   await prisma.$transaction(async (tx) => {

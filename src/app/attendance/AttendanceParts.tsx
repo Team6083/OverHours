@@ -16,6 +16,7 @@ import UserAvatar from "@/components/user/UserAvatar";
 import { addDays, addMonths, ATTENDANCE_STATUSES, AttendanceStatus, DayStatus, monthDates, shortDate, STATUS_PALETTE, weekDates } from "@/lib/attendance";
 import { BoardDay, BoardUser } from "@/lib/data/attendance-dto";
 import { getBoardDay, getBoardMonth, getPersonMonth } from "./actions";
+import { TimeLabel } from "./AvailabilityTimes";
 
 const MAX_AVATARS = 7;
 
@@ -331,6 +332,8 @@ function UserListView(props: { groups: UserGroup[]; onSelectUser: (user: BoardUs
                 <UserAvatar name={user.name} image={user.image} size="sm" rank={rankOf(user.id)} />
                 <Stack gap={0} minW={0} align="flex-start" fontWeight="normal">
                   <Text fontSize="sm" truncate maxW="full">{user.name}</Text>
+                  {(group.key === "WILL_COME" || group.key === "AVAILABLE") && (user.arrival || user.departure) &&
+                    <Text fontSize="xs" color="fg.muted"><TimeLabel value={user} /></Text>}
                 </Stack>
               </Button>
             ))}

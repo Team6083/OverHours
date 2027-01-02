@@ -45,7 +45,7 @@ vi.mock("../prisma", () => {
   return { default: prisma };
 });
 
-import { adminGetAttendance, getDayBoard, getMonthCounts, getMyPattern, getMyReliability, getMyWeek, getUserMonth, getWeekBoard, saveMyPattern, saveMyWeek } from "./attendance-dto";
+import { adminGetAttendance, getDayBoard, getMonthCounts, getMyAvailability, getMyPattern, getMyReliability, getMyWeek, getUserMonth, getWeekBoard, saveMyPattern, saveMyWeek } from "./attendance-dto";
 
 const entry = (userId: string, date: string, status = "Available") => ({ userId, date, status });
 
@@ -251,5 +251,39 @@ describe("getMyReliability", () => {
   it("has nothing to compare without answers", async () => {
     db.logs = [log("a", "2027-01-11")];
     await expect(getMyReliability(7)).resolves.toBeNull();
+  });
+});
+
+describe("planned hours", () => {
+  const week = "2027-01-11";
+  const date = "2027-01-13";
+  const answers = { [date]: "WILL_COME" } as const;
+  const times = { [date]: { arrival: "13:00", departure: "18:00" } };
+
+  it("round trips times for members but keeps the API and quick fill day-based", async () => {
+    db.users[0].teams = [{ id: "t", name: "Design" }];
+    expect(await saveMyWeek(week, answers, times)).toBe(true);
+    expect(await getMyAvailability(week)).toEqual({ answers, times });
+    expect(await getMyWeek(week)).toEqual(answers);
+    expect((await getDayBoard(date)).WILL_COME[0]).toMatchObject({ ...times[date], teams: [{ id: "t", name: "Design" }] });
+    expect((await adminGetAttendance([date]))[0].days).toEqual([{ date, status: "AVAILABLE" }]);
+    await saveMyWeek(week, { [date]: "UNAVAILABLE" });
+    expect((await getMyAvailability(week)).times).toEqual({});
+  });
+
+  it("ignores newly past times after midnight while saving the remaining days", async () => {
+    db.entries = [entry("a", "2027-01-12")];
+    expect(await saveMyWeek(week, answers, { ...times, "2027-01-12": { arrival: "17:00" } })).toBe(true);
+    expect(db.entries[0]).toEqual(entry("a", "2027-01-12"));
+    expect((await getMyAvailability(week)).times).toEqual(times);
+  });
+
+  it("keeps legacy answers and rejects invalid replacements before deleting anything", async () => {
+    db.entries = [entry("a", date)];
+    expect((await getMyAvailability(week)).times).toEqual({});
+    expect(await saveMyWeek(week, answers, { [date]: { arrival: "29:00" } })).toBe(false);
+    expect(await saveMyWeek(week, { [date]: "UNAVAILABLE" }, times)).toBe(false);
+    expect(await saveMyWeek(week, answers, { "2027-01-18": { departure: "10:00" } })).toBe(false);
+    expect(db.entries).toEqual([entry("a", date)]);
   });
 });
