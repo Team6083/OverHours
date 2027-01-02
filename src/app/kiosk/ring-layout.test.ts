@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { angleBetween, arrange, BOX, circleAngles, HOLE, iconStrokes, mixStrokes, pushedOut, QR_SIZE, seats, stopAngle, SWELL, WIDE_HOLE } from "./ring-layout";
+import { angleBetween, arrange, BOX, circleAngles, HOLE, iconStrokes, mixStrokes, pickWinner, pushedOut, QR_SIZE, seats, stopAngle, SWELL, WIDE_HOLE } from "./ring-layout";
 
 describe("seats", () => {
   it.each([[0, 5], [1, 0], [16, 54], [17, 30], [20, 40], [36, 60], [37, 20], [35, 9], [60, 80], [100, 100]])("has room for %i large and %i small, around the middle without overlaps", (present, absent) => {
@@ -108,5 +108,16 @@ describe("pushedOut", () => {
       expect(out + a.size / 2).toBeLessThan(BOX / 2);
       for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan((a.size + b.size) / 2);
     });
+  });
+});
+
+describe("pickWinner", () => {
+  const people = ["a", "b", "c"].map(id => ({ id }));
+  it("picks the chosen person when they are in the draw", () => {
+    for (let i = 0; i < 20; i++) expect(pickWinner(people, { id: "b", at: 1000 }, 61_000)).toBe(1);
+  });
+  it.each([["nobody is chosen", null], ["the chosen person is not in the draw", { id: "z", at: 1000 }], ["they were chosen over a minute ago", { id: "b", at: 999 }]])("picks anyone when %s", (_, chosen) => {
+    const picked = new Set(Array.from({ length: 200 }, () => pickWinner(people, chosen, 61_000)));
+    expect([...picked].sort()).toEqual([0, 1, 2]);
   });
 });
