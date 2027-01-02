@@ -15,7 +15,7 @@ import KioskQr from "./KioskQr";
 import ManualCode, { typeAt } from "./ManualCode";
 import NewCards from "./NewCards";
 import PinPad from "./PinPad";
-import { IconShape } from "./ring-layout";
+import { IconShape, pickWinner } from "./ring-layout";
 import { useHasWebNfc } from "./useHasWebNfc";
 
 const RESULT_MS = 5000;
@@ -87,10 +87,12 @@ function beep(result?: KioskTap["result"] | "wait") {
   }
 }
 
-const newDraw = (members: KioskMemberDTO[], people: KioskMemberDTO[]): Draw => ({
+type Chosen = { id: string; at: number };
+
+const newDraw = (members: KioskMemberDTO[], people: KioskMemberDTO[], chosen: Chosen | null): Draw => ({
   members,
   people,
-  winner: Math.floor(Math.random() * people.length),
+  winner: pickWinner(people, chosen, performance.now()),
   startedAt: performance.now(),
 });
 
@@ -132,6 +134,8 @@ export default function KioskScreen() {
   const [wait, setWait] = useState(false);
   const [members, setMembers] = useState<KioskMemberDTO[]>([]);
   const [draw, setDraw] = useState<Draw | null>(null);
+  /** Whose bubble was popped in the corner: a prank, they win the next draw if they are in it and it starts within a minute. Only the last one popped counts. */
+  const chosen = useRef<Chosen | null>(null);
   const [choosing, setChoosing] = useState(false);
   const loadMembers = useRef(() => { });
   // The NFC reader keeps the submit from the render that started it, so it checks this instead of `busy`.
@@ -240,7 +244,8 @@ export default function KioskScreen() {
 
   const startDraw = (people: KioskMemberDTO[]) => {
     setChoosing(false);
-    setDraw(newDraw(members, people));
+    setDraw(newDraw(members, people, chosen.current));
+    chosen.current = null;
   };
   const endDraw = useCallback(() => setDraw(null), []);
 
@@ -405,7 +410,7 @@ export default function KioskScreen() {
                 <ClockedInRing members={members} draw={draw} hidden={covered}
                   icon={pinInCircle ? "pad" : inCircle ? style!.shape : newCards.length ? newCards.length > 1 ? "two" : "qr" : "nfc"}
                   card={pinInCircle ? pinPad : inCircle && shown.result === "noPin" ? <KioskQr value={`${window.location.origin}/cards`} w="full" /> : newCards.length > 0 && <NewCards cards={newCards} />}
-                  tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw}>
+                  tone={inCircle ? `${style!.palette}.fg` : undefined} onDrawEnd={endDraw} onPop={id => { chosen.current = { id, at: performance.now() }; }}>
                   {pinInCircle ? null : inCircle ? <>
                     {"name" in shown && <Heading fontSize={style!.shape === "qr" ? "4.4cqw" : "7cqw"} lineHeight="1.2" lineClamp={2}>{shown.name}</Heading>}
                     <Text fontSize={tapped ? "4.4cqw" : "max(3cqw, 0.875rem)"} lineHeight="1.3" fontWeight="semibold" color={`${style!.palette}.fg`} maxW="42cqw">

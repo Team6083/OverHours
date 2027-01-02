@@ -224,3 +224,12 @@ export function pushedOut(spot: Spot, hole: number): Spot {
   const out = (BOX / 2 - (BOX / 2 - radius) * scale) / radius;
   return { x: spot.x * out, y: spot.y * out, size: spot.size * scale };
 }
+
+/** How long someone whose bubble was popped is sure to win. */
+const CHOSEN_MS = 60_000;
+
+/** Who wins, as an index: `chosen` if they are in the draw and were chosen within the last minute, otherwise anyone. */
+export function pickWinner(people: { id: string }[], chosen: { id: string; at: number } | null, now: number): number {
+  const index = chosen && now - chosen.at <= CHOSEN_MS ? people.findIndex(person => person.id === chosen.id) : -1;
+  return index >= 0 ? index : Math.floor(Math.random() * people.length);
+}
