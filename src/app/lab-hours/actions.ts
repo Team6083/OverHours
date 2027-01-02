@@ -55,7 +55,7 @@ async function save(tx: Tx, date: string | null, form: FormData) {
       if (remove) return replace(tx, rules, old, today);
     }
     const parsed = seriesSchema.safeParse({ ...fields, weekdays: form.getAll("weekdays") });
-    if (!parsed.success || parsed.data.start < today) return "invalid";
+    if (!parsed.success || parsed.data.start < today || (layer.data === "period" && !parsed.data.end)) return "invalid";
     const rule = { ...parsed.data, layer: layer.data };
     if (old) return replace(tx, rules, old, today, rule);
     if (rules.some(r => overlaps(rule, r))) return "conflict";
@@ -84,6 +84,7 @@ async function save(tx: Tx, date: string | null, form: FormData) {
   const result = editSchema.safeParse(fields);
   if (!result.success) return "invalid";
   if (following && old) {
+    if (old.layer === "period" && !old.end) return "invalid";
     return replace(tx, rules, old, date, { ...result.data, layer: old.layer, start: date, end: old.end, weekdays: old.weekdays });
   }
   if (old?.layer === "single") {
