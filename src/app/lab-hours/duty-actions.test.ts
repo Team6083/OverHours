@@ -163,3 +163,22 @@ it("creates the first date record only on a successful assignment", async () => 
   db.labSession.create.mockRejectedValue(Object.assign(new Error(), { code: "P2002" }));
   expect(await changeDuty(request)).toBe("changed");
 });
+
+it("lets only admins change the opening report rule and rejects stale settings", async () => {
+  const enabled = { ...all, anyoneCanOpen: true };
+  expect(await manage(enabled)).toBe("forbidden");
+  db.role = "admin";
+  expect(await manage(enabled)).toBe("saved");
+  db.labSession.findUnique.mockResolvedValue({ ...row, opener: enabled });
+  expect(await manage(all)).toBe("changed");
+  expect(db.labSession.update).toHaveBeenCalledTimes(1);
+});
+
+it("rejects stale updates after restricting an exempt opening to admins", async () => {
+  db.role = "admin";
+  const expected: Duty = { ...vacant, policy: "NOT_REQUIRED", anyoneCanOpen: null };
+  const restricted = { ...expected, anyoneCanOpen: false };
+  db.labSession.findUnique.mockResolvedValue({ ...row, opener: restricted });
+  expect(await changeDuty({ ...claim, expected, action: { type: "manage", next: all } })).toBe("changed");
+  expect(db.labSession.update).not.toHaveBeenCalled();
+});

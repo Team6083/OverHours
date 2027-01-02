@@ -8,6 +8,7 @@ export const dutyKeys = ["opener", "closer"] as const;
 export const policies = ["ADMIN", "ALL", "TEAM", "NOT_REQUIRED"] as const;
 
 const duty = z.object({
+  anyoneCanOpen: z.boolean().nullish(),
   policy: z.enum(policies),
   teamId: objectIdSchema.nullable(),
   userId: objectIdSchema.nullable(),
@@ -33,6 +34,14 @@ export const changeSchema = z.object({
   ]),
 });
 export type DutyChange = z.infer<typeof changeSchema>;
+
+export function allowsMemberOpening(opener: Pick<Duty, "policy" | "anyoneCanOpen"> | null) {
+  return opener?.anyoneCanOpen ?? (opener?.policy === "NOT_REQUIRED");
+}
+
+export function canReportOpening(opener: Duty | null, viewer: string, admin: boolean) {
+  return admin || opener?.userId === viewer || allowsMemberOpening(opener);
+}
 
 // Match the team roster, which includes members of descendant teams.
 export function eligibleFor(duty: Duty, ids: string[], tree: TeamLike[]) {

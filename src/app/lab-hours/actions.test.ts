@@ -7,7 +7,7 @@ import { saveHours } from "./actions";
 const db = vi.hoisted(() => ({
   role: "admin", labScheduleLock: { upsert: vi.fn() },
   labSchedule: { findMany: vi.fn(), update: vi.fn(), delete: vi.fn(), create: vi.fn() },
-  labSession: { findMany: vi.fn(), deleteMany: vi.fn() },
+  labSession: { findUnique: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
 }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { role: db.role } }), Role: { ADMIN: "admin" } }));
 vi.mock("@/lib/prisma", () => ({ default: { ...db, $transaction: (run: (tx: typeof db) => Promise<string>) => run(db) } }));
@@ -127,4 +127,15 @@ it("rejects racing writes and unauthorized users", async () => {
   db.role = "user";
   await expect(saveHours(today, form({ expected, status: "OPEN" }))).rejects.toThrow("Forbidden");
   expect(db.labSchedule.findMany).not.toHaveBeenCalled();
+});
+
+it("splits after a reported today and leaves today's session untouched", async () => {
+  db.labSession.findUnique.mockResolvedValue({ reports: [{ kind: "open" }] });
+  const tomorrow = "2027-01-05";
+  const key = repeatKey(listPlans([rule], tomorrow)[0]);
+  expect(await saveHours(today, form({ status: "CLOSED", expected }))).toBe("conflict");
+  expect(await saveHours(null, form({ ...whole, expected: key, start: tomorrow, end: "", status: "CLOSED" }))).toBe("2027-01-06");
+  expect(db.labSchedule.update).toHaveBeenCalledWith({ where: { id: rule.id }, data: { end: today } });
+  expect(db.labSchedule.create).toHaveBeenCalledWith({ data: expect.objectContaining({ start: tomorrow }) });
+  expect(db.labSession.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { date: { gte: tomorrow } } }));
 });

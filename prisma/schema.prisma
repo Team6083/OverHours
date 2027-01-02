@@ -34,7 +34,17 @@ model LabScheduleLock {
   revision Int    @default(0)
 }
 
+type LabReport {
+  kind    String
+  actorId String   @db.ObjectId
+  at      DateTime
+  reason  String?
+}
+
 model LabSession {
+  reports     LabReport[]
+  remindOpen  String?
+  remindClose String?
   id        String   @id @default(auto()) @map("_id") @db.ObjectId
   date      String   @unique
   opener    LabDuty?
@@ -43,6 +53,7 @@ model LabSession {
 }
 
 type LabDuty {
+  anyoneCanOpen Boolean?
   policy LabDutyPolicy
   teamId String?       @db.ObjectId
   userId String?       @db.ObjectId

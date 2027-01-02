@@ -27,11 +27,13 @@ function PlanIcon({ value }: { value: keyof typeof symbols }) {
 }
 
 type Props = {
+  editableFrom: string;
+  reporting?: React.ReactNode;
   canManage: boolean; plans: PlanSummary[];
   dates: string[]; anchor: string; today: string; calendar: string | null; rows: (LabDay & { duties: Duties })[]; zone: string; context: DutyContext; linked?: string;
 };
 
-export default function Schedule({ canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
+export default function Schedule({ editableFrom, reporting, canManage, plans, dates, anchor, today, calendar, rows, zone, context, linked }: Props) {
   const { admin } = context;
   const duty = useTranslations("LabDuties");
   const t = useTranslations("LabHours");
@@ -60,9 +62,9 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
   const status = (row?: LabDay) => badge(row?.status ?? "PENDING");
 
   const repeat = plans.find(plan => plan.layer !== "single" && plan.id === (selected === "repeat" ? editing : current?.id));
-  const form = selected && admin && (selected === "repeat" ? !!repeat : selected === "series" || selected >= today) &&
-    <HoursForm key={`${selected}:${repeat?.id ?? current?.id}`} row={current} repeat={repeat} today={today} series={selected === "series" || selected === "repeat"}
-    start={selected === "series" ? (dates.includes(today) ? today : anchor < today ? today : anchor) : selected === "repeat" ? repeat!.start : selected}
+  const form = selected && admin && (selected === "repeat" ? !!repeat : selected === "series" || selected >= editableFrom) &&
+    <HoursForm key={`${selected}:${repeat?.id ?? current?.id}`} row={current} repeat={repeat} today={editableFrom} series={selected === "series" || selected === "repeat"}
+    start={selected === "series" ? (dates.includes(today) || anchor < editableFrom ? editableFrom : anchor) : selected === "repeat" ? repeat!.start : selected}
     onCancel={() => calendar ? select(null) : close()}
     onDone={date => {
       select(null);
@@ -73,6 +75,7 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
     }} />;
 
   return <PageColumn><Stack gap="6">
+    {reporting}
     {canManage && <Flex gap={2} justify="end" wrap="wrap">
       {admin && <Button size="sm" variant="outline" onClick={() => select("series")}>{t("createLabel")}</Button>}
       <Button size="sm" variant="outline" onClick={() => leave(() => router.push(url(anchor, !admin)))}>
@@ -85,7 +88,7 @@ export default function Schedule({ canManage, plans, dates, anchor, today, calen
         setEditing(plan.id);
         select("repeat");
       }} />}
-    <LabWeek setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
+    <LabWeek editableFrom={editableFrom} setDirty={setDirty} leave={leave} {...{ dates, anchor, today, byDate, context, select, status }}
       mark={row => <PlanIcon value={row?.status ?? "PENDING"} />}
       go={date => router.push(url(date), { scroll: false })}
       month={date => {

@@ -3,11 +3,11 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { resolveDay } from "@/lib/lab-hours";
 import { saveLabWeek } from "./week-actions";
 
-const db = vi.hoisted(() => ({ role: "admin", upsert: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() }));
+const db = vi.hoisted(() => ({ role: "admin", upsert: vi.fn(), findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), create: vi.fn() }));
 vi.mock("@/auth", () => ({ auth: async () => ({ user: { role: db.role } }), Role: { ADMIN: "admin" } }));
 vi.mock("@/lib/data/attendance-dto", () => ({ getToday: () => "2027-01-04" }));
 vi.mock("@/lib/prisma", () => ({
-  default: { $transaction: (run: (tx: { labSchedule: typeof db; labScheduleLock: typeof db }) => Promise<string>) => run({ labSchedule: db, labScheduleLock: db }) },
+  default: { $transaction: (run: (tx: { labSession: typeof db; labSchedule: typeof db; labScheduleLock: typeof db }) => Promise<string>) => run({ labSession: db, labSchedule: db, labScheduleLock: db }) },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
@@ -54,5 +54,12 @@ it("cancels one date without changing the underlying rule or its assignments", a
   expect(db.create).toHaveBeenCalledWith({ data: {
     layer: "single", start: date, end: date, weekdays: [0], status: "CLOSED", opens: "10:00", closes: "13:00", note: "Build",
   } });
+  expect(db.update).not.toHaveBeenCalled();
+});
+
+it("rejects an entire stale week if today was reported after loading", async () => {
+  db.findUnique.mockResolvedValue({ reports: [{ kind: "open" }, { kind: "undo" }] });
+  expect(await saveLabWeek([change, fresh])).toBe("conflict");
+  expect(db.create).not.toHaveBeenCalled();
   expect(db.update).not.toHaveBeenCalled();
 });

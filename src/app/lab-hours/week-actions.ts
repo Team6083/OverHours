@@ -6,7 +6,7 @@ import { z } from "zod";
 import { auth, Role } from "@/auth";
 import { isCalendarDate, weekStartOf } from "@/lib/attendance";
 import { getToday } from "@/lib/data/attendance-dto";
-import { lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
+import { firstEditableDate, lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
 import { resolveDay, scheduleId, statuses } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
@@ -30,6 +30,8 @@ export async function saveLabWeek(input: z.infer<typeof changes>) {
   try {
     const result = await prisma.$transaction(async tx => {
       await lockSchedules(tx);
+      const cutoff = await firstEditableDate(tx, today);
+      if (dates.some(date => date < cutoff)) return "conflict";
       const rules = await schedulesFrom(tx, today);
       const edits = parsed.data.map(input => ({ ...input, day: resolveDay(rules, input.date) }));
       for (const { day, expected } of edits) {

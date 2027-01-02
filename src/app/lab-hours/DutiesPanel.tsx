@@ -7,7 +7,7 @@ import { Alert, Button, Flex, Input, NativeSelect, Stack, Text } from "@chakra-u
 import { MemberCombobox, toaster, useApiErrorMessage, useAppOutdated } from "@team6083/ui";
 import { LuLink, LuSettings2 } from "react-icons/lu";
 
-import { type Duties, type Duty, type DutyChange, type DutyContext, type DutyKey, dutyKeys, policies } from "@/lib/lab-duties";
+import { allowsMemberOpening, type Duties, type Duty, type DutyChange, type DutyContext, type DutyKey, dutyKeys, policies } from "@/lib/lab-duties";
 import type { LabDay } from "@/lib/lab-hours";
 import { changeDuty } from "./duty-actions";
 
@@ -19,6 +19,13 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
   const t = useTranslations("LabDuties");
   const [expected] = useState(current);
   const [policy, setPolicy] = useState(current.policy);
+  const [permissions, setPermissions] = useState({
+    required: false,
+    exempt: true,
+    [current.policy === "NOT_REQUIRED" ? "exempt" : "required"]: allowsMemberOpening(current),
+  });
+  const mode = policy === "NOT_REQUIRED" ? "exempt" : "required";
+  const anyoneCanOpen = permissions[mode];
   const [team, setTeam] = useState(context.teams.some(item => item.id === current.teamId) ? current.teamId : null);
   const [userId, setUser] = useState(current.userId);
   const teamId = policy === "TEAM" ? team : null;
@@ -40,13 +47,23 @@ function Settings({ opener, current, context, open, save, cancel, busy, saving }
         {context.teams.map(item => <option key={item.id} value={item.id}>{t("group", { team: item.name })}</option>)}
       </NativeSelect.Field><NativeSelect.Indicator />
     </NativeSelect.Root>}
+    {opener && <Stack as="label" gap={2}>
+      <Text fontSize="sm">{t("reportPolicy")}</Text>
+      <NativeSelect.Root>
+        <NativeSelect.Field value={anyoneCanOpen ? "all" : "assigned"} onChange={e => setPermissions({ ...permissions, [mode]: e.target.value === "all" })}>
+          <option value="assigned">{t("assignedOnly")}</option>
+          <option value="all">{t("allReporters")}</option>
+        </NativeSelect.Field><NativeSelect.Indicator />
+      </NativeSelect.Root>
+      {!anyoneCanOpen && !userId && <Text fontSize="xs" color="fg.muted">{t("adminOnly")}</Text>}
+    </Stack>}
     {open && policy !== "NOT_REQUIRED" && <MemberCombobox members={context.members} value={userId ? [userId] : []}
       placeholder={t("member")} onValueChange={e => setUser(e.value[0] ?? null)} />}
     <Flex gap="2" justify="end" wrap="wrap">
       {userId && <Button variant="ghost" size="xs" me="auto" onClick={() => setUser(null)}>{t("clear")}</Button>}
       <Button variant="ghost" size="xs" disabled={busy} onClick={cancel}>{t("cancel")}</Button>
       <Button variant="outline" size="xs" loading={saving} disabled={busy || (policy === "TEAM" && !teamId)}
-        onClick={() => save({ policy, teamId, userId }, expected)}>{t("save")}</Button>
+        onClick={() => save({ policy, teamId, userId, ...(opener && { anyoneCanOpen }) }, expected)}>{t("save")}</Button>
     </Flex>
   </Stack>;
 }

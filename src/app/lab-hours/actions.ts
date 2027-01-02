@@ -6,7 +6,7 @@ import { auth, Role } from "@/auth";
 import type { LabSchedule, Prisma } from "@/generated/prisma";
 import { addDays } from "@/lib/attendance";
 import { getToday } from "@/lib/data/attendance-dto";
-import { lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
+import { firstEditableDate, lockSchedules, schedulesFrom, singleDay } from "@/lib/data/lab-schedules";
 import { covers, editSchema, firstDate, layerSchema, listPlans, overlaps, planKey, repeatKey, resolveDay, type Rule, seriesSchema, validDate } from "@/lib/lab-hours";
 import prisma from "@/lib/prisma";
 
@@ -35,9 +35,11 @@ async function replace(tx: Tx, rules: LabSchedule[], old: LabSchedule, cutoff: s
 }
 
 async function save(tx: Tx, date: string | null, form: FormData) {
-  const today = getToday();
-  if (date !== null && (!validDate(date) || date < today)) return "invalid";
+  const now = getToday();
+  if (date !== null && (!validDate(date) || date < now)) return "invalid";
   await lockSchedules(tx);
+  const today = await firstEditableDate(tx, now);
+  if (date && date < today) return "conflict";
   const rules = await schedulesFrom(tx, today);
   const fields = Object.fromEntries(form);
   const whole = form.get("whole");

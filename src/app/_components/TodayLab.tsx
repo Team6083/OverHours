@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-import { Badge, Box, Button, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
+import { Badge, Box, Button, Collapsible, HStack, SimpleGrid, Stack, Text } from "@chakra-ui/react";
 import { LuCalendarDays, LuChevronDown, LuUserRound } from "react-icons/lu";
 
 import UserAvatar from "@/components/user/UserAvatar";
+import { getTimeZone } from "@/lib/config";
 import { readCalendar } from "@/lib/data/lab-schedules";
 import { dutyKeys } from "@/lib/lab-duties";
+import { labStatus, labTime } from "@/lib/lab-status";
 
 type Props = {
   date: string;
@@ -21,9 +23,14 @@ export default async function TodayLab({ date, names, images }: Props) {
   });
   if (!row) return null;
   const day = row;
-  const [t, duty] = await Promise.all([getTranslations("LabHours"), getTranslations("LabDuties")]);
-  const label = day.status === "OPEN" ? duty("planned") : t(day.status);
-  const color = { OPEN: "blue", ON_REQUEST: "cyan", PENDING: "orange", CLOSED: "gray" }[day.status];
+  const [live, duty] = await Promise.all([getTranslations("LabStatus"), getTranslations("LabDuties")]);
+  const zone = getTimeZone();
+  const { status, opened, closed } = labStatus(row, new Date(), zone);
+  const label = live(status);
+  const color = { open: "green", lateOpen: "orange", lateClose: "orange", early: "orange",
+    onRequest: "cyan", pending: "orange", scheduled: "blue", closed: "gray", off: "gray", cancelled: "red",
+    unclosed: "orange", unopened: "gray" }[status];
+  const reports = { opener: opened, closer: closed };
 
   function person(id: string | null | undefined, showName = false) {
     const name = id ? names[id] ?? duty("unknown") : duty("vacant");
@@ -34,20 +41,18 @@ export default async function TodayLab({ date, names, images }: Props) {
     </HStack>;
   }
 
-  return <Box as="details" mb={4} pb={3} borderBottomWidth="1px"
-    css={{ "&[open] .lab-chevron": { transform: "rotate(180deg)" } }}>
-    <HStack as="summary" gap={2} cursor="pointer" listStyleType="none" fontSize="sm" whiteSpace="nowrap"
-      css={{ "&::-webkit-details-marker": { display: "none" } }}>
+  return <Collapsible.Root mb={4} pb={3} borderBottomWidth="1px">
+    <Collapsible.Trigger display="flex" alignItems="center" w="full" gap={2} cursor="pointer" fontSize="sm" whiteSpace="nowrap">
       <Badge colorPalette={color}>{label}</Badge>
       <HStack ms="auto" gap={3}>
-        {day.status === "OPEN" && dutyKeys.map(key => <HStack key={key} gap={1}>
+        {(day.status === "OPEN" || opened) && dutyKeys.map(key => <HStack key={key} gap={1}>
           <Text color="fg.muted">{duty(key)}</Text>
-          {row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(row[key]?.userId)}
+          {!reports[key] && row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(reports[key]?.actorId ?? row[key]?.userId)}
         </HStack>)}
-        <LuChevronDown className="lab-chevron" aria-hidden />
+        <Collapsible.Indicator _open={{ transform: "rotate(180deg)" }}><LuChevronDown aria-hidden /></Collapsible.Indicator>
       </HStack>
-    </HStack>
-    <Stack gap={2} pt={3} fontSize="sm">
+    </Collapsible.Trigger>
+    <Collapsible.Content><Stack gap={2} pt={3} fontSize="sm">
       <HStack>
         <Link href={`/lab-hours?session=${date}`}>{duty("todayPlan")}</Link>
         <Button asChild size="xs" variant="ghost" ms="auto">
@@ -63,6 +68,13 @@ export default async function TodayLab({ date, names, images }: Props) {
           {row[key]?.policy === "NOT_REQUIRED" ? duty("NOT_REQUIRED") : person(row[key]?.userId, true)}
         </HStack>)}
       </SimpleGrid>}
-    </Stack>
-  </Box>;
+      {dutyKeys.map(key => {
+        const report = reports[key];
+        return report && <HStack key={key}>
+          <Text whiteSpace="nowrap">{live(key === "opener" ? "openedAt" : "closedAt", { time: labTime(report.at, zone) })}</Text>
+          {person(report.actorId, true)}
+        </HStack>;
+      })}
+    </Stack></Collapsible.Content>
+  </Collapsible.Root>;
 }
